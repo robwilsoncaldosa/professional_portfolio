@@ -201,7 +201,7 @@ const RAW_CERTIFICATIONS: CertificationConfig[] = [
   },
   {
     id: "html-essential-training",
-    title: "HTML Essential Training",
+    title: "HTML Essential Training (2020)",
     issuer: "LinkedIn Learning",
     category: "Frontend",
     issuedAt: "2026-03-13",

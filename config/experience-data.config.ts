@@ -1,229 +1,95 @@
 /**
- * Centralized configuration for all experience data used by `ExperienceSection`.
- *
- * Update process:
- * 1. Add or update an entry in `RAW_EXPERIENCES`.
- * 2. Use a stable `id` in kebab-case for each experience.
- * 3. Keep `skills` aligned with the technologies you want to display.
- * 4. Bump `EXPERIENCE_DATA_VERSION` and append an entry to `EXPERIENCE_DATA_CHANGELOG`.
- *
- * Validation:
- * - `validateExperiencesConfig` runs at module load and will throw if:
- *   - ids are duplicated
- *   - required fields are missing
- *   - `skills` is empty
- * This fails fast in development and during builds when the config is invalid.
+ * Work history, newest first. Each employer gets a full-bleed colour field
+ * in the Career section, so `field` and `text` must pass WCAG AA together.
  */
-
 export interface ExperienceConfig {
-  id: string;
-  period: string;
-  title: string;
+  id: "mlhuillier" | "accenture" | "dna-micro" | "prince-retail";
+  /** Set huge in the Career section. */
+  shortName: string;
   company: string;
-  location?: string;
-  caption?: string;
-  description?: string;
-  responsibilities?: string[];
-  achievements?: string[];
-  skills?: string[];
+  title: string;
+  period: string;
+  place: string;
+  description: string;
+  points: string[];
+  skills: string[];
   href?: string;
-  /** Company brand color (hex). Hovering the card previews it as the site's accent. */
-  brandColor?: string;
-  /** Official logo asset shown in the custom cursor while hovering the card. */
-  logoSrc?: string;
+  field: string;
+  text: string;
 }
 
-export interface ExperienceChangelogEntry {
-  version: string;
-  date: string;
-  summary: string;
-}
-
-export const EXPERIENCE_DATA_VERSION = "1.4.0";
-
-export const EXPERIENCE_DATA_CHANGELOG: readonly ExperienceChangelogEntry[] = [
-  {
-    version: "1.4.0",
-    date: "2026-09-26",
-    summary: "Added AI-assisted development to the M Lhuillier entry.",
-  },
-  {
-    version: "1.3.0",
-    date: "2026-04-19",
-    summary:
-      "Restored M Lhuillier as the current employer starting February 2026 and set Accenture to end in January 2026.",
-  },
-  {
-    version: "1.2.0",
-    date: "2026-04-19",
-    summary:
-      "Updated the current employer to Accenture, added shared location and caption fields, and simplified the latest experience entry.",
-  },
-  {
-    version: "1.1.0",
-    date: "2026-04-19",
-    summary:
-      "Updated current employment to Technology Group MLhuillier Financial Services, Inc. and added optional responsibilities and achievements fields.",
-  },
-  {
-    version: "1.0.0",
-    date: "2024-12-14",
-    summary: "Initial experience data extracted into centralized config.",
-  },
-] as const;
-
-const RAW_EXPERIENCES: ExperienceConfig[] = [
+export const EXPERIENCES: readonly ExperienceConfig[] = [
   {
     id: "mlhuillier",
-    period: "FEB 2026 - PRESENT",
-    title: "Senior Software Developer",
+    shortName: "M Lhuillier",
     company: "Technology Group M Lhuillier Financial Services, Inc.",
-    location:
-      "Cebu City, Cebu, Philippines",
+    title: "Senior Software Developer",
+    period: "Feb 2026 to now",
+    place: "Cebu City",
     description:
-      "Build and maintain financial services applications that support internal teams and customer-facing operations, with a strong focus on reliability, maintainability, and delivery quality. Work daily with AI coding agents such as Claude Code, Gemini CLI, and Codex for codebase exploration, refactoring, and test drafting, with human review on every change.",
-    caption:
-      "Developing dependable software that keeps critical financial operations efficient, stable, and ready to scale.",
-    skills: [
-      "React",
-      "Next.js",
-      "Node.js",
-      "Docker",
-      "Google Cloud Platform",
-      "Cloud Run",
-      "AI-Assisted Development",
+      "Financial services applications for branches, internal teams and customers, where an outage or a wrong total is a real person waiting at a counter.",
+    points: [
+      "Build and maintain applications in React, Next.js and Node.js",
+      "Ship containerised services with Docker on Google Cloud Run",
+      "Use Claude Code, Codex and Gemini CLI daily for exploration, refactoring and test drafts, with human review on every change",
     ],
-    brandColor: "#FF0000",
-    logoSrc: "/logos/mlhuillier.png",
+    skills: ["React", "Next.js", "Node.js", "Docker", "Google Cloud", "Cloud Run", "Claude Code", "Codex", "Gemini CLI"],
+    field: "#d8101f",
+    text: "#ffffff",
   },
   {
     id: "accenture",
-    period: "2025 - JAN 2026",
-    title: "Package App Development Analyst",
+    shortName: "Accenture",
     company: "Accenture",
-    location: "eBloc 2 Tower, West Geonzon Street, Cebu IT Park, Apas, Cebu City, Cebu, Philippines",
-    caption:
-      "Enterprise systems built to hold up under client scrutiny, not just at demo.",
+    title: "Package App Development Analyst",
+    period: "2025 to Jan 2026",
+    place: "Cebu IT Park",
     description:
-      "Built and maintained enterprise applications for Accenture's clients inside a Waterfall delivery process — carrying work from requirements through deployment while coordinating with teams spread across time zones.",
-    skills: [
-      "C#",
-      "ASP.NET Core",
-      "MS-SQL",
-      "Waterfall",
-      "Docker",
-      "Microservices",
-      "Azure",
-      "Kafka",
+      "Enterprise systems for clients in several industries, carried from requirements to deployment with teams across time zones.",
+    points: [
+      "Developed enterprise applications in C#, ASP.NET Core and MS SQL",
+      "Deployed containerised microservices with Docker and Azure",
+      "Connected services with Kafka for event-driven communication",
     ],
+    skills: ["C#", "ASP.NET Core", "MS SQL", "Docker", "Azure", "Kafka", "Microservices", "Angular"],
     href: "https://www.accenture.com/ph-en",
-    brandColor: "#A100FF",
-    logoSrc: "/logos/accenture.svg",
+    field: "#8a00db",
+    text: "#ffffff",
   },
   {
     id: "dna-micro",
-    period: "2024 - 2025",
-    title: "Full Stack Developer",
+    shortName: "DNA Micro",
     company: "DNA Micro Software Inc",
-    location: "117 Gorordo Ave, Camputhaw, Cebu City, Cebu, Philippines",
-    description:
-      "Build and maintain critical components used in DNA Micro's frontend across all projects — including keeping the MyGo Gorentals marketing site fast, styled, and running on that same shared base.",
-    skills: [
-      "JavaScript",
-      "TypeScript",
-      "React",
-      "Next.js",
-      "Node.js",
-      "Tailwind",
-      "Storybook",
+    title: "Full Stack Developer",
+    period: "2024 to 2025",
+    place: "Cebu City",
+    description: "The shared frontend components behind DNA Micro's projects.",
+    points: [
+      "Built and maintained core components used across all projects",
+      "Set up a shared UI library with Storybook and Tailwind CSS",
+      "Worked with analysts, designers and product managers to ship features",
     ],
+    skills: ["React", "Next.js", "TypeScript", "JavaScript", "Node.js", "Tailwind CSS", "Storybook"],
     href: "https://www.dnamicro.com/",
-    brandColor: "#4089FD",
-    logoSrc: "/logos/dna-micro.png",
+    field: "#4089fd",
+    text: "#04101f",
   },
   {
     id: "prince-retail",
-    period: "FEB - NOV 2023",
-    title: "Full Stack Developer",
+    shortName: "Prince Retail",
     company: "Prince Retail Group of Companies",
-    location:
-      "PRG Tower, P. Basubas Street, Brgy. Tipolo, Mandaue City, Cebu, Philippines",
+    title: "Full Stack Developer",
+    period: "Feb to Nov 2023",
+    place: "Mandaue City",
     description:
-      "Built AIM and the LSM Toolbox — systems handling hierarchical application data, proactive notifications, and the approval workflows regional managers used to communicate with headquarters.",
-    skills: ["C#", ".NET Core", "JavaScript", "JQuery", "Bootstrap"],
+      "AIM and the LSM Toolbox: internal systems for hierarchical data, notifications and the approvals regional managers sent to headquarters.",
+    points: [
+      "Built web applications in C#, .NET Core and JavaScript",
+      "Designed responsive interfaces with Bootstrap and jQuery",
+    ],
+    skills: ["C#", ".NET Core", "JavaScript", "jQuery", "Bootstrap"],
     href: "https://www.princeretail.com/",
-    brandColor: "#FEE057",
-    logoSrc: "/logos/prince-retail.png",
+    field: "#fee057",
+    text: "#171202",
   },
 ];
-
-export const EXPERIENCES: readonly ExperienceConfig[] =
-  validateExperiencesConfig(RAW_EXPERIENCES);
-
-function validateExperiencesConfig(
-  experiences: ExperienceConfig[]
-): readonly ExperienceConfig[] {
-  const seenIds = new Set<string>();
-
-  experiences.forEach((experience) => {
-    if (!experience.id) {
-      throw new Error("experience-data.config: experience is missing id");
-    }
-
-    if (seenIds.has(experience.id)) {
-      throw new Error(
-        `experience-data.config: duplicate experience id "${experience.id}"`
-      );
-    }
-    seenIds.add(experience.id);
-
-    if (!experience.period) {
-      throw new Error(
-        `experience-data.config: experience "${experience.id}" is missing period`
-      );
-    }
-
-    if (!experience.title) {
-      throw new Error(
-        `experience-data.config: experience "${experience.id}" is missing title`
-      );
-    }
-
-    if (!experience.company) {
-      throw new Error(
-        `experience-data.config: experience "${experience.id}" is missing company`
-      );
-    }
-
-    if (
-      experience.responsibilities &&
-      (!Array.isArray(experience.responsibilities) ||
-        experience.responsibilities.length === 0)
-    ) {
-      throw new Error(
-        `experience-data.config: experience "${experience.id}" responsibilities must be a non-empty array when provided`
-      );
-    }
-
-    if (
-      experience.achievements &&
-      (!Array.isArray(experience.achievements) ||
-        experience.achievements.length === 0)
-    ) {
-      throw new Error(
-        `experience-data.config: experience "${experience.id}" achievements must be a non-empty array when provided`
-      );
-    }
-
-    if (
-      experience.skills &&
-      (!Array.isArray(experience.skills) || experience.skills.length === 0)
-    ) {
-      throw new Error(
-        `experience-data.config: experience "${experience.id}" skills must be a non-empty array when provided`
-      );
-    }
-  });
-
-  return experiences;
-}

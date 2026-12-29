@@ -1,0 +1,51 @@
+import { SITE } from '@/config/site.config';
+import DoorLink from '../DoorLink';
+import CopyEmail from './CopyEmail';
+
+const LINKS = [
+  { label: 'LinkedIn', href: SITE.linkedin },
+  { label: 'GitHub', href: SITE.github },
+  { label: 'Resume', href: SITE.resume },
+];
+
+export default function Contact() {
+  return (
+    <footer id="contact">
+      <section data-surface className="on-field shell flex min-h-[78svh] flex-col justify-between gap-16 pb-12 pt-24 lg:pt-36" aria-labelledby="contact-title">
+        <h2 id="contact-title" className="t-loud max-w-[11ch] text-[clamp(3rem,9.2vw,10rem)]">
+          Always happy to talk about good work.
+        </h2>
+        <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-8">
+          <CopyEmail email={SITE.email} />
+          <ul className="flex flex-wrap gap-x-8 gap-y-3 text-lg">
+            {LINKS.map(({ label, href }) => (
+              <li key={label}>
+                <a href={href} target="_blank" rel="noopener noreferrer" className="link">
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <DoorLink to="after-hours" className="tear group relative block overflow-hidden bg-black text-white">
+        <span data-surface className="shell block bg-black py-14 text-white lg:py-20">
+          <span className="block text-lg font-medium text-white/70">That was the day job.</span>
+          <span className="t-loud relative mt-3 inline-block text-[clamp(2.8rem,10.5vw,11.5rem)]">
+            After Hours
+            <span aria-hidden className="tear-a">After Hours</span>
+            <span aria-hidden className="tear-b">After Hours</span>
+          </span>
+          <span className="mt-5 block max-w-xl text-lg text-white/80">
+            Four episodes, each in its own art style: code, play, ride, lift.
+          </span>
+        </span>
+      </DoorLink>
+
+      <p data-surface className="shell bg-black pb-10 pt-2 text-white/70">
+        Designed and built by Rob Caldosa in Cebu, with Claude Code. Next.js, three.js and a lot of review.
+      </p>
+    </footer>
+  );
+}

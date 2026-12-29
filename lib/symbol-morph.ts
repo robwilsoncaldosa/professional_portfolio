@@ -254,14 +254,8 @@ export const CLOUD = glyph([
   chaikin(rect(-0.66, 0.06, 0.72, 0.48), 2),
 ]);
 
-/** Intro, professional: code → AI → cloud → connected systems → "+" */
-export const SYMBOLS: Glyph[] = [CODE, SPARKLES, CLOUD, NETWORK, PLUS];
-
 /** Intro + personal marks: coding → gaming → riding → fitness → "+" */
 export const PERSONAL_SYMBOLS: Glyph[] = [CODE, GAMEPAD, MOTORCYCLE, DUMBBELL, PLUS];
-
-/** The Generative AI Leader mark. */
-export const AI_SYMBOLS: Glyph[] = [SPARK, SPARKLES, CHIP, NETWORK];
 
 /** Everything the theme shuffle can land on. */
 export const THEME_SYMBOLS: Glyph[] = [
@@ -333,16 +327,6 @@ export const toPath = (contours: Contour[], step = 1) =>
       return `M${points.map(([x, y]) => `${x.toFixed(3)} ${y.toFixed(3)}`).join('L')}Z`;
     })
     .join('');
-
-/** Endless morph for small marks: hold each glyph, ease into the next, wrap. */
-export function loopingGlyphPath(symbols: Glyph[], elapsed: number, cycleMs = 1600, morphMs = 480) {
-  const cycle = Math.floor(elapsed / cycleMs);
-  const within = elapsed - cycle * cycleMs;
-  const from = symbols[cycle % symbols.length];
-  const to = symbols[(cycle + 1) % symbols.length];
-  const amount = within <= cycleMs - morphMs ? 0 : easeInOut((within - (cycleMs - morphMs)) / morphMs);
-  return toPath(blendGlyphs(from, to, amount));
-}
 
 // ── Reveal metrics ─────────────────────────────────────────────────
 

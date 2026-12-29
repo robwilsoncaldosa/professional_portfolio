@@ -1,0 +1,268 @@
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Camera,
+  InstancedBufferGeometry,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  Mesh,
+  RawShaderMaterial,
+  RepeatWrapping,
+  Scene,
+  GLSL3,
+  ClampToEdgeWrapping,
+  UnsignedByteType,
+  WebGLRenderTarget,
+  type WebGLRenderer,
+} from 'three';
+import { NOISE } from '../../glsl';
+import { AIR, COMMON, glslColor, rawMaterial, type Uniforms } from './shared';
+
+/**
+ * Cloud field that repeats in x, evaluated only at stroke centres so every
+ * brush dab carries one flat value.
+ */
+const FIELD = /* glsl */ `
+${NOISE}
+float pnoise(vec2 p, float period) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float x0 = mod(i.x, period), x1 = mod(i.x + 1.0, period);
+  return mix(mix(hash21(vec2(x0, i.y)), hash21(vec2(x1, i.y)), f.x), mix(hash21(vec2(x0, i.y + 1.0)), hash21(vec2(x1, i.y + 1.0)), f.x), f.y);
+}
+float pfbm(vec2 p, float period) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { v += a * pnoise(p, period); p = p * 2.0 + vec2(0.0, 7.3); period *= 2.0; a *= 0.5; }
+  return v;
+}
+float field(vec2 uv) {
+  float warp = pfbm(vec2(uv.x * 5.0, uv.y * 3.0) + vec2(0.0, 40.0), 5.0);
+  float bands = pfbm(vec2(uv.x * 7.0, uv.y * 13.0 + warp * 4.2), 7.0);
+  float mass = pfbm(vec2(uv.x * 4.0, uv.y * 4.5 + 11.0 + warp), 4.0);
+  return clamp(bands * 0.68 + mass * 0.62 - 0.12, 0.0, 1.0);
+}
+`;
+
+const STROKE_VERTEX = /* glsl */ `
+precision highp float;
+in vec3 position;
+uniform float uCount;
+uniform vec2 uSize;
+${FIELD}
+out vec2 vLocal;
+flat out vec4 vValue;
+flat out float vSeed;
+void main() {
+  float copy = float(gl_InstanceID & 1);
+  float id = float(gl_InstanceID >> 1);
+  vec2 r = hash22(vec2(id * 0.713 + 3.1, id * 0.291 + 7.7));
+  vec2 r2 = hash22(vec2(id * 0.137 + 11.3, id * 0.913 + 1.9));
+  float t = id / uCount;
+  vec2 c = vec2(r.x, r.y * 1.08 - 0.04);
+  float d = field(c);
+  float below = field(c - vec2(0.0, 0.045));
+  float gx = field(c + vec2(0.004, 0.0)) - field(c - vec2(0.004, 0.0));
+  float gy = field(c + vec2(0.0, 0.008)) - field(c - vec2(0.0, 0.008));
+  float slope = clamp(-gx / (abs(gy) + 0.02) * 0.6, -0.55, 0.55) + (r2.x - 0.5) * 0.22;
+  float grow = mix(1.0, 0.26, sqrt(t));
+  vec2 size = vec2(0.030, 0.021) * grow * (0.7 + 0.7 * r2.y);
+  vec2 p = position.xy;
+  vec2 o = vec2(cos(slope) * p.x * size.x * uSize.y / 1024.0 - sin(slope) * p.y * size.y * 0.25,
+                sin(slope) * p.x * size.x * 4.0 + cos(slope) * p.y * size.y);
+  vec2 at = c + o;
+  at.x += copy * (c.x < 0.5 ? 1.0 : -1.0);
+  vLocal = p;
+  vSeed = r2.x * 40.0 + id;
+  vValue = vec4(d + (r2.y - 0.5) * 0.035, r2.x, clamp(0.5 + (d - below) * 3.4, 0.0, 1.0), 1.0);
+  gl_Position = vec4(at * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+const STROKE_FRAGMENT = /* glsl */ `
+precision highp float;
+in vec2 vLocal;
+flat in vec4 vValue;
+flat in float vSeed;
+out vec4 outColor;
+${NOISE}
+void main() {
+  float bristle = valueNoise(vec2(vLocal.x * 1.3 + vSeed, vLocal.y * 9.0 + vSeed));
+  float edge = abs(vLocal.y) + bristle * 0.42;
+  float ends = abs(vLocal.x) + valueNoise(vec2(vSeed, vLocal.y * 13.0)) * 0.55;
+  float a = (1.0 - smoothstep(0.86, 0.96, edge)) * (1.0 - smoothstep(0.88, 0.98, ends));
+  if (a < 0.02) discard;
+  outColor = vec4(vValue.r + (bristle - 0.5) * 0.05, clamp(vValue.g + (bristle - 0.5) * 0.35, 0.0, 1.0), vValue.b, a);
+}
+`;
+
+/**
+ * Paints the shared brush texture once at load. R cloud density, G a random
+ * tone per dab (used everywhere as hand-made grain), B light from below.
+ */
+export function paintBrushTexture(renderer: WebGLRenderer, low: boolean) {
+  const target = new WebGLRenderTarget(low ? 2048 : 4096, low ? 512 : 1024, {
+    type: UnsignedByteType,
+    generateMipmaps: true,
+    minFilter: LinearMipmapLinearFilter,
+    magFilter: LinearFilter,
+    wrapS: RepeatWrapping,
+    wrapT: ClampToEdgeWrapping,
+    depthBuffer: false,
+  });
+  target.texture.wrapT = RepeatWrapping;
+  target.texture.anisotropy = low ? 2 : 8;
+  const strokes = low ? 9000 : 17000;
+  const quad = new InstancedBufferGeometry();
+  quad.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+  quad.setIndex([0, 1, 2, 0, 2, 3]);
+  quad.instanceCount = strokes * 2;
+  const material = new RawShaderMaterial({
+    glslVersion: GLSL3,
+    vertexShader: STROKE_VERTEX,
+    fragmentShader: STROKE_FRAGMENT,
+    uniforms: { uCount: { value: strokes }, uSize: { value: [4096, 1024] } },
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const mesh = new Mesh(quad, material);
+  mesh.frustumCulled = false;
+  const scene = new Scene();
+  scene.add(mesh);
+  const previous = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  renderer.setClearColor(0x808080, 1);
+  renderer.clear();
+  renderer.render(scene, new Camera());
+  renderer.setRenderTarget(previous);
+  quad.dispose();
+  material.dispose();
+  return target;
+}
+
+const SKY_VERTEX = /* glsl */ `
+${COMMON}
+out vec3 vDir;
+void main() {
+  mat4 back = inverse(projectionMatrix * mat4(mat3(viewMatrix)));
+  vec4 p = back * vec4(position.xy, 1.0, 1.0);
+  vDir = p.xyz / p.w;
+  gl_Position = vec4(position.xy, 0.99999, 1.0);
+}
+`;
+
+const SKY_FRAGMENT = /* glsl */ `
+${COMMON}
+${AIR}
+in vec3 vDir;
+layout(location = 0) out vec4 gColor;
+layout(location = 1) out vec4 gInfo;
+
+float ridge(float az, float freq, float seed) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { v += a * valueNoise(vec2(az * freq + seed, seed)); freq *= 2.1; a *= 0.48; }
+  return v;
+}
+
+// Skyline cells: x is azimuth, returns tower height and window light.
+vec4 towers(float az, float el, float cell, float tall, float seed) {
+  float id = floor(az / cell);
+  float f = fract(az / cell);
+  float h = hash21(vec2(id, seed));
+  // Downtown on the left of the bay, a smaller port district nearer the bridge.
+  float at = id * cell;
+  float cluster = exp(-pow((at + 0.52) / 0.20, 2.0)) + 0.62 * exp(-pow((at + 0.02) / 0.10, 2.0)) + 0.35 * exp(-pow((at + 1.25) / 0.22, 2.0));
+  float height = tall * (0.16 + 0.84 * h * h) * (0.20 + 0.80 * cluster);
+  float inset = 0.06 + 0.16 * hash21(vec2(id, seed + 4.0));
+  float step2 = hash21(vec2(id, seed + 9.0)) > 0.6 && el > height * 0.8 ? 0.18 : 0.0;
+  float body = step(inset + step2, f) * step(f, 1.0 - inset - step2) * step(el, height);
+  vec2 grid = vec2(f * 5.0, el / (cell * 0.24));
+  vec2 pane = fract(grid);
+  float on = step(0.80 - 0.22 * uNight, hash21(floor(grid) + id * 13.0)) * step(0.28, pane.x) * step(0.42, pane.y);
+  float warm = hash21(floor(grid) * 1.7 + id);
+  return vec4(body, body * on, warm, height);
+}
+
+void main() {
+  vec3 dir = normalize(vDir);
+  dir.y *= uFlip;
+  float el = dir.y;
+  float az = atan(dir.x, -dir.z);
+  float lod = uFlip < 0.0 ? 2.0 : 0.0;
+  vec4 b = textureLod(tBrush, vec2(az / PI + 0.13, pow(max(el, 0.0) / 0.9, 0.62)), lod);
+  float side = sunSide(dir);
+  float painted = el + (b.g - 0.5) * 0.085 * smoothstep(0.0, 0.16, el);
+  vec3 c = skyRamp(painted, side);
+
+  // Cloud banks: three flat tones, lit from under by the sun that has just gone.
+  float cover = smoothstep(0.015, 0.09, el) * (1.0 - 0.75 * smoothstep(0.26, 0.62, el));
+  float d = b.r + (cover - 1.0) * 0.16;
+  float bank = cut(d, 0.485);
+  float heavy = cut(d, 0.575);
+  float lit = b.b * (1.0 - 0.45 * smoothstep(0.15, 0.6, el)) + (side - 0.35) * 0.22;
+  vec3 shade = mix(mix(${glslColor('#43275f')}, ${glslColor('#8c3158')}, side), ${glslColor('#0b1431')}, uNight);
+  shade = mix(shade, skyRamp(el * 1.25 + 0.03, side) * 0.72, smoothstep(0.10, 0.32, el));
+  vec3 mid = mix(mix(${glslColor('#77376f')}, ${glslColor('#d2494f')}, side), ${glslColor('#152450')}, uNight);
+  vec3 hot = mix(mix(${glslColor('#d9606f')}, ${glslColor('#ff9a58')}, side), ${glslColor('#2c3f7a')}, uNight);
+  vec3 cloud = mix(shade, mid, cut(lit, 0.44) * (1.0 - 0.72 * smoothstep(0.13, 0.34, el)));
+  cloud = mix(cloud, hot, cut(lit, 0.60) * (1.0 - 0.95 * smoothstep(0.08, 0.24, el)));
+  float veil = mix(0.92, 0.38, smoothstep(0.12, 0.55, el));
+  c = mix(c, cloud, bank * veil);
+  c = mix(c, mix(shade, cloud, 0.55), heavy * 0.5 * veil);
+
+  // Stars arrive with the dark.
+  vec2 sg = vec2(az * 95.0, el * 95.0);
+  vec2 sc = hash22(floor(sg));
+  float star = smoothstep(0.11, 0.03, length(fract(sg) - 0.2 - 0.6 * sc)) * step(0.86, hash21(floor(sg) + 5.0));
+  c += vec3(0.75, 0.85, 1.0) * star * smoothstep(0.55, 1.0, uNight) * smoothstep(0.10, 0.30, el) * (1.0 - bank * 0.9) * (0.3 + 0.7 * sc.x);
+
+  if (el < 0.16) {
+    vec3 air = skyRamp(0.05, side);
+    float wob = (b.g - 0.5) * 0.004;
+    float far1 = 0.018 + 0.135 * pow(ridge(az, 2.6, 3.0), 1.5) * smoothstep(-2.5, -0.9, az) * (1.0 - smoothstep(0.15, 0.95, az));
+    float far2 = 0.008 + 0.052 * ridge(az, 3.9, 9.0) * (1.0 - smoothstep(-0.5, 0.45, az));
+    vec3 m1 = mix(mix(air, ${glslColor('#6d3c78')}, 0.55), ${glslColor('#15244f')}, uNight * 0.85);
+    vec3 m2 = mix(mix(air, ${glslColor('#472a62')}, 0.72), ${glslColor('#0e1a3d')}, uNight * 0.9);
+    c = mix(c, m1, cut(far1 - el + wob, 0.0));
+    c = mix(c, m2, cut(far2 - el + wob, 0.0));
+    // City across the channel.
+    float town = smoothstep(-1.9, -1.2, az) * (1.0 - smoothstep(0.12, 0.36, az));
+    vec4 t1 = towers(az, el, 0.0105, 0.074 * town, 1.0);
+    vec4 t2 = towers(az + 0.004, el, 0.0072, 0.030 * town, 6.0);
+    vec3 wall1 = mix(mix(air, ${glslColor('#3d2558')}, 0.78), ${glslColor('#0b1533')}, uNight * 0.9);
+    vec3 wall2 = mix(mix(air, ${glslColor('#2b1c48')}, 0.88), ${glslColor('#080f27')}, uNight * 0.9);
+    c = mix(c, wall1, t1.x);
+    c += t1.y * mix(vec3(1.0, 0.55, 0.22), vec3(0.75, 0.85, 1.0), step(0.78, t1.z)) * (0.55 + 0.6 * uNight);
+    c = mix(c, wall2, t2.x);
+    c += t2.y * mix(vec3(1.0, 0.60, 0.26), vec3(1.0, 0.85, 0.6), t2.z) * (0.7 + 0.7 * uNight);
+    // Shore lamps right on the waterline.
+    float bead = fract(az * 210.0);
+    float shore = smoothstep(0.32, 0.12, length(vec2(bead - 0.5, (el - 0.0022) * 210.0))) * step(0.3, hash11(floor(az * 210.0)));
+    c += vec3(1.0, 0.55, 0.22) * 1.6 * shore * smoothstep(-2.2, -1.4, az) * (1.0 - smoothstep(0.5, 0.9, az));
+  }
+  c *= uDim;
+  gColor = vec4(c, 1.0);
+  gInfo = vec4(0.5, 0.5, 0.0, 0.0);
+}
+`;
+
+export function createSky(shared: Uniforms) {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  const material = rawMaterial(shared, {
+    vertexShader: SKY_VERTEX,
+    fragmentShader: SKY_FRAGMENT,
+    depthWrite: false,
+  });
+  const mesh = new Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  // Drawn after the solid world so covered pixels cost nothing.
+  mesh.renderOrder = 5;
+  return {
+    mesh,
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}

@@ -1,49 +1,49 @@
-'use client'
-import Link from "next/link";
-import { ArrowRightIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import AboutSection from "./_components/AboutSection";
-import ExperienceSection from "./_components/ExperienceSection";
-import ProfileHeader from "./_components/ProfileHeader";
-import ProjectsSection from "./_components/ProjectsSection";
-import CertificationsSection from "./_components/CertificationsSection";
-import ResumeButton from "./_components/ResumeButton";
-import CreditSection from "./_components/CreditSection";
-import CursorGlow from "./_components/CursorGlow";
+import SiteHeader from './_components/pro/SiteHeader';
+import Hero from './_components/pro/Hero';
+import Work from './_components/pro/Work';
+import Approach from './_components/pro/Approach';
+import Career from './_components/pro/Career';
+import Stack from './_components/pro/Stack';
+import Proof from './_components/pro/Proof';
+import Contact from './_components/pro/Contact';
+import { CERTIFICATIONS } from '@/config/certification-data.config';
+import { EXPERIENCES } from '@/config/experience-data.config';
+import { SITE } from '@/config/site.config';
 
-const ArchiveLinkButton = ({ href, label }: { href: string; label: string }) => {
-  return (
-    <Button
-      asChild
-      effect={"hoverUnderline"}
-      className="text-md ps-6 font-bold my-10 hover:bg-transparent bg-transparent group"
-      size={"lg"}
-    >
-      <Link href={href} aria-label={label} className="!text-foreground">
-        <span className="transition-all duration-300">{label}</span>
-        <ArrowRightIcon className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-2" />
-      </Link>
-    </Button>
-  );
+const PERSON = {
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  name: SITE.legalName,
+  alternateName: SITE.name,
+  jobTitle: SITE.role,
+  url: SITE.url,
+  email: `mailto:${SITE.email}`,
+  address: { '@type': 'PostalAddress', addressLocality: 'Cebu City', addressCountry: 'PH' },
+  worksFor: { '@type': 'Organization', name: EXPERIENCES[0].company },
+  sameAs: [SITE.github, SITE.linkedin],
+  knowsAbout: [...new Set(EXPERIENCES.flatMap(({ skills }) => skills))],
+  award: CERTIFICATIONS.filter(({ category }) => category === 'Awards').map(({ title, issuer }) => `${title}, ${issuer} 2025`),
+  hasCredential: CERTIFICATIONS.filter(({ issuer }) => issuer === 'Google Cloud').map(({ title, issuer }) => ({
+    '@type': 'EducationalOccupationalCredential',
+    name: title,
+    recognizedBy: { '@type': 'Organization', name: issuer },
+  })),
 };
 
 export default function Home() {
   return (
-    <main className="w-full min-h-screen relative">
-      <CursorGlow />
-      <div className="grid md:grid-cols-[46%_54%] mx-auto min-h-screen prose md:max-w-screen-xl md:px-12 prose-headings:text-foreground py-12 sm:py-0 relative z-10">
-        <ProfileHeader />
-        <section aria-label="right-section" className="text-secondary md:py-24">
-          <AboutSection />
-          <ExperienceSection />
-          <ResumeButton />
-          <ProjectsSection />
-          <ArchiveLinkButton href="/projects" label="View Projects" />
-          <CertificationsSection />
-          <ArchiveLinkButton href="/certifications" label="View All Certifications" />
-          <CreditSection />
-        </section>
-      </div>
-    </main>
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(PERSON) }} />
+      <SiteHeader />
+      <main id="content">
+        <Hero />
+        <Work />
+        <Career />
+        <Approach />
+        <Stack />
+        <Proof />
+      </main>
+      <Contact />
+    </>
   );
 }

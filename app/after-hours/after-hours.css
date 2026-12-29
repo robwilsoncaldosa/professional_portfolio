@@ -1,0 +1,206 @@
+/* The show has its own rules: black, white, signal red, and one typeface per episode. */
+.after-hours {
+  --field: #ff1f3d;
+  --ink: #000;
+  --letterbox: 3.75rem;
+  --ring: #fff;
+  position: relative;
+  min-height: 100svh;
+  background: #000;
+  color: #fff;
+  font-family: var(--font-show), sans-serif;
+  touch-action: pan-y;
+}
+.after-hours ::selection {
+  background: #ff1f3d;
+  color: #fff;
+}
+
+.ah-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100lvh;
+}
+
+/* Stands in for the canvas when WebGL is missing. */
+.ah-still {
+  position: fixed;
+  inset: var(--letterbox) 0 auto auto;
+  width: min(100%, 48rem);
+  height: calc(100svh - 2 * var(--letterbox));
+  object-fit: cover;
+  object-position: 50% 20%;
+  mask-image: radial-gradient(closest-side, #000 45%, transparent);
+}
+@media (max-width: 767px) {
+  .ah-still { opacity: 0.45; }
+}
+
+.ah-scene {
+  position: relative;
+  pointer-events: none;
+}
+.ah-scene :is(a, button) {
+  pointer-events: auto;
+}
+.ah-frame {
+  position: sticky;
+  top: 0;
+  display: flex;
+  /* A minimum, so enlarged text grows the frame instead of being cut off. */
+  min-height: 100svh;
+  flex-direction: column;
+  padding: calc(var(--letterbox) + clamp(1.5rem, 5vh, 3.5rem)) var(--gutter) calc(var(--letterbox) + env(safe-area-inset-bottom) + clamp(1.25rem, 4vh, 2.5rem));
+}
+
+.ah-show {
+  font-family: var(--font-show);
+  font-stretch: 125%;
+  font-weight: 900;
+  letter-spacing: -0.045em;
+  line-height: 0.84;
+}
+
+/* Words arrive with the scene and leave before the next one takes over.
+   --p is this scene's scroll progress, written by the stage. */
+.ah-words {
+  --in: clamp(0, calc((var(--p, 0) - var(--enter, 0.02)) * 18), 1);
+  --out-by: clamp(0, calc((var(--leave, 0.62) - var(--p, 0)) * 9), 1);
+  opacity: calc(var(--in) * var(--out-by));
+  transform: translateY(calc((1 - var(--in)) * 1.5rem - (1 - var(--out-by)) * 1.5rem));
+}
+
+.ah-code { font-family: var(--font-code); font-stretch: 100%; }
+.ah-code .ah-title { font-weight: 700; font-size: min(clamp(1.9rem, 4.3vw, 4.4rem), 14svh); letter-spacing: -0.07em; line-height: 1.02; }
+.ah-code .ah-text { font-size: clamp(0.9rem, 1.05vw, 1.05rem); line-height: 1.75; font-weight: 400; font-stretch: 87%; }
+
+.ah-play { font-family: var(--font-play); }
+.ah-play .ah-title { font-size: min(clamp(3.4rem, 8vw, 8.2rem), 17svh); line-height: 0.78; font-weight: 400; }
+.ah-play .ah-text { font-size: clamp(1.3rem, 1.75vw, 1.75rem); line-height: 1.3; }
+/* Game subtitles: every line carries its own block of night. */
+.ah-play :is(.ah-title, .ah-text) > span {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  padding: 0.04em 0.32em 0.1em;
+  background: #120a2a;
+}
+.ah-play .ah-title { margin-left: -0.05em; line-height: 0.96; }
+.ah-play .ah-title > span { padding: 0 0.16em 0.06em; }
+
+.ah-ride { font-family: var(--font-ride); font-style: italic; text-shadow: 0 0 1.4rem rgb(24 8 30 / 0.7); }
+.ah-ride .ah-title { font-stretch: 150%; font-weight: 900; font-size: min(clamp(2.1rem, 5.2vw, 5.6rem), 14svh); letter-spacing: -0.05em; line-height: 0.9; }
+.ah-ride .ah-text { font-stretch: 100%; font-weight: 500; font-size: clamp(1.05rem, 1.35vw, 1.35rem); line-height: 1.4; }
+
+.ah-lift { font-family: var(--font-lift); color: color-mix(in srgb, #fff calc(var(--page, 0) * 100%), #0a0a0a); }
+.ah-lift .ah-title { font-size: min(clamp(4rem, 11.5vw, 12rem), 21svh); line-height: 0.92; letter-spacing: -0.01em; text-transform: uppercase; font-weight: 400; }
+.ah-lift .ah-text { font-family: var(--font-show); font-weight: 650; font-stretch: 90%; font-size: clamp(1.05rem, 1.4vw, 1.45rem); line-height: 1.3; }
+
+.ah-readout {
+  display: flex;
+  gap: 0 1.75rem;
+  overflow: hidden;
+  white-space: nowrap;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ah-readout > span:empty { display: none; }
+@media (max-width: 767px) {
+  .ah-readout { gap: 0.9rem; font-size: 0.875rem; }
+  .ah-readout > span:nth-child(n + 2) { display: none; }
+}
+
+/* Reachable by keyboard and screen reader, shown when focused. */
+.ah-act:not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.ah-act { margin-top: 1rem; font-family: var(--font-show); font-style: normal; }
+
+html[data-intro='seen'] .ah-intro { display: none; }
+
+@media (max-height: 520px) {
+  .after-hours { --letterbox: 2.75rem; }
+  .ah-frame { padding-block: calc(var(--letterbox) + 0.75rem); }
+  .ah-text { max-width: 44vw; font-size: 0.95rem !important; margin-top: 0.6rem; }
+}
+
+@media (orientation: portrait) {
+  .ah-credits {
+    margin-inline: calc(var(--gutter) * -1);
+    padding: 5rem var(--gutter) 0;
+    background: linear-gradient(transparent, rgb(0 0 0 / 0.82) 4.5rem, #000 11rem);
+  }
+}
+
+/* Letterbox bars, as in a cinema. They also keep the controls readable
+   over every art style. */
+.ah-bar,
+.ah-top {
+  position: fixed;
+  z-index: 20;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  height: var(--letterbox);
+  padding-inline: var(--gutter);
+  background: #000;
+}
+.ah-top { top: 0; }
+.ah-bar {
+  bottom: 0;
+  height: calc(var(--letterbox) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.ah-step {
+  position: relative;
+  display: flex;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  align-items: center;
+  gap: 0.6rem;
+  opacity: 0.66;
+  font-weight: 700;
+  transition: opacity 200ms var(--out);
+}
+.ah-step[aria-current='true'] { opacity: 1; }
+.ah-step::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0.1rem 0;
+  height: 3px;
+  background: currentColor;
+  transform: scaleX(var(--done, 0));
+  transform-origin: left;
+}
+@media (hover: hover) {
+  .ah-step:hover { opacity: 1; }
+}
+
+/* Title sequence. */
+@keyframes ah-flicker {
+  0%, 100% { opacity: 1; }
+  7% { opacity: 0.72; }
+  9% { opacity: 1; }
+  61% { opacity: 0.86; }
+  63% { opacity: 1; }
+}
+.ah-split { position: relative; display: block; }
+.ah-split > i { position: absolute; inset: 0; font-style: inherit; opacity: 0.9; mix-blend-mode: screen; }
+.ah-split > i:nth-of-type(1) { color: #ff1f3d; transform: translateX(-0.022em); }
+.ah-split > i:nth-of-type(2) { color: #19e3ff; transform: translateX(0.022em); }
+@media (prefers-reduced-motion: no-preference) {
+  .ah-split > i:nth-of-type(1) { animation: tear 1.5s steps(1) infinite; }
+  .ah-split > i:nth-of-type(2) { animation: tear 1.9s steps(1) infinite reverse; }
+  .ah-flicker { animation: ah-flicker 2.6s linear infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ah-words { transform: none; }
+}

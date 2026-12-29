@@ -2,697 +2,292 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Typed as <color> so the browser can smoothly interpolate them (used by
-   the body background gradient below) instead of snapping instantly when
-   a theme or company-hover preview swaps the palette. */
-@property --page-gradient-top {
+/* Registered so the field and ink can fade when the theme changes. */
+@property --field {
   syntax: '<color>';
   inherits: true;
-  initial-value: #1e120d;
+  initial-value: #ff5c1a;
 }
-
-@property --page-gradient-mid {
+@property --ink {
   syntax: '<color>';
   inherits: true;
-  initial-value: #0f0a08;
-}
-
-@property --page-gradient-bottom {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #080604;
-}
-
-/* Soft corner light derived from the active palette's accent (--ring).
-   Registered as <color> for the same reason as above: palette swaps fade
-   instead of snapping. */
-@property --page-glow {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: transparent;
-}
-
-
-/* Palette tokens are HSL channel triplets ("18 32% 4.5%"). Registering
-   them with a real syntax lets the browser interpolate them, so a company
-   preview or a randomized theme fades across the whole page instead of
-   snapping. Transitions are opt-in via html.theme-anim (see below). */
-@property --background {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --foreground {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --card {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --card-foreground {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --popover {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --popover-foreground {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --primary {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --primary-foreground {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --secondary {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --secondary-foreground {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --muted {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --muted-foreground {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --accent {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --accent-foreground {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --border {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --input {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --ring {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --chart-1 {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --chart-2 {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --chart-3 {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --chart-4 {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --chart-5 {
-  syntax: '<number> <percentage> <percentage>';
-  inherits: true;
-  initial-value: 0 0% 0%;
-}
-
-@property --glow-color {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: rgb(234, 88, 12);
-}
-
-body {
-  font-family: var(--font-geist-sans), -apple-system, "Helvetica Neue", sans-serif;
-  min-height: 100vh;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-h4 {
-  @apply tracking-widest text-sm;
+  initial-value: #140a05;
 }
 
 @layer base {
   :root {
-    /*
-      Dark Roast + Flame — the default palette
-      ─────────────────────────────────────────────
-      A near-black roast canvas lit by a hot orange spotlight, with a
-      flame-orange accent. Mirrors the "dark-roast-flame" entry in
-      config/theme-palettes.config.ts so first paint matches the theme
-      system before any stored palette is applied. Hovering an experience
-      card temporarily swaps every token below for that employer's brand
-      palette, built on the same recipe so the swap stays calm.
-
-      Surface hierarchy:
-        #0f0a08  base canvas                    → --background / --primary
-        #19110e  card / elevated surface         → --card
-        tertiary / quaternary surfaces           → --muted / --accent
-
-      Accent:
-        #ff6933  flame orange                    → --ring / --chart-1
-    */
-
-    --background: 18 32% 4.5%;
-    --foreground: 28 35% 94%;
-    --card: 18 29% 7.5%;
-    --card-foreground: 28 35% 94%;
-    --popover: 18 29% 6.5%;
-    --popover-foreground: 28 35% 94%;
-    --primary: 18 32% 4.5%;
-    --primary-foreground: 28 35% 94%;
-    --secondary: 18 14% 68%;
-    --secondary-foreground: 28 35% 94%;
-    --muted: 18 23% 12.5%;
-    --muted-foreground: 18 10% 50%;
-    --accent: 18 21% 16.5%;
-    --accent-foreground: 28 35% 94%;
-    --destructive: 0 72% 55%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 18 21% 14.5%;
-    --input: 18 21% 14.5%;
-    --ring: 16 100% 60%;
-    --chart-1: 16 100% 60%;
-    --chart-2: 6 92% 68%;
-    --chart-3: 28 92% 76%;
-    --chart-4: 356 92% 70%;
-    --chart-5: 36 92% 74%;
-    --radius: 0.625rem;
-
-    --card-opacity: 0.5;
-    --glow-primary-rgb: 234, 88, 12;
-    --page-gradient-top: #1e120d;
-    --page-gradient-mid: #0f0a08;
-    --page-gradient-bottom: #080604;
-    --page-gradient-accent-start: rgba(255, 105, 51, 0.05);
-    --page-gradient-accent-mid: rgba(255, 105, 51, 0.025);
-    --page-gradient-accent-end: rgba(8, 6, 4, 0.0);
-  }
-
-  .dark {
-    --background: 18 32% 4.5%;
-    --foreground: 28 35% 94%;
-    --card: 18 29% 7.5%;
-    --card-foreground: 28 35% 94%;
-    --popover: 18 29% 6.5%;
-    --popover-foreground: 28 35% 94%;
-    --primary: 18 32% 4.5%;
-    --primary-foreground: 28 35% 94%;
-    --secondary: 18 14% 68%;
-    --secondary-foreground: 28 35% 94%;
-    --muted: 18 23% 12.5%;
-    --muted-foreground: 18 10% 50%;
-    --accent: 18 21% 16.5%;
-    --accent-foreground: 28 35% 94%;
-    --destructive: 0 72% 55%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 18 21% 14.5%;
-    --input: 18 21% 14.5%;
-    --ring: 16 100% 60%;
-    --chart-1: 16 100% 60%;
-    --chart-2: 6 92% 68%;
-    --chart-3: 28 92% 76%;
-    --chart-4: 356 92% 70%;
-    --chart-5: 36 92% 74%;
-    --card-opacity: 0.5;
-    --glow-primary-rgb: 234, 88, 12;
-    --page-gradient-top: #1e120d;
-    --page-gradient-mid: #0f0a08;
-    --page-gradient-bottom: #080604;
-    --page-gradient-accent-start: rgba(255, 105, 51, 0.05);
-    --page-gradient-accent-mid: rgba(255, 105, 51, 0.025);
-    --page-gradient-accent-end: rgba(8, 6, 4, 0.0);
-  }
-}
-
-@layer base {
-  * {
-    @apply border-border;
+    --field: #ff5c1a;
+    --ink: #140a05;
+    --bone: #f8efe8;
+    --ash: color-mix(in oklab, var(--bone) 70%, var(--ink));
+    --seam: color-mix(in oklab, var(--bone) 18%, var(--ink));
+    --out: cubic-bezier(0.23, 1, 0.32, 1);
+    --in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --gutter: clamp(1.25rem, 4vw, 4.5rem);
+    --header: 4rem;
+    color-scheme: dark;
   }
 
   html {
-    background-color: hsl(var(--primary));
+    background: var(--ink);
+    scroll-padding-top: var(--header);
+    -webkit-text-size-adjust: 100%;
+    transition: --field 500ms var(--out), --ink 500ms var(--out);
+  }
+  /* The reveal already animates the swap; a second fade under it would smear. */
+  html.theme-vt {
+    transition: none;
   }
 
   body {
-    @apply bg-primary text-foreground;
-    --page-glow: rgba(var(--glow-primary-rgb), 0.16);
-    --page-glow-soft: hsl(var(--ring) / 0.05);
-    /* An ink canvas lit from the top-left by the spotlight hue, with a
-       faint cool wash in the opposite corner so long scrolls never feel
-       flat. The cursor spotlight (CursorGlow) sits on top of this. */
-    background-color: hsl(var(--background));
-    background-image:
-      radial-gradient(ellipse 60% 50% at 0% 0%, var(--page-glow) 0%, transparent 70%),
-      radial-gradient(ellipse 50% 40% at 100% 100%, var(--page-glow-soft) 0%, transparent 70%);
-    background-repeat: no-repeat;
-    background-attachment: fixed;
-    transition:
-      background-color 400ms ease,
-      color 250ms ease,
-      border-color 250ms ease,
-      --page-glow 400ms ease;
-    overflow-x: hidden;
+    margin: 0;
+    background: var(--ink);
+    color: var(--bone);
+    font-family: var(--font-mona), system-ui, sans-serif;
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    font-weight: 420;
+    text-rendering: optimizeLegibility;
   }
 
-  /* Film grain. Static, fixed, and nearly invisible: it only removes the
-     banding a large dark gradient shows on most displays. */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-    opacity: 0.035;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  h1, h2, h3, h4, p, ul, ol, dl, dd, figure {
+    margin: 0;
+    padding: 0;
   }
-
+  ul, ol {
+    list-style: none;
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
   a {
-    @apply !no-underline !text-inherit;
+    color: inherit;
+    text-decoration: none;
   }
-
-  a,
-  button,
-  [role="link"],
-  [tabindex="0"] {
-    transition:
-      color 200ms ease-out,
-      background-color 200ms ease-out,
-      border-color 200ms ease-out,
-      box-shadow 200ms ease-out,
-      opacity 200ms ease-out,
-      transform 180ms ease-out;
-  }
-
   ::selection {
-    background: hsl(var(--ring) / 0.3);
-    color: hsl(var(--foreground));
+    background: var(--bone);
+    color: var(--ink);
   }
-
-  hr {
-    border: none;
-    border-top: 0.5px solid rgba(255, 255, 255, 0.08);
-  }
-
-  :focus-visible {
-    outline: 2px solid hsl(var(--ring) / 0.8);
-    outline-offset: 2px;
-    border-radius: var(--radius);
-  }
-}
-
-/* Smooth theme swaps (company previews, randomizer). Added after mount so
-   a saved theme never visibly fades in on first paint, and removed while a
-   view transition runs so the circular reveal shows true colors. */
-:root {
-  --theme-ms: 650ms;
-  --theme-ease: cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-html.theme-anim:not(.theme-vt) {
-  transition:
-    --background var(--theme-ms) var(--theme-ease),
-    --foreground var(--theme-ms) var(--theme-ease),
-    --card var(--theme-ms) var(--theme-ease),
-    --card-foreground var(--theme-ms) var(--theme-ease),
-    --popover var(--theme-ms) var(--theme-ease),
-    --popover-foreground var(--theme-ms) var(--theme-ease),
-    --primary var(--theme-ms) var(--theme-ease),
-    --primary-foreground var(--theme-ms) var(--theme-ease),
-    --secondary var(--theme-ms) var(--theme-ease),
-    --secondary-foreground var(--theme-ms) var(--theme-ease),
-    --muted var(--theme-ms) var(--theme-ease),
-    --muted-foreground var(--theme-ms) var(--theme-ease),
-    --accent var(--theme-ms) var(--theme-ease),
-    --accent-foreground var(--theme-ms) var(--theme-ease),
-    --border var(--theme-ms) var(--theme-ease),
-    --input var(--theme-ms) var(--theme-ease),
-    --ring var(--theme-ms) var(--theme-ease),
-    --chart-1 var(--theme-ms) var(--theme-ease),
-    --chart-2 var(--theme-ms) var(--theme-ease),
-    --chart-3 var(--theme-ms) var(--theme-ease),
-    --chart-4 var(--theme-ms) var(--theme-ease),
-    --chart-5 var(--theme-ms) var(--theme-ease),
-    --glow-color var(--theme-ms) var(--theme-ease);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html.theme-anim {
-    transition: none !important;
-  }
-}
-
-@layer utilities {
-  /* Scroll-triggered entrance for cards further down the page.
-     Uses the standalone `translate` property (not `transform`) so this
-     wrapper never becomes a containing block for `position: fixed`
-     descendants — the ExperienceCard logo cursor relies on `fixed`
-     staying anchored to the viewport, not this element. */
-  .reveal-on-scroll {
-    opacity: 0;
-    translate: 0 20px;
-    transition:
-      opacity 900ms cubic-bezier(0.23, 1, 0.32, 1),
-      translate 900ms cubic-bezier(0.23, 1, 0.32, 1);
-    will-change: translate, opacity;
-  }
-
-  .reveal-on-scroll[data-visible="true"] {
-    opacity: 1;
-    translate: 0 0;
-  }
-
-  /* Staggered fade-up for the hero column on first paint. */
-  @keyframes fade-up-in {
-    from {
-      opacity: 0;
-      transform: translateY(14px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  .hero-stagger>* {
-    opacity: 0;
-    animation: fade-up-in 900ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
-  }
-
-  .hero-stagger>*:nth-child(1) {
-    animation-delay: 100ms;
-  }
-
-  .hero-stagger>*:nth-child(2) {
-    animation-delay: 280ms;
-  }
-
-  .hero-stagger>*:nth-child(3) {
-    animation-delay: 460ms;
-  }
-
-  .hero-stagger>*:nth-child(4) {
-    animation-delay: 640ms;
-  }
-
-  /* Award badge: one soft light sweep when it scrolls into view. */
-  .award-badge {
-    position: relative;
+  html:has(dialog[open]) {
     overflow: hidden;
-    isolation: isolate;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ring, currentColor);
+    outline-offset: 4px;
+    border-radius: 2px;
+  }
+}
+
+@layer components {
+  /* Surfaces: the page only ever stands on one of these. */
+  .on-field {
+    --ring: var(--ink);
+    background: var(--field);
+    color: var(--ink);
+  }
+  .on-field ::selection {
+    background: var(--ink);
+    color: var(--field);
+  }
+  .on-ink {
+    --ring: var(--bone);
+    background: var(--ink);
+    color: var(--bone);
   }
 
-  .award-badge::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(105deg, transparent 30%, rgba(252, 211, 77, 0.35) 50%, transparent 70%);
-    translate: -110% 0;
+  .shell {
+    padding-inline: var(--gutter);
   }
 
-  [data-visible="true"] .award-badge::after {
-    animation: award-sweep 1100ms cubic-bezier(0.23, 1, 0.32, 1) 450ms both;
+  /* One family, two voices. Loud is wide and heavy, precise is narrow. */
+  .t-loud {
+    font-stretch: 125%;
+    font-weight: 850;
+    letter-spacing: -0.045em;
+    line-height: 0.88;
+  }
+  .t-precise {
+    font-stretch: 75%;
+    font-weight: 560;
+    letter-spacing: -0.035em;
+    line-height: 0.92;
+  }
+  .t-section {
+    font-stretch: 118%;
+    font-weight: 780;
+    font-size: clamp(2.1rem, 5vw, 5.25rem);
+    letter-spacing: -0.042em;
+    line-height: 0.96;
+  }
+  .t-name {
+    font-stretch: 122%;
+    font-weight: 800;
+    font-size: clamp(2rem, 4vw, 4rem);
+    letter-spacing: -0.04em;
+    line-height: 0.95;
+  }
+  .t-lead {
+    font-size: clamp(1.2rem, 1.6vw, 1.55rem);
+    line-height: 1.38;
+    font-weight: 460;
+    letter-spacing: -0.012em;
+  }
+  .t-term {
+    font-stretch: 100%;
+    font-weight: 700;
+    font-size: 1rem;
   }
 
-  @keyframes award-sweep {
-    from { translate: -110% 0; }
-    to { translate: 110% 0; }
+  /* Text links draw their underline from the left. */
+  .link {
+    background: linear-gradient(currentColor, currentColor) 0 100% / 100% 2px no-repeat;
+    padding-bottom: 0.12em;
+    font-weight: 650;
+    transition: background-size 420ms var(--out);
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .award-badge::after {
-      display: none;
+  .button {
+    display: inline-flex;
+    min-height: 3.25rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    padding: 0 1.6rem;
+    font-weight: 700;
+    font-stretch: 108%;
+    letter-spacing: -0.01em;
+    border-radius: 0.3rem;
+    transition: transform 160ms var(--out), background-color 200ms var(--out), color 200ms var(--out);
+  }
+  .button:active {
+    transform: scale(0.97);
+  }
+  .button-solid {
+    background: var(--ink);
+    color: var(--field);
+  }
+  .button-line {
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
+
+  @media (hover: hover) {
+    .link:hover {
+      background-size: 0 2px;
+      background-position: 100% 100%;
+    }
+    .button-solid:hover {
+      background: var(--bone);
+      color: var(--ink);
+    }
+    .button-line:hover {
+      background: var(--ink);
+      color: var(--field);
     }
   }
+}
 
-  @media (prefers-reduced-motion: reduce) {
+/* ── Arrival ─────────────────────────────────────────────────────── */
 
-    .reveal-on-scroll,
-    .hero-stagger>* {
-      animation: none !important;
-      transition: opacity 300ms ease !important;
-      transform: none !important;
-      translate: none !important;
-      opacity: 1 !important;
+@keyframes say-loud {
+  from { font-stretch: 75%; transform: translateY(0.28em); opacity: 0; }
+}
+@keyframes arrive {
+  from { transform: translateY(1.25rem); opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .say-loud {
+    animation: say-loud 1100ms var(--out) both;
+    animation-delay: calc(var(--i, 0) * 90ms);
+  }
+  .arrive {
+    animation: arrive 800ms var(--out) both;
+    animation-delay: calc(320ms + var(--i, 0) * 80ms);
+  }
+
+  /* Scroll-linked: the work screenshots uncover as they enter. Browsers
+     without view timelines simply show them. */
+  @supports (animation-timeline: view()) {
+    @keyframes uncover {
+      from { clip-path: inset(0 0 72% 0); }
+      to { clip-path: inset(0); }
+    }
+    @keyframes settle {
+      from { transform: scale(1.14); }
+      to { transform: none; }
+    }
+    .uncover {
+      animation: uncover linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 85%;
+    }
+    .uncover > * {
+      animation: settle linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 55%;
     }
   }
 }
 
-@media (max-width: 768px) {
-  body {
-    background-attachment: scroll;
+/* ── Career: each employer slides over the last ──────────────────── */
+
+/* Only where a whole panel fits in the window; otherwise the next one would
+   cover lines nobody has read yet. */
+@media (min-width: 1024px) and (min-height: 47rem) {
+  .career-panel {
+    position: sticky;
+    top: var(--header);
+    min-height: calc(100svh - var(--header));
   }
 }
 
-/* ─── Page transitions ──────────────────────────────────────────────
-   Driven by React's <ViewTransition> in app/template.tsx. The old page
-   leaves fast so it never competes for attention; the new one waits for
-   it, then rises in gently. */
-::view-transition {
-  /* Keep clicks landing on the live page while a transition runs. */
-  pointer-events: none;
-}
+/* ── Theme shuffle ───────────────────────────────────────────────── */
 
-::view-transition-old(.page-exit) {
-  animation: page-leave 140ms ease-out both;
-}
-
-::view-transition-new(.page-enter) {
-  animation: page-arrive 320ms cubic-bezier(0.23, 1, 0.32, 1) 100ms both;
-}
-
-@keyframes page-leave {
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes page-arrive {
-  from {
-    opacity: 0;
-    filter: blur(2px);
-    translate: 0 10px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  /* Same crossfade, no movement. */
-  ::view-transition-new(.page-enter) {
-    animation: page-leave 180ms ease-out reverse both;
-  }
-}
-
-/* ─── Theme shuffle: shaped reveal ─────────────────────────────
-   The reveal itself is a clip-path animation started from the theme glyph
-   (ThemeRandomizer). These rules just stop the browser's default crossfade
-   and keep the two snapshots stacked. */
 html.theme-vt::view-transition-old(root),
 html.theme-vt::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }
-
-html.theme-vt::view-transition-old(root) {
+html.theme-vt::view-transition-new(root) {
   z-index: 1;
 }
 
-html.theme-vt::view-transition-new(root) {
-  z-index: 2;
+/* ── After Hours door in the footer ──────────────────────────────── */
+
+@keyframes tear {
+  0%, 100% { transform: none; clip-path: inset(0 0 100% 0); }
+  12% { transform: translate(-0.05em, 0.01em); clip-path: inset(12% 0 58% 0); }
+  26% { transform: translate(0.06em, 0); clip-path: inset(64% 0 8% 0); }
+  42% { transform: translate(-0.03em, 0); clip-path: inset(36% 0 40% 0); }
+  58% { transform: translate(0.04em, 0); clip-path: inset(80% 0 4% 0); }
+  74% { transform: translate(-0.06em, 0); clip-path: inset(4% 0 82% 0); }
 }
-
-/* ─── Intro ──────────────────────────────────────────────────────── */
-html[data-intro="skip"] .intro-overlay,
-html[data-intro="done"] .intro-overlay {
-  display: none;
-}
-
-/* Hold the hero's entrance until the intro hands the page over. */
-html[data-intro="active"] .hero-stagger>* {
-  animation-play-state: paused;
-}
-
-html[data-intro="active"] {
-  overflow: hidden;
-}
-
-/* Theme glyph: a slow idle bob so it reads as something to touch, and
-   the RGB-split layers only while hovered or shuffling. */
-@keyframes glyph-bob {
-  0%, 100% { translate: 0 0; }
-  50% { translate: 0 -3px; }
-}
-
-.theme-glyph-inner {
-  animation: glyph-bob 3.2s ease-in-out infinite;
-}
-
-.theme-glyph:hover .theme-glyph-inner,
-.theme-glyph[data-shuffling="true"] .theme-glyph-inner {
-  animation-play-state: paused;
-}
-
-.theme-glyph-glitch {
-  display: none;
-}
-
-.theme-glyph[data-shuffling="true"] .theme-glyph-glitch {
-  display: block;
-}
-
-@media (hover: hover) {
-  .theme-glyph:hover .theme-glyph-glitch {
-    display: block;
-  }
-}
-
-/* Anthology display face: Archivo at its widest, heaviest cut. */
-.font-display {
-  font-stretch: 125%;
-  font-weight: 900;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .theme-glyph-inner {
-    animation: none;
-  }
-
-  .theme-glyph-glitch {
-    display: none !important;
-  }
-}
-
-/* Intro title glitch. Each layer is the same text clipped to a band and
-   nudged sideways in a different tint, stepped (not eased) so it reads as
-   a signal fault rather than a slide. */
-@keyframes intro-flicker {
-  0%, 100% { opacity: 1; }
-  8% { opacity: 0.2; }
-  10% { opacity: 1; }
-  44% { opacity: 1; }
-  46% { opacity: 0.4; }
-  48% { opacity: 1; }
-}
-
-@keyframes intro-slice-a {
-  0% { clip-path: inset(0 0 88% 0); translate: -10px 0; }
-  20% { clip-path: inset(34% 0 52% 0); translate: 12px 0; }
-  40% { clip-path: inset(70% 0 12% 0); translate: -6px 0; }
-  60% { clip-path: inset(12% 0 74% 0); translate: 9px 0; }
-  80% { clip-path: inset(52% 0 30% 0); translate: -12px 0; }
-  100% { clip-path: inset(86% 0 2% 0); translate: 4px 0; }
-}
-
-@keyframes intro-slice-b {
-  0% { clip-path: inset(80% 0 6% 0); translate: 10px 0; }
-  25% { clip-path: inset(8% 0 80% 0); translate: -9px 0; }
-  50% { clip-path: inset(46% 0 40% 0); translate: 12px 0; }
-  75% { clip-path: inset(24% 0 62% 0); translate: -11px 0; }
-  100% { clip-path: inset(64% 0 22% 0); translate: 7px 0; }
-}
-
-@keyframes intro-scan {
-  from { background-position: 0 0; }
-  to { background-position: 0 8px; }
-}
-
-@keyframes intro-blink {
-  50% { opacity: 0.25; }
-}
-
-.intro-glitch-a,
-.intro-glitch-b {
+.tear-a, .tear-b {
   position: absolute;
   inset: 0;
+  opacity: 0;
   pointer-events: none;
 }
-
-.intro-glitch-a {
-  color: #ff2d55;
-  mix-blend-mode: screen;
-  animation: intro-slice-a 380ms steps(1, end) infinite;
-}
-
-.intro-glitch-b {
-  color: #19e3ff;
-  mix-blend-mode: screen;
-  animation: intro-slice-b 460ms steps(1, end) infinite;
-}
-
-.intro-flicker {
-  animation: intro-flicker 900ms steps(1, end) infinite;
-}
-
-.intro-scanlines {
-  background-image: repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 4px);
-  animation: intro-scan 600ms linear infinite;
-}
-
-.intro-blink {
-  animation: intro-blink 1.1s steps(1, end) infinite;
+.tear-a { color: #ff1f3d; }
+.tear-b { color: #19e3ff; }
+@media (prefers-reduced-motion: no-preference) {
+  .tear:is(:hover, :focus-visible) .tear-a {
+    opacity: 1;
+    animation: tear 520ms steps(1) 2;
+  }
+  .tear:is(:hover, :focus-visible) .tear-b {
+    opacity: 1;
+    animation: tear 460ms steps(1) 2 reverse;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .intro-glitch-a,
-  .intro-glitch-b,
-  .intro-flicker,
-  .intro-scanlines,
-  .intro-blink {
-    animation: none;
+  html {
+    transition: none;
+  }
+  .link, .button {
+    transition: none;
   }
 }

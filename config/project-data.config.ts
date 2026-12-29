@@ -1,381 +1,307 @@
 /**
- * Centralized configuration for all project data used by:
- * - Home page projects section (`ProjectsSection`)
- * - Projects archive table (`app/projects/page.tsx`)
+ * Every project on the site. Used by the Work section on the home page and
+ * by the full list at /projects.
  *
- * Update process:
- * 1. Add or update an entry in `RAW_PROJECTS`.
- * 2. Use a stable `id` in kebab-case for each project.
- * 3. Keep `skills` aligned with the technologies you want to display.
- * 4. Set `isFeatured` to control whether the project appears on the home page.
- * 5. Bump `PROJECT_DATA_VERSION` and append an entry to `PROJECT_DATA_CHANGELOG`.
- *
- * Validation:
- * - `validateProjectsConfig` runs at module load and will throw if:
- *   - ids or names are duplicated
- *   - required fields are missing
- *   - `skills` is empty
- * This fails fast in development and during builds when the config is invalid.
+ * To add one: append to `RAW_PROJECTS` with a new kebab-case `id`. Set
+ * `isFeatured` and fill in `problem`, `role`, `result` and `shots` to show it
+ * on the home page. The checks at the bottom run at build time and fail the
+ * build when something required is missing.
  */
 
 export type ProjectId =
-    | "iras"
-    | "barangay-konek"
-    | "borak"
-    | "linkhaus"
-    | "aliplace"
-    | "net-notify"
-    | "shobi-portfolio"
-    | "raf-portfolio"
-    | "swiftpos"
-    | "portfolio"
-    | "lp4y-capstone"
-    | "gorentals"
-    | "platform-7"
-    | "aim"
-    | "lsm";
+  | "barangay-konek"
+  | "sulyap"
+  | "pila-to-tapos"
+  | "net-notify"
+  | "iras"
+  | "linkhaus"
+  | "borak"
+  | "aliplace"
+  | "raf-portfolio"
+  | "shobi-portfolio"
+  | "swiftpos"
+  | "portfolio-v1"
+  | "portfolio"
+  | "lp4y-capstone"
+  | "gorentals"
+  | "platform-7"
+  | "aim"
+  | "lsm";
 
-export interface ProjectConfig {
-    id: ProjectId;
-    year: number;
-    name: string;
-    madeAt: string;
-    description: string;
-    /** One-line result statement shown as a highlighted callout above the description. */
-    outcome?: string;
-    /** Recognition the project received, shown with a trophy above the outcome. */
-    award?: string;
-    /** Rendered as a larger card (full-width image) on the home page. */
-    isSpotlight?: boolean;
-    skills: string[];
-    href?: string;
-    imageSrc: string;
-    imageAlt: string;
-    isFeatured: boolean;
-    createdBy?: string;
-    createdAtIso?: string;
-    isLatest?: boolean;
+export interface ProjectLink {
+  label: string;
+  href: string;
 }
 
-export interface ProjectChangelogEntry {
-    version: string;
-    date: string;
-    summary: string;
+export interface ProjectShot {
+  src: string;
+  alt: string;
+  width: number;
+  height: number;
+}
+
+export interface ProjectConfig {
+  id: ProjectId;
+  year: number;
+  name: string;
+  /** Employer, client or event. */
+  madeAt?: string;
+  description: string;
+  skills: string[];
+  links: ProjectLink[];
+  /** Recognition the project received. */
+  award?: string;
+  /** Built with other people. Shown so nobody mistakes team work for solo work. */
+  isTeam?: boolean;
+  isFeatured?: boolean;
+  /** The next four are required when `isFeatured` is set. */
+  problem?: string;
+  role?: string;
+  result?: string;
+  shots?: ProjectShot[];
 }
 
 const RAW_PROJECTS: ProjectConfig[] = [
-    {
-        id: "iras",
-        year: 2025,
-        name: "IRAS",
-        madeAt: "Accenture Philippines",
-        description:
-            "Digital tax services and advisory work delivered in collaboration with Accenture Philippines.",
-        skills: ["ASP.NET Core", "Docker", "Angular"],
-        href: "",
-        imageSrc: "/iras-landing-page.png",
-        imageAlt: "IRAS homepage",
-        isFeatured: false,
-        createdBy: "Accenture Philippines",
-        createdAtIso: "2025-12-14T00:00:00.000Z",
-        isLatest: true,
-    },
-    {
-        id: "barangay-konek",
-        year: 2025,
-        name: "Barangay Konek",
-        madeAt: "Hacktoberfest Cebu",
-        description:
-            "Barangay offices ran resident requests, certificate processing, and staff coordination through walk-ins and paper logs. Our team built one web platform with online request intake, real-time status tracking, in-app chat, and role-based dashboards, so residents and staff finally share a single source of truth. I owned the frontend and user flow.",
-        outcome:
-            "Turned a paper-and-walk-in process into one system residents and staff both use to track requests end to end.",
-        award: "Best Use of Blockchain · Hacktoberfest Cebu 2025",
-        isSpotlight: true,
-        skills: ["Next.js", "TypeScript", "React", "Tailwind CSS", "Shadcn UI", "Blockchain"],
-        href: "https://barangay-konek.vercel.app",
-        imageSrc: "/barangay-konek-landing-page.png",
-        imageAlt: "Barangay Konek landing page",
-        isFeatured: true,
-    },
-    {
-        id: "linkhaus",
-        year: 2025,
-        name: "LinkHaus",
-        madeAt: "",
-        description:
-            "Creators typically juggle separate tools for a link-in-bio page, brand deals, and payouts. I built LinkHaus on the T3 stack with Prisma and Supabase so a creator's page, native ad placements, and payout flow all live in one system instead of being stitched together from third-party tools.",
-        outcome:
-            "Consolidated link-in-bio, native ad placement, and creator payouts into a single T3/Supabase-backed platform.",
-        skills: [
-            "Next.js",
-            "React",
-            "Tailwind CSS",
-            "T3 Stack",
-            "Supabase",
-            "Prisma",
-        ],
-        href: "https://linkthree-bice.vercel.app",
-        imageSrc: "/linkhaus-landing-page.png",
-        imageAlt: "LinkHaus landing page",
-        isFeatured: true,
-    },
-    {
-        id: "net-notify",
-        year: 2025,
-        name: "Net Notify",
-        madeAt: "",
-        description:
-            "Monthly billing reminders were sent by manually copying customer details into individual text messages. I built this one solo and full stack, from the UI to the scheduling and SMS layer, merging customer data into personalized templates on a schedule and tracking delivery status per message.",
-        outcome:
-            "Turned a manual, one-by-one texting process into a scheduled, template-driven send with per-message delivery tracking.",
-        skills: [
-            "Next.js",
-            "TypeScript",
-            "React",
-            "Tailwind CSS",
-            "SMS Automation",
-            "Scheduling",
-        ],
-        imageSrc: "/net-notify-landing-page.png",
-        imageAlt: "Net Notify landing page",
-        isFeatured: true,
-    },
-    {
-        id: "borak",
-        year: 2025,
-        name: "Borak",
-        madeAt: "",
-        description:
-            "A booking site for curated Cebu tour packages with van service, built with a team. I owned the frontend and user flow: browsing available tours, checking dates, and reserving a slot in one flow instead of back-and-forth over chat.",
-        skills: ["Next.js", "TypeScript", "React", "Tailwind CSS", "Shadcn UI"],
-        href: "https://borak.vercel.app",
-        imageSrc: "/borak-landing-page.png",
-        imageAlt: "Borak landing page",
-        isFeatured: true,
-    },
-    {
-        id: "aliplace",
-        year: 2025,
-        name: "AliPlace",
-        madeAt: "",
-        description:
-            "A property-search site with interactive maps and filterable listings, built with a team. I owned the frontend and user flow, so narrowing down by neighborhood, price, or type happens right on the map instead of scrolling a flat list.",
-        skills: ["Next.js", "React", "Tailwind CSS"],
-        href: "https://aliplace.vercel.app/",
-        imageSrc: "/aliplace-landing-page.webp",
-        imageAlt: "AliPlace landing page",
-        isFeatured: true,
-    },
-    {
-        id: "shobi-portfolio",
-        year: 2025,
-        name: "Shobi Portfolio",
-        madeAt: "",
-        description:
-            "Personal portfolio highlighting UI/UX design, branding, and digital content work.",
-        skills: ["UI/UX Design", "Branding", "Portfolio"],
-        href: "https://shobi-portfolio-sigma.vercel.app/",
-        imageSrc: "/shobi-portfolio-landing-page.png",
-        imageAlt: "Shobi portfolio landing page",
-        isFeatured: false,
-    },
-    {
-        id: "raf-portfolio",
-        year: 2025,
-        name: "Raf Portfolio",
-        madeAt: "",
-        description:
-            "Creative portfolio showcasing video editing, dance, and virtual assistant work.",
-        skills: ["Video Editing", "Virtual Assistant", "Portfolio"],
-        href: "https://raf-s-portfolio.vercel.app/",
-        imageSrc: "/raf-portfolio-landing-page.png",
-        imageAlt: "Raf portfolio landing page",
-        isFeatured: false,
-    },
-    {
-        id: "swiftpos",
-        year: 2024,
-        name: "SwiftPOS",
-        madeAt: "",
-        description:
-            "Point-of-sale web application with secure authentication and streamlined checkout workflows.",
-        skills: ["Next.js", "TypeScript", "Tailwind CSS"],
-        href: "https://rjk-pos.vercel.app",
-        imageSrc: "/swiftpos-landing-page.png",
-        imageAlt: "SwiftPOS login page",
-        isFeatured: false,
-    },
-    {
-        id: "portfolio",
-        year: 2024,
-        name: "Portfolio (Legacy)",
-        madeAt: "",
-        description:
-            "Earlier personal portfolio showcasing full stack projects, services, and experience.",
-        skills: ["HTML", "CSS", "JavaScript"],
-        href: "https://robwilsoncaldosa.github.io/Portfolio/",
-        imageSrc: "/legacy-portfolio-landing-page.png",
-        imageAlt: "Legacy portfolio landing page",
-        isFeatured: false,
-    },
-    {
-        id: "lp4y-capstone",
-        year: 2024,
-        name: "LP4Y Capstone",
-        madeAt: "",
-        description:
-            "Capstone project built for LP4Y, supporting program coordination and participant management.",
-        skills: ["Next.js", "TypeScript", "Tailwind CSS"],
-        href: "",
-        imageSrc: "/lp4y-capstone-landing-page.png",
-        imageAlt: "LP4Y Capstone landing page",
-        isFeatured: false,
-    },
-    {
-        id: "gorentals",
-        year: 2024,
-        name: "Gorentals",
-        madeAt: "DNA Micro Inc.",
-        description:
-            "Maintained and styled the MyGo Gorentals marketing site to improve performance and UI/UX.",
-        skills: ["Next.js", "React", "Tailwind CSS"],
-        href: "",
-        imageSrc: "/mygo-gorentals-landing-page.png",
-        imageAlt: "MyGo Gorentals landing page",
-        isFeatured: false,
-    },
-    {
-        id: "platform-7",
-        year: 2024,
-        name: "Platform",
-        madeAt: "DNA Micro Inc.",
-        description:
-            "Project-level framework with reusable components and customizable branding for DNA Micro projects.",
-        skills: ["React", "Next.js", "Component Library"],
-        href: "",
-        imageSrc: "/platform-7-landing-page.png",
-        imageAlt: "Platform 7 dashboard",
-        isFeatured: false,
-    },
-    {
-        id: "aim",
-        year: 2023,
-        name: "AIM",
-        madeAt: "Prince Retail HQ",
-        description:
-            "System for streamlined application management with hierarchical data and proactive notifications.",
-        skills: ["C#", ".NET Core", "JavaScript"],
-        href: "",
-        imageSrc: "/aim-landing-page.png",
-        imageAlt: "AIM application dashboard",
-        isFeatured: false,
-    },
-    {
-        id: "lsm",
-        year: 2023,
-        name: "LSM Toolbox",
-        madeAt: "Prince Retail HQ",
-        description:
-            "Communication system for regional managers and headquarters with approval workflows.",
-        skills: ["C#", ".NET Core", "JavaScript"],
-        href: "",
-        imageSrc: "/lsm-toolbox-landing-page.png",
-        imageAlt: "LSM toolbox interface",
-        isFeatured: false,
-    },
+  {
+    id: "barangay-konek",
+    year: 2025,
+    name: "Barangay Konek",
+    madeAt: "Hacktoberfest Cebu",
+    description: "Online requests, live status tracking and role-based dashboards for barangay offices.",
+    award: "Best Use of Blockchain, Hacktoberfest Cebu 2025",
+    problem:
+      "Barangay offices ran resident requests and certificates through walk-ins and paper logs, so nobody could say where a request was.",
+    role: "Frontend and user flow on a team build, and most of the commits in the repository.",
+    result:
+      "A working hackathon build. Residents file online and watch the status change live, staff get role-based dashboards with in-app chat, and certificates can be verified on a blockchain testnet.",
+    skills: ["Next.js", "React", "TypeScript", "Tailwind CSS", "Supabase", "Blockchain", "Claude Code", "Codex"],
+    links: [
+      { label: "Open it", href: "https://barangay-konek.vercel.app" },
+      { label: "Read the code", href: "https://github.com/robwilsoncaldosa/barangay-konek" },
+    ],
+    shots: [
+      { src: "/work/barangay-konek.webp", alt: "Barangay Konek home page with a globe of residents and a Get Started button", width: 1600, height: 1000 },
+    ],
+    isTeam: true,
+    isFeatured: true,
+  },
+  {
+    id: "sulyap",
+    year: 2026,
+    name: "Sulyap",
+    madeAt: "YouCam API hackathon",
+    description: "See two rental dresses on your own photo, next to the cash each one really needs.",
+    problem:
+      "Renting an occasion dress means guessing twice: how it will look on you, and how much cash you need after fees and deposits.",
+    role: "Sole developer, from product decisions to tests.",
+    result:
+      "Live, with real AI try-on renders. The AI only ever changes the picture. Every peso is worked out by plain, tested TypeScript in whole centavos.",
+    skills: ["React", "TypeScript", "AI APIs", "Vercel Functions", "Playwright", "Vitest"],
+    links: [
+      { label: "Open it", href: "https://sulyap-gilt.vercel.app" },
+      { label: "Read the code", href: "https://github.com/robwilsoncaldosa/sulyap" },
+      { label: "Watch the demo", href: "https://youtu.be/YgNzSFA-P7Y" },
+    ],
+    shots: [
+      { src: "/work/sulyap-occasion.webp", alt: "Sulyap first step: rental dates and cash limit beside a sage green dress", width: 1600, height: 1000 },
+      { src: "/work/sulyap-shortlist.webp", alt: "Sulyap shortlist: dresses with rent and total cash needed", width: 1600, height: 1000 },
+    ],
+    isFeatured: true,
+  },
+  {
+    id: "pila-to-tapos",
+    year: 2026,
+    name: "Pila to Tapos",
+    madeAt: "Devpost, Build With AI",
+    description: "The whole path to closing a freelancer's BIR registration, before leaving the house.",
+    problem:
+      "Closing a freelance tax registration takes several documents and two visits, and most people learn what is missing at the counter.",
+    role: "Product decisions, sources and the checks. Claude Code wrote most of the code inside those limits.",
+    result:
+      "One plan with every document, fee and visit, plus a phone queue ticket and waiting-room screen. A script fails unless each quote matches the official text word for word.",
+    skills: ["Next.js", "React", "TypeScript", "Tailwind CSS", "Claude Code"],
+    links: [{ label: "Read the code", href: "https://github.com/robwilsoncaldosa/pila-to-tapos" }],
+    shots: [
+      { src: "/work/pila-plan.webp", alt: "Pila to Tapos plan screen: one document missing, bring 30 pesos, about three working days", width: 780, height: 1600 },
+      { src: "/work/pila-line.webp", alt: "Pila to Tapos queue ticket B-001 with all documents ready", width: 780, height: 1600 },
+    ],
+    isFeatured: true,
+  },
+  {
+    id: "net-notify",
+    year: 2025,
+    name: "Net Notify",
+    description: "Scheduled, templated SMS billing reminders with delivery status for every message.",
+    problem: "Monthly billing reminders went out by copying customer details into text messages, one at a time.",
+    role: "Sole developer: interface, scheduling and the SMS layer.",
+    result:
+      "Customer details merge into templates, messages go out on a schedule, and each one reports whether it was delivered.",
+    skills: ["Next.js", "React", "TypeScript", "Tailwind CSS", "SMS Automation"],
+    links: [{ label: "Read the code", href: "https://github.com/robwilsoncaldosa/-net-notify" }],
+    shots: [
+      { src: "/work/net-notify.webp", alt: "Net Notify customer table with SMS template and overdue reminder buttons; customer data is blurred", width: 1536, height: 1024 },
+    ],
+    isFeatured: true,
+  },
+  {
+    id: "iras",
+    year: 2025,
+    name: "IRAS",
+    madeAt: "Accenture",
+    description: "Digital tax services, built as part of an Accenture team in the Philippines.",
+    skills: ["ASP.NET Core", "Docker", "Angular"],
+    links: [],
+    isTeam: true,
+  },
+  {
+    id: "linkhaus",
+    year: 2025,
+    name: "LinkHaus",
+    description: "A creator's link page, native ad placements and payouts in one product.",
+    skills: ["Next.js", "React", "Tailwind CSS", "T3 Stack", "Supabase", "Prisma"],
+    links: [{ label: "Open it", href: "https://linkthree-bice.vercel.app" }],
+    isTeam: true,
+  },
+  {
+    id: "borak",
+    year: 2025,
+    name: "Borak",
+    description: "Booking site for Cebu tour packages and van transfers.",
+    skills: ["Next.js", "React", "TypeScript", "Tailwind CSS"],
+    links: [{ label: "Open it", href: "https://borak.vercel.app" }],
+    isTeam: true,
+  },
+  {
+    id: "aliplace",
+    year: 2025,
+    name: "AliPlace",
+    description: "Property search with an interactive map and filterable listings.",
+    skills: ["Next.js", "React", "Tailwind CSS"],
+    links: [],
+    isTeam: true,
+  },
+  {
+    id: "raf-portfolio",
+    year: 2025,
+    name: "Raf Portfolio",
+    description: "Portfolio for a video editor, dancer and virtual assistant.",
+    skills: ["Next.js", "React"],
+    links: [{ label: "Open it", href: "https://raf-s-portfolio.vercel.app/" }],
+  },
+  {
+    id: "shobi-portfolio",
+    year: 2025,
+    name: "Shobi Portfolio",
+    description: "Portfolio for a UI/UX and brand designer.",
+    skills: ["Next.js", "React", "TypeScript"],
+    links: [{ label: "Read the code", href: "https://github.com/robwilsoncaldosa/shobi-portfolio" }],
+  },
+  {
+    id: "portfolio-v1",
+    year: 2025,
+    name: "This site, version 1",
+    description: "The portfolio before this one, still online as it was.",
+    skills: ["Next.js", "React", "TypeScript", "Tailwind CSS"],
+    links: [
+      { label: "Open it", href: "https://robwilsoncaldosa-v1.vercel.app" },
+      { label: "Read the code", href: "https://github.com/robwilsoncaldosa/professional_portfolio/tree/v1" },
+    ],
+  },
+  {
+    id: "swiftpos",
+    year: 2024,
+    name: "SwiftPOS",
+    description: "Point of sale for the web with secure sign-in and a short checkout.",
+    skills: ["Next.js", "TypeScript", "Tailwind CSS"],
+    links: [{ label: "Open it", href: "https://rjk-pos.vercel.app" }],
+  },
+  {
+    id: "gorentals",
+    year: 2024,
+    name: "MyGo Gorentals",
+    madeAt: "DNA Micro",
+    description: "Marketing site kept fast and consistent on the company's shared components.",
+    skills: ["Next.js", "React", "Tailwind CSS"],
+    links: [],
+    isTeam: true,
+  },
+  {
+    id: "platform-7",
+    year: 2024,
+    name: "Platform",
+    madeAt: "DNA Micro",
+    description: "Shared component framework with per-project branding, used across DNA Micro products.",
+    skills: ["React", "Next.js", "Storybook"],
+    links: [],
+    isTeam: true,
+  },
+  {
+    id: "lp4y-capstone",
+    year: 2023,
+    name: "LP4Y Capstone",
+    madeAt: "LP4Y",
+    description: "Programme coordination and participant management for a youth non-profit.",
+    skills: ["Laravel", "PHP", "JavaScript"],
+    links: [{ label: "Read the code", href: "https://github.com/robwilsoncaldosa/LP4YCapstone" }],
+  },
+  {
+    id: "aim",
+    year: 2023,
+    name: "AIM",
+    madeAt: "Prince Retail",
+    description: "Application management with hierarchical data and proactive notifications.",
+    skills: ["C#", ".NET Core", "JavaScript"],
+    links: [],
+    isTeam: true,
+  },
+  {
+    id: "lsm",
+    year: 2023,
+    name: "LSM Toolbox",
+    madeAt: "Prince Retail",
+    description: "Approval workflows between regional managers and headquarters.",
+    skills: ["C#", ".NET Core", "JavaScript"],
+    links: [],
+    isTeam: true,
+  },
+  {
+    id: "portfolio",
+    year: 2024,
+    name: "First portfolio",
+    description: "My first portfolio, in plain HTML, CSS and JavaScript.",
+    skills: ["HTML", "CSS", "JavaScript"],
+    links: [{ label: "Open it", href: "https://robwilsoncaldosa.github.io/Portfolio/" }],
+  },
 ];
 
-export const PROJECTS: readonly ProjectConfig[] =
-    validateProjectsConfig(RAW_PROJECTS);
+type FeaturedProject = ProjectConfig & Required<Pick<ProjectConfig, "problem" | "role" | "result" | "shots">>;
 
-export const FEATURED_PROJECTS: readonly ProjectConfig[] = PROJECTS.filter(
-    (project) => project.isFeatured
-);
+const fail = (message: string): never => {
+  throw new Error(`project-data.config: ${message}`);
+};
 
-function validateProjectsConfig(
-    projects: ProjectConfig[]
-): readonly ProjectConfig[] {
-    const seenIds = new Set<string>();
-    const seenNames = new Set<string>();
+const isFeatured = (project: ProjectConfig): project is FeaturedProject => Boolean(project.isFeatured);
 
-    projects.forEach((project) => {
-        if (!project.id) {
-            throw new Error("project-data.config: project is missing id");
-        }
-        if (seenIds.has(project.id)) {
-            throw new Error(
-                `project-data.config: duplicate project id "${project.id}"`
-            );
-        }
-        seenIds.add(project.id);
-
-        if (!project.name) {
-            throw new Error(
-                `project-data.config: project "${project.id}" is missing name`
-            );
-        }
-        if (seenNames.has(project.name)) {
-            throw new Error(
-                `project-data.config: duplicate project name "${project.name}"`
-            );
-        }
-        seenNames.add(project.name);
-
-        if (!Number.isInteger(project.year)) {
-            throw new Error(
-                `project-data.config: project "${project.id}" has invalid year`
-            );
-        }
-
-        if (project.href && !isValidHttpsUrl(project.href)) {
-            throw new Error(
-                `project-data.config: project "${project.id}" has invalid href "${project.href}"`
-            );
-        }
-
-        if (project.createdAtIso && Number.isNaN(Date.parse(project.createdAtIso))) {
-            throw new Error(
-                `project-data.config: project "${project.id}" has invalid createdAtIso`
-            );
-        }
-
-        if (!project.description) {
-            throw new Error(
-                `project-data.config: project "${project.id}" is missing description`
-            );
-        }
-
-        if (!Array.isArray(project.skills) || project.skills.length === 0) {
-            throw new Error(
-                `project-data.config: project "${project.id}" must have at least one skill`
-            );
-        }
-
-        if (!project.imageSrc) {
-            throw new Error(
-                `project-data.config: project "${project.id}" is missing imageSrc`
-            );
-        }
-
-        if (!project.imageAlt) {
-            throw new Error(
-                `project-data.config: project "${project.id}" is missing imageAlt`
-            );
-        }
-    });
-
-    return projects;
+function validateProjects(projects: ProjectConfig[]): readonly ProjectConfig[] {
+  const seen = new Set<string>();
+  for (const project of projects) {
+    for (const key of [project.id, project.name]) {
+      if (!key || seen.has(key)) fail(`missing or duplicate id or name "${key}"`);
+      seen.add(key);
+    }
+    if (!Number.isInteger(project.year)) fail(`"${project.id}" has an invalid year`);
+    if (!project.description) fail(`"${project.id}" has no description`);
+    if (project.skills.length === 0) fail(`"${project.id}" has no skills`);
+    for (const { href } of project.links) {
+      if (!URL.canParse(href) || !href.startsWith("https://")) fail(`"${project.id}" has an invalid link "${href}"`);
+    }
+    if (project.isFeatured && !(project.problem && project.role && project.result && project.shots?.length)) {
+      fail(`featured project "${project.id}" needs problem, role, result and shots`);
+    }
+  }
+  return projects;
 }
 
-function isValidHttpsUrl(value: string): boolean {
-    if (!value.startsWith("https://")) {
-        return false;
-    }
-
-    try {
-        const url = new URL(value);
-        return url.protocol === "https:" && !!url.hostname;
-    } catch {
-        return false;
-    }
-}
+export const PROJECTS = validateProjects(RAW_PROJECTS);
+export const FEATURED_PROJECTS: readonly FeaturedProject[] = PROJECTS.filter(isFeatured);
+export const OTHER_PROJECTS = PROJECTS.filter((project) => !project.isFeatured);
