@@ -17,6 +17,8 @@ export interface EpisodeCopy {
   /** Progress at which the words arrive, and at which they step aside for the picture. */
   enter?: number;
   leave: number;
+  /** A last line for the end of the episode, bottom left. */
+  closing?: string;
 }
 
 export const EPISODES: readonly EpisodeCopy[] = [
@@ -26,9 +28,9 @@ export const EPISODES: readonly EpisodeCopy[] = [
     label: 'Code',
     title: 'One more fix',
     text: ['I write code at work, then I come home and write more for fun. Games, visuals, small ideas I want to see move.'],
-    hint: { fine: 'Move to light the room. Press to run an idea.', touch: 'Tap to run an idea.' },
-    action: 'Run an idea',
-    length: 4.6,
+    hint: { fine: 'Move over the keys. Press to build an idea. Or just type.', touch: 'Tap to build an idea.' },
+    action: 'Build an idea',
+    length: 6.2,
     leave: 0.5,
   },
   {
@@ -39,18 +41,18 @@ export const EPISODES: readonly EpisodeCopy[] = [
     text: [],
     hint: { fine: '', touch: '' },
     action: '',
-    length: 6.6,
+    length: 7.2,
     leave: 9, // the words change with each game instead
   },
   {
     id: 'ride',
     number: '3',
     label: 'Ride',
-    title: 'The long way home',
-    text: ['From Pasil, along the coast road to Talisay. The sea on my left, the mountains on my right, and no reason to hurry.'],
+    title: 'My everyday road',
+    text: ['The same road, every day. Work is behind me, the visor is down and the last light is on the water.'],
     hint: { fine: 'Steer with the pointer. Hold to go faster.', touch: 'Hold to go faster.' },
     action: 'Go faster',
-    length: 4.6,
+    length: 6.4,
     leave: 0.32,
   },
   {
@@ -61,9 +63,10 @@ export const EPISODES: readonly EpisodeCopy[] = [
     text: ['I am out of shape and I know it. So I start with one bar, my own weight, and showing up again tomorrow.'],
     hint: { fine: 'Hold to pull yourself up. Scroll to put in the days.', touch: 'Hold to pull yourself up. Scroll to put in the days.' },
     action: 'Pull',
-    length: 5.2,
+    length: 7.4,
     enter: 0.03,
     leave: 0.42,
+    closing: 'All of that was in my head. This is day one.',
   },
 ];
 
@@ -112,16 +115,14 @@ export const GAMES: readonly GameCopy[] = [
   },
 ];
 
-export const CREDITS: readonly { role: string; name: string; href?: string }[] = [
-  { role: 'Coded, played, ridden and lifted by', name: 'Rob Caldosa' },
-  { role: 'Raised on', name: 'Battle Realms, Red Alert, Warcraft, Resident Evil and Warlords: Call to Arms' },
-  { role: 'On location in', name: 'Pasil, the South Road and Talisay, Cebu' },
-  { role: 'Dog and cat', name: 'Not yet. One day.' },
-  { role: 'Music and sound', name: 'Real recordings, shared under CC0', href: '/after-hours/audio/CREDITS.md' },
-  { role: 'Drawn live with', name: 'three.js and GLSL' },
-];
+/** The end: a name, a fun fact and a way to write. */
+export const ENDING = {
+  fact: 'Fun fact: I love dogs. I do not have one yet, so this one lives here.',
+  email: 'Send me a message',
+  subject: 'Hello from your website',
+} as const;
 
-export const INTRO_KEY = 'after-hours-intro-v1';
+export const INTRO_KEY = 'after-hours-intro-v2';
 
 /** Runs before first paint so the title sequence never flashes for people who have seen it or prefer less motion. */
 export const INTRO_INIT_SCRIPT = `(function(){try{if(!/[?&]intro/.test(location.search)&&(sessionStorage.getItem(${JSON.stringify(INTRO_KEY)})==='1'||matchMedia('(prefers-reduced-motion: reduce)').matches))document.documentElement.dataset.intro='seen'}catch(e){}})();`;

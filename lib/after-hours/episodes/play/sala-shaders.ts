@@ -1,4 +1,5 @@
 import { COLOR, NOISE } from '../../glsl';
+import { MEET, MEET_GLSL, meetingNumber } from '../../meet';
 
 // Balay-Balay in one look: a real room, almost no light, film grain. One worn
 // flashlight, one lamp inside the blankets, three candles and a blue night outside.
@@ -282,8 +283,12 @@ uniform sampler2D tGlow;
 uniform float uTime;
 uniform float uTall;
 uniform float uGrain;
+uniform vec4 uSpot;    // the circle of the flashlight: middle, radius (half screen heights), how much of it is left alone in the dark
+uniform float uExact;  // 1 at the cut to the next scene
+uniform float uAspect;
 ${COLOR}
 ${NOISE}
+${MEET_GLSL}
 void main() {
   vec2 c = vUv - 0.5;
   vec3 color = texture(tScene, vUv).rgb;
@@ -293,12 +298,17 @@ void main() {
   vec2 s = vec2(vUv.x, 1.0 - vUv.y);
   // The words stand in the dark part of the room. The beam may cross them, only dimmer.
   float words = uTall > 0.5 ? 1.0 - smoothstep(0.32, 0.52, s.y) : (1.0 - smoothstep(0.26, 0.52, s.x)) * (1.0 - smoothstep(0.38, 0.66, s.y));
-  color *= 1.0 - words * 0.80;
+  color *= 1.0 - words * 0.80 * (1.0 - uSpot.w);
+  vec2 spot = (vUv - 0.5) * 2.0 * vec2(uAspect, 1.0) - uSpot.xy;
+  color *= 1.0 - uSpot.w * smoothstep(uSpot.z, uSpot.z * 1.9, length(spot));
   color *= 1.0 - dot(c, c) * 0.75;
   color = linearToSRGB(acesFilm(color * 1.12));
   float tick = floor(uTime * 24.0);
   float grain = hash21(gl_FragCoord.xy + vec2(tick * 17.0, tick * 5.0)) + hash21(gl_FragCoord.yx * 0.5 + tick * 9.0) - 1.0;
   color += grain * uGrain * (0.022 + 0.05 * (1.0 - luma(color)) * smoothstep(0.0, 0.25, luma(color)));
-  outColor = vec4(color + vec3(0.004, 0.004, 0.007), 1.0);
+  color += vec3(0.004, 0.004, 0.007);
+  // Drawn at the size the beam has right now, so there is only ever one circle.
+  if (uExact > 0.0) color = mix(color, meetFrame(${meetingNumber('light')}, spot * ${MEET.light.radius.toFixed(2)} / uSpot.z), uExact);
+  outColor = vec4(color, 1.0);
 }
 `;

@@ -1,25 +1,11 @@
 import { INKS } from './inks.glsl';
 
-/** The sheet itself turns from paper to black, one wide brush after the other. */
-const TURN = /* glsl */ `
-uniform float uTurn;
-float turned(vec2 sp) {
-  if (uTurn <= 0.0 || uTurn >= 1.0) return step(1.0, uTurn);
-  float lane = floor((0.5 - sp.y) * 5.0);
-  float bristle = N(vec2(sp.x * 0.25 + lane * 0.31, sp.y * 1.1)).b;
-  return aa(uTurn * 2.4 - (sp.x / uLens.y + 0.5) - lane * 0.24 - (bristle - 0.4) * 0.45);
-}
-`;
-
-export const SHEET_FRAGMENT = /* glsl */ `${INKS}${TURN}
-void main() {
-  vec2 sp = (vUv - 0.5) * vec2(uLens.y, 1.0);
-  outColor = vec4(toSRGB(mix(PAPER, INK, turned(sp))), 1.0);
-}
+export const SHEET_FRAGMENT = /* glsl */ `${INKS}
+void main() { outColor = vec4(toSRGB(PAPER), 1.0); }
 `;
 
 /** One brush mark for every day he showed up, in fives. Today's is red. */
-export const TALLY_FRAGMENT = /* glsl */ `${INKS}${TURN}
+export const TALLY_FRAGMENT = /* glsl */ `${INKS}
 /** Top left corner, then the size of a group of five. */
 uniform vec4 uWall;
 uniform float uColumns;
@@ -27,8 +13,6 @@ uniform float uColumns;
 uniform float uCount;
 void main() {
   vec2 sp = (vUv - 0.5) * vec2(uLens.y, 1.0);
-  // Needs its neighbours, so it comes before anything is skipped.
-  vec3 chalk = mix(INK, PAPER, turned(sp));
   vec2 q = vec2(sp.x - uWall.x, uWall.y - sp.y) / uWall.zw;
   vec2 cell = floor(q);
   if (min(q.x, q.y) < 0.0 || q.x >= uColumns) discard;
@@ -56,6 +40,6 @@ void main() {
     ink = max(ink, m);
     today = max(today, m * step(uCount, n + 1.0));
   }
-  outColor = vec4(toSRGB(mix(chalk, RED, step(0.5, today))), ink);
+  outColor = vec4(toSRGB(mix(INK, RED, step(0.5, today))), ink);
 }
 `;

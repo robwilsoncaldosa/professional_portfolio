@@ -52,6 +52,11 @@ export class FullscreenPass {
     return this.material.uniforms;
   }
 
+  /** Compiles for the current render target without blocking the page. */
+  compile(renderer: WebGLRenderer) {
+    return renderer.compileAsync(this.scene, this.camera);
+  }
+
   render(renderer: WebGLRenderer, target: WebGLRenderTarget | null) {
     renderer.setRenderTarget(target);
     renderer.render(this.scene, this.camera);

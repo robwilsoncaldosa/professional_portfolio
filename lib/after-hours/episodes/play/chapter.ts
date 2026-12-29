@@ -1,17 +1,13 @@
 import {
   BufferAttribute,
   BufferGeometry,
-  Camera,
   LinearFilter,
   LinearMipmapLinearFilter,
-  Mesh,
   NoColorSpace,
-  Scene,
   Texture,
   type ColorSpace,
   type Material,
   type WebGLRenderTarget,
-  type WebGLRenderer,
 } from 'three';
 import type { Shot, SoundName } from '../../sampler';
 import type { EpisodeContext, Frame } from '../../types';
@@ -24,8 +20,8 @@ export interface Chapter {
   /** Same rule as an episode: display-encoded colours. */
   render(target: WebGLRenderTarget | null): void;
   press(frame: Frame): void;
-  /** Has the shaders built beside the page, so arriving does not stop the scroll. */
-  compile(): Promise<unknown>;
+  /** Everything it draws with, so that it can be made ready before the visitor arrives. */
+  readonly shaders: Material[];
   readout(): Record<'a' | 'b', string>;
   dispose(): void;
 }
@@ -136,14 +132,6 @@ export async function readModels(name: string) {
     geometry.setIndex(new BufferAttribute(index, 1));
     return [mesh.name, geometry] as const;
   }));
-}
-
-export function compileAll(renderer: WebGLRenderer, materials: Material[]) {
-  const scene = new Scene();
-  const point = new BufferGeometry();
-  point.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
-  materials.forEach((material) => scene.add(new Mesh(point, material)));
-  return renderer.compileAsync(scene, new Camera()).then(() => point.dispose());
 }
 
 export const clamp = (value: number, low = 0, high = 1) => Math.min(high, Math.max(low, value));

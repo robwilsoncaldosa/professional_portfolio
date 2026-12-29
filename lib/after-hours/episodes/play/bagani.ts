@@ -2,7 +2,7 @@ import { GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, BufferAttribu
 import type { Frame } from '../../types';
 import { FullscreenPass } from '../../fullscreen';
 import { NOISE } from '../../glsl';
-import { CLOUD, clamp, compileAll, mix, readJson, readTexture, seeded, smooth, type Chapter, type ChapterContext } from './chapter';
+import { CLOUD, clamp, mix, readJson, readTexture, seeded, smooth, type Chapter, type ChapterContext } from './chapter';
 import { FPS, LANES, LINE, ReefBattle, type Clip, type Unit } from './reef-battle';
 
 // Bagani: a lane battle on the reef at Mactan. The painting and the
@@ -439,8 +439,8 @@ class Bagani implements Chapter {
     this.renderer.autoClear = autoClear;
   }
 
-  compile() {
-    return compileAll(this.renderer, [this.field.material, this.material]);
+  get shaders() {
+    return [this.field.material, this.material];
   }
 
   readout() {

@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
+import type { Line } from './route';
 
 /**
  * Small surface-modelling kit. Everything is a grid that is interpolated
@@ -20,6 +21,8 @@ export const Kind = {
   signal: 7,
   dash: 8,
   glow: 9,
+  phone: 10,
+  bar: 11,
 } as const;
 
 export interface Surface {
@@ -29,9 +32,12 @@ export interface Surface {
   gloss?: number;
   /** Extra multiplier for glowing kinds, or baked darkness for the rest. */
   level?: number;
-  /** Cloth that moves in the wind, 0..1 per vertex. */
+  /** Cloth that moves in the wind, 0..1 per vertex. DYE values mark walls whose colour each copy brings along. */
   flap?: (x: number, y: number, u: number) => number;
 }
+
+/** Pass one of these as `flap` to let every placed copy bring its own colour. */
+export const DYE = { a: () => -1, b: () => -2 };
 
 function spline(points: ReadonlyArray<readonly number[]>, t: number): number[] {
   const last = points.length - 1;
@@ -176,9 +182,20 @@ export class Builder {
   private readonly tint: number[] = [];
   private readonly mat: number[] = [];
   private readonly flap: number[] = [];
+  private readonly road: number[] = [];
   private readonly index: number[] = [];
   private part = 0;
   private frame: ((p: readonly number[]) => number[]) | null = null;
+  private line: Line | null = null;
+
+  /** Everything `draw` adds follows a line: x is metres right of it, u metres along it. */
+  along(line: Line, draw: () => void): this {
+    const outer = this.line;
+    this.line = line;
+    draw();
+    this.line = outer;
+    return this;
+  }
 
   /** Everything `draw` adds is placed at a point and turned about the vertical; yaw 0 faces forward, positive turns right. */
   place(at: P3, yaw: number, draw: () => void, scale = 1): this {
@@ -225,16 +242,24 @@ export class Builder {
     return this;
   }
 
-  private vertex(p: readonly number[], n: readonly number[], look: Surface, rgb: Color, id: number) {
+  private vertex(p: readonly number[], n: readonly number[], look: Surface, rgb: Color, id: number, local: readonly number[]) {
     this.position.push(p[0], p[1], -p[2]);
     this.normal.push(n[0], n[1], -n[2]);
     this.tint.push(rgb.r, rgb.g, rgb.b);
     this.mat.push(id, look.gloss ?? 0.3, look.level ?? 1, look.kind ?? Kind.paint);
-    this.flap.push(look.flap ? look.flap(p[0], p[1], p[2]) : 0);
+    this.flap.push(look.flap ? look.flap(local[0], local[1], local[2]) : 0);
+    if (this.line) this.road.push(local[0], local[2]);
   }
 
   private write(source: Grid, look: Surface, id: number, lip: number, closed: boolean) {
-    const grid = this.frame ? mapGrid(source, this.frame) : source;
+    const local = this.frame ? mapGrid(source, this.frame) : source;
+    const { line } = this;
+    const grid = line
+      ? mapGrid(local, ([x, y, u]) => {
+          const [wx, wy, wz] = line.spot(u, x, y);
+          return [wx, wy, -wz];
+        })
+      : local;
     const rgb = new Color(look.color);
     const rows = grid.length;
     const cols = grid[0].length;
@@ -255,7 +280,7 @@ export class Builder {
         const dv = sub(grid[Math.min(r + 1, rows - 1)][c], grid[Math.max(r - 1, 0)][c]);
         const n = unit(cross(du, dv));
         normals[r][c] = n;
-        this.vertex(grid[r][c], n, look, rgb, id);
+        this.vertex(grid[r][c], n, look, rgb, id, local[r][c]);
       }
     }
     for (let r = 0; r < rows - 1; r++) {
@@ -282,8 +307,8 @@ export class Builder {
       const along = unit(sub(grid[qr][qc], grid[pr][pc]));
       const out = unit(cross(along, n));
       const mix = unit([out[0] + n[0] * 0.4, out[1] + n[1] * 0.4, out[2] + n[2] * 0.4]);
-      this.vertex(p, mix, look, rgb, id);
-      this.vertex([p[0] - n[0] * lip, p[1] - n[1] * lip, p[2] - n[2] * lip], out, look, rgb, id);
+      this.vertex(p, mix, look, rgb, id, local[r][c]);
+      this.vertex([p[0] - n[0] * lip, p[1] - n[1] * lip, p[2] - n[2] * lip], out, look, rgb, id, local[r][c]);
       if (i > 0) {
         const a = base + (i - 1) * 2;
         this.index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
@@ -298,6 +323,7 @@ export class Builder {
     geometry.setAttribute('aTint', new BufferAttribute(new Float32Array(this.tint), 3));
     geometry.setAttribute('aMat', new BufferAttribute(new Float32Array(this.mat), 4));
     geometry.setAttribute('aFlap', new BufferAttribute(new Float32Array(this.flap), 1));
+    if (this.road.length) geometry.setAttribute('aRoad', new BufferAttribute(new Float32Array(this.road), 2));
     geometry.setIndex(this.index);
     return geometry;
   }

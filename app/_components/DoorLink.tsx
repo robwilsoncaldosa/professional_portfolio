@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import type { MouseEvent, ReactNode } from 'react';
 
 export const DOOR_EVENT = 'portfolio:door';
@@ -18,6 +19,9 @@ const HREF: Record<DoorTarget, string> = { 'after-hours': '/after-hours', work: 
  * and keyboard use still behave like any link.
  */
 export default function DoorLink({ to, className, children }: { to: DoorTarget; className?: string; children: ReactNode }) {
+  const router = useRouter();
+  // The other side is only downloaded once someone reaches for the door.
+  const fetchAhead = () => router.prefetch(HREF[to]);
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     const box = event.currentTarget.getBoundingClientRect();
@@ -31,7 +35,7 @@ export default function DoorLink({ to, className, children }: { to: DoorTarget; 
     if (!window.dispatchEvent(new CustomEvent(DOOR_EVENT, { detail, cancelable: true }))) event.preventDefault();
   };
   return (
-    <Link href={HREF[to]} className={className} onClick={onClick}>
+    <Link href={HREF[to]} prefetch={false} className={className} onClick={onClick} onPointerEnter={fetchAhead} onTouchStart={fetchAhead} onFocus={fetchAhead}>
       {children}
     </Link>
   );

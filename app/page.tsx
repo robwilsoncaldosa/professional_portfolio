@@ -1,3 +1,4 @@
+import Professional from './_components/pro/Professional';
 import SiteHeader from './_components/pro/SiteHeader';
 import Hero from './_components/pro/Hero';
 import Work from './_components/pro/Work';
@@ -32,18 +33,18 @@ const PERSON = {
 
 export default function Home() {
   return (
-    <>
+    <Professional>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(PERSON) }} />
       <SiteHeader />
       <main id="content">
         <Hero />
-        <Experience />
         <Work />
-        <Skills />
+        <Experience />
         <Approach />
+        <Skills />
         <Proof />
       </main>
       <Contact />
-    </>
+    </Professional>
   );
 }

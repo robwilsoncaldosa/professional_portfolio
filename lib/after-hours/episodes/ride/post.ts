@@ -5,6 +5,7 @@ import {
   UnsignedByteType,
   UnsignedInt101111Type,
   Vector2,
+  Vector4,
   WebGLRenderTarget,
   type Texture,
   type WebGLRenderer,
@@ -81,6 +82,8 @@ uniform vec2 uRes;
 uniform float uInkWidth, uBloom, uDim;
 /** Darkens the corner that holds the words: strength, and 1 for a tall screen. */
 uniform vec2 uWords;
+/** The headlight looking straight at us: place and radius in half screen heights, strength. */
+uniform vec4 uFlare;
 
 // Ink sits where the part, or the direction it faces, changes across the pixel.
 float ink(vec2 uv) {
@@ -128,6 +131,15 @@ void main() {
     smoothstep(0.42, 0.72, uv.y), uWords.y);
   c *= 1.0 - uWords.x * corner;
   vec3 display = linearToSRGB(c);
+  if (uFlare.w > 0.001) {
+    // At full strength this is the disc the scene shares with the one before it.
+    float d = length((uv * 2.0 - 1.0) * vec2(uRes.x / uRes.y, 1.0) - uFlare.xy);
+    float r = uFlare.z;
+    float core = 1.0 - smoothstep(r * 0.82, r, d);
+    float halo = exp(-max(d - r * 0.8, 0.0) * 5.5 * mix(2.4, 1.0, smoothstep(0.0, 0.3, r)));
+    vec3 flare = vec3(1.0, 0.965, 0.88) * core * smoothstep(0.05, 0.11, r) + vec3(1.0, 0.80, 0.52) * halo * 0.42;
+    display = min(vec3(1.0), mix(display, vec3(0.0), core * smoothstep(0.05, 0.11, r) * uFlare.w) + flare * uFlare.w);
+  }
   outColor = vec4(display, dot(display, vec3(0.299, 0.587, 0.114)));
 }
 `;
@@ -195,7 +207,10 @@ export function createPost(shared: Uniforms, low: boolean) {
   const scene = new WebGLRenderTarget(4, 4, { ...light, count: 2, depthBuffer: true });
   scene.textures[1].type = UnsignedByteType;
   scene.textures[1].format = RGBAFormat;
-  const mirror = new WebGLRenderTarget(4, 4, { ...light, depthBuffer: true });
+  // Laid out exactly like the scene, so the graphics card can use one set of pipelines for both.
+  const mirror = new WebGLRenderTarget(4, 4, { ...light, count: 2, depthBuffer: true });
+  mirror.textures[1].type = UnsignedByteType;
+  mirror.textures[1].format = RGBAFormat;
   const smearA = new WebGLRenderTarget(4, 4, light);
   const smearB = new WebGLRenderTarget(4, 4, light);
   const levels = low ? 4 : 5;
@@ -215,6 +230,7 @@ export function createPost(shared: Uniforms, low: boolean) {
     uBloom: { value: 0.5 },
     uDim: shared.uDim,
     uWords: { value: new Vector2() },
+    uFlare: { value: new Vector4() },
   });
   const inked = new WebGLRenderTarget(4, 4, { ...light, type: UnsignedByteType, format: RGBAFormat });
   const smooth = new FullscreenPass(`#define STEPS ${low ? 4 : 8}\n${SMOOTH}`, {
@@ -228,6 +244,10 @@ export function createPost(shared: Uniforms, low: boolean) {
   return {
     scene,
     mirror,
+    /** For compiling them ahead of time. */
+    materials: passes.map((pass) => pass.material),
+    /** Somewhere to draw a finished picture nobody sees. */
+    smearTarget: smearA,
     /** Mirrored world, crisp and smeared, for the road to sample. */
     crisp: mirror.texture as Texture,
     smeared: smearB.texture as Texture,
@@ -251,6 +271,9 @@ export function createPost(shared: Uniforms, low: boolean) {
     /** The words sit top left on wide screens and across the top on tall ones. */
     words(strength: number, tall: boolean) {
       compose.uniforms.uWords.value.set(strength, tall ? 1 : 0);
+    },
+    flare(x: number, y: number, radius: number, strength: number) {
+      compose.uniforms.uFlare.value.set(x, y, radius, strength);
     },
     /** Only what lies below the horizon can be seen in the road, so only that is drawn. `horizon` is 0..1 up the frame. */
     limitMirror(horizon: number) {

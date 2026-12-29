@@ -1,7 +1,8 @@
 import { NoColorSpace, WebGLRenderTarget } from 'three';
 import { createSampler, type Loop, type Sampler } from '../sampler';
 import type { EpisodeAudio, EpisodeFactory, Frame } from '../types';
-import { compileAll, smooth, type Chapter, type ChapterContext } from './play/chapter';
+import { smooth, type Chapter, type ChapterContext } from './play/chapter';
+import { rehearse } from './opening/rehearse';
 import { Handover } from './play/handover';
 
 /**
@@ -30,7 +31,10 @@ export const createPlayEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     { until: 1, music: 'play-balay', loudness: 0.45, create: (context) => import('./play/sala').then((m) => m.createSala(context)) },
   ];
   const handover = new Handover();
-  let halves: [WebGLRenderTarget, WebGLRenderTarget] | null = null;
+  const half = () => new WebGLRenderTarget(2, 2, { colorSpace: NoColorSpace });
+  const halves = [half(), half()];
+  /** Which game the first of them shows, or -1. */
+  let kept = -1;
   let sampler: Sampler | null = null;
   let gone = false;
   let size = { width: 2, height: 2 };
@@ -42,14 +46,13 @@ export const createPlayEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   const ready = (slot: Slot | undefined) => {
     if (!slot) return undefined;
     slot.loading ??= slot.create(context).then(async (chapter) => {
-      await Promise.all([chapter.compile(), compileAll(renderer, [handover.material])]);
-      if (gone) return chapter.dispose();
-      // One tiny picture nobody sees: the graphics card gets everything ready now, not on arrival.
-      const spare = new WebGLRenderTarget(64, 40, { colorSpace: NoColorSpace, depthBuffer: false });
       chapter.resize(64, 40);
-      chapter.update({ time: 0, dt: 0, progress, velocity: 0, enter: 0, pointer: { x: 0, y: 0, down: false }, width: 64, height: 40, aspect: 1.6 }, 0);
-      chapter.render(spare);
-      spare.dispose();
+      const first: Frame = { time: 0, dt: 1 / 60, progress: 0, velocity: 0, enter: 0, leave: 0, next: null, pointer: { x: 0, y: 0, down: false }, width: 64, height: 40, aspect: 1.6 };
+      await rehearse(renderer, chapter.shaders, (target) => {
+        chapter.update(first, 0);
+        chapter.render(target);
+      });
+      if (gone) return chapter.dispose();
       chapter.resize(size.width, size.height);
       slot.chapter = chapter;
     });
@@ -58,10 +61,17 @@ export const createPlayEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   const report = (error: unknown) => console.error('After Hours: a game could not start', error);
 
   /** Which game is on, and how far the change to the next one is (0..1), if there is one. */
+  const where: { from: number; change: number | null } = { from: 0, change: null };
   const stand = () => {
-    const near = slots.findIndex(({ until }, i) => i < slots.length - 1 && Math.abs(progress - until) < EDGE);
-    if (near >= 0) return { from: near, change: (progress - slots[near].until + EDGE) / (EDGE * 2) };
-    return { from: Math.max(0, slots.findIndex(({ until }) => progress <= until)), change: null };
+    where.from = 0;
+    while (where.from < slots.length - 1 && progress >= slots[where.from].until + EDGE) where.from++;
+    const past = progress - slots[where.from].until + EDGE;
+    where.change = where.from < slots.length - 1 && past > 0 ? past / (EDGE * 2) : null;
+    return where;
+  };
+  const run = (index: number, frame: Frame) => {
+    const begin = index ? slots[index - 1].until : 0;
+    slots[index].chapter?.update(frame, (progress - begin) / (slots[index].until - begin));
   };
   /** The game that answers the visitor: during a change, the one that is still or already to be seen. */
   const current = () => {
@@ -77,11 +87,15 @@ export const createPlayEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   };
 
   return {
-    load: async () => ready(slots[0]),
+    async load() {
+      await ready(slots[0]);
+      await rehearse(renderer, [handover.material], (target) => handover.render(renderer, target, halves[0], halves[1], 0.5, 0, false));
+    },
 
     resize(width, height) {
       size = { width, height };
-      halves?.forEach((half) => half.setSize(width, height));
+      halves.forEach((target) => target.setSize(width, height));
+      kept = -1;
       slots.forEach(({ chapter }) => chapter?.resize(width, height));
     },
 
@@ -92,12 +106,8 @@ export const createPlayEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       ready(slots[from])?.catch(report);
       // The next game is fetched once this one is under way, not all three at the door.
       if (progress > start + 0.04) ready(slots[from + 1])?.catch(report);
-      const run = (index: number) => {
-        const begin = index ? slots[index - 1].until : 0;
-        slots[index].chapter?.update(frame, (progress - begin) / (slots[index].until - begin));
-      };
-      run(from);
-      if (change !== null) run(from + 1);
+      run(from, frame);
+      if (change !== null) run(from + 1, frame);
     },
 
     render(target) {
@@ -106,11 +116,15 @@ export const createPlayEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
         draw(slots[from], target);
         return;
       }
-      const make = () => new WebGLRenderTarget(size.width, size.height, { colorSpace: NoColorSpace, depthBuffer: false });
-      halves ??= [make(), make()];
-      draw(slots[from], halves[0]);
-      draw(slots[from + 1], halves[1]);
-      handover.render(renderer, target, halves[0], halves[1], change, time, from === 1);
+      // Only ever one game is drawn. In the sea they are never seen together, and after
+      // the brownout the first one is an afterimage, which stands still anyway.
+      const dark = from === 1;
+      if (change < (dark ? 0.44 : 0.5) || (dark && kept !== from)) {
+        draw(slots[from], halves[0]);
+        kept = from;
+      }
+      if (change >= 0.5) draw(slots[from + 1], halves[1]);
+      handover.render(renderer, target, halves[0], halves[1], change, time, dark);
     },
 
     press: (frame) => current().chapter?.press(frame),
@@ -144,7 +158,7 @@ export const createPlayEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     dispose() {
       gone = true;
       slots.forEach(({ chapter }) => chapter?.dispose());
-      halves?.forEach((half) => half.dispose());
+      halves.forEach((target) => target.dispose());
       handover.dispose();
     },
   };

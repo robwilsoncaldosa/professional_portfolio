@@ -1,6 +1,6 @@
 import { SITE } from '@/config/site.config';
 import DoorLink from '../DoorLink';
-import CopyEmail from './CopyEmail';
+import WriteToMe from './WriteToMe';
 
 const LINKS = [
   { label: 'LinkedIn', href: SITE.linkedin },
@@ -12,11 +12,14 @@ export default function Contact() {
   return (
     <footer id="contact">
       <section data-surface className="on-paper shell flex min-h-[70svh] flex-col justify-between gap-16 border-t border-seam pb-14 pt-24 lg:pt-36" aria-labelledby="contact-title">
-        <h2 id="contact-title" className="t-display max-w-[13ch] text-[clamp(2.6rem,7vw,7rem)]">
-          Always happy to talk about good work.
-        </h2>
+        <div>
+          <h2 id="contact-title" className="t-display max-w-[15ch] text-[clamp(2.6rem,7vw,7rem)]">
+            Have something in mind? Write to me.
+          </h2>
+          <p className="t-lead mt-6 text-ash">Always happy to talk about good work.</p>
+        </div>
         <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-8">
-          <CopyEmail email={SITE.email} />
+          <WriteToMe />
           <ul className="flex flex-wrap gap-x-8 gap-y-3 text-lg">
             {LINKS.map(({ label, href }) => (
               <li key={label}>
@@ -44,7 +47,7 @@ export default function Contact() {
       </DoorLink>
 
       <p data-surface className="shell bg-black pb-10 pt-2 text-white/70">
-        Designed and built by Rob Caldosa in Cebu, with Claude Code. Next.js, three.js and a lot of review.
+        Designed and built by {SITE.legalName} in Cebu, with Claude Code. Next.js, three.js and a lot of review.
       </p>
     </footer>
   );

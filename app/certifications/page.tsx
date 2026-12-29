@@ -32,7 +32,7 @@ export default function CertificationsPage() {
             </h2>
             <div className="mt-6 grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
               {items.map((item) => (
-                <CertificateButton key={item.id} certificate={item} size={item.previewSize ?? DEFAULT_PREVIEW_SIZE}>
+                <CertificateButton key={item.id} certificate={item} size={item.previewSize ?? DEFAULT_PREVIEW_SIZE} first={item === groups[0].items[0]}>
                   <span className="mt-4 block text-lg font-semibold leading-snug">{item.title}</span>
                   <span className="mt-0.5 block text-ash">
                     {item.issuer}, {formatCertificationDate(item.issuedAt)}

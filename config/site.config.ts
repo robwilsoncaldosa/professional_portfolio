@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 export const SITE = {
   url: process.env.NEXT_PUBLIC_SITE_URL || "https://robwilsoncaldosa.vercel.app",
   name: "Rob Caldosa",
-  legalName: "Rob Wilson Caldosa",
+  /** In full, as shown on both sides of the site. */
+  legalName: "Rob Wilson Abejo Caldosa",
   role: "Senior Software Developer",
   title: "Rob Caldosa, Senior Software Developer in Cebu",
   description:
@@ -16,10 +17,10 @@ export const SITE = {
 } as const;
 
 export const NAV = [
-  { id: "experience", label: "Experience" },
   { id: "work", label: "Work" },
-  { id: "skills", label: "Skills" },
+  { id: "experience", label: "Experience" },
   { id: "approach", label: "AI" },
+  { id: "skills", label: "Skills" },
   { id: "certificates", label: "Certificates" },
   { id: "contact", label: "Contact" },
 ] as const;

@@ -1,15 +1,22 @@
 'use client';
 import Image from 'next/image';
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type CSSProperties } from 'react';
-import { CREDITS, EPISODES, GAMES, type EpisodeKey, type GameCopy } from '@/config/after-hours.config';
+import { ENDING, EPISODES, GAMES, type EpisodeKey, type GameCopy } from '@/config/after-hours.config';
 import { SITE } from '@/config/site.config';
+import type { Meeting } from '@/lib/after-hours/meet';
+import { settleBetweenScenes } from '@/lib/after-hours/settle';
+import { createSampler } from '@/lib/after-hours/sampler';
 import type { SceneSlot, Stage } from '@/lib/after-hours/stage';
-import { CODE, GAMEPAD, MOTORCYCLE, PLUS, PULL_UP, glyphContours, toPath, type Glyph } from '@/lib/symbol-morph';
+import { HANDOVER, offsetFor, sceneProgress } from '@/lib/after-hours/timeline';
+import { CODE, DOTS, GAMEPAD, SCOOTER, PULL_UP, glyphContours, toPath, type Glyph } from '@/lib/symbol-morph';
 import DoorLink from '../../_components/DoorLink';
-import TitleSequence from './TitleSequence';
+import TitleSequence, { type Rest } from './TitleSequence';
 import Trailer from './Trailer';
 
-const GLYPHS: Record<EpisodeKey, Glyph> = { code: CODE, play: GAMEPAD, ride: MOTORCYCLE, lift: PULL_UP };
+const GLYPHS: Record<EpisodeKey, Glyph> = { code: CODE, play: GAMEPAD, ride: SCOOTER, lift: PULL_UP };
+
+/** The frame each episode shares with the scene before it. */
+const MEETINGS: Record<EpisodeKey, Meeting> = { code: 'dots', play: 'screen', ride: 'light', lift: 'bar' };
 
 const WORLDS: Record<EpisodeKey, SceneSlot['load']> = {
   code: () => import('@/lib/after-hours/episodes/code').then((m) => m.createCodeEpisode),
@@ -22,7 +29,7 @@ const WORLDS: Record<EpisodeKey, SceneSlot['load']> = {
 const READOUT: Record<EpisodeKey, string[]> = {
   code: ['time', 'idea'],
   play: ['a', 'b'],
-  ride: ['speed', 'place'],
+  ride: ['speed', 'time'],
   lift: ['day', 'reps'],
 };
 const SLOTS = [0, 1];
@@ -30,6 +37,8 @@ const SLOTS = [0, 1];
 /** When a game's words show. The first is there from the start, the last stays to the end. */
 const turn = ({ from, to }: GameCopy, index: number) =>
   ({ '--from': index ? from + 0.02 : -1, '--to': index < GAMES.length - 1 ? to - 0.02 : 9 }) as CSSProperties;
+/** The length of a scene plus its share of the cut before it. */
+const tall = (screens: number) => `${Math.round((screens + HANDOVER - 1) * 100)}svh`;
 /** Without WebGL there is no scene to scroll through, so the games stand below each other. */
 const STACKED = { '--turn': 1, gridArea: 'auto', marginBottom: '2.5rem' } as CSSProperties;
 
@@ -46,6 +55,7 @@ export default function Show() {
   const [trailer, setTrailer] = useState<GameCopy | null>(null);
   const audio = useRef<AudioContext | null>(null);
   const wantsSound = useRef(false);
+  const rest = useRef<Rest>(null);
 
   useEffect(() => {
     const node = canvas.current;
@@ -59,17 +69,18 @@ export default function Show() {
     import('@/lib/after-hours/stage')
       .then(({ Stage }) => {
         if (gone) return;
-        const portrait = (mode: 'opening' | 'credits'): SceneSlot['load'] => () =>
-          import('@/lib/after-hours/episodes/portrait').then((m) => m.createPortraitEpisode(mode));
         stage.current = new Stage(
           node,
           [
-            { id: 'opening', element: scene('opening'), glyph: PLUS, load: portrait('opening') },
-            ...EPISODES.map(({ id }) => ({ id, element: scene(id), glyph: GLYPHS[id], load: WORLDS[id] })),
-            { id: 'credits', element: scene('credits'), glyph: PLUS, load: portrait('credits') },
+            { id: 'opening', element: scene('opening'), glyph: DOTS, load: () => import('@/lib/after-hours/episodes/opening').then((m) => m.createOpeningEpisode) },
+            ...EPISODES.map(({ id }) => ({ id, element: scene(id), glyph: GLYPHS[id], meeting: MEETINGS[id], load: WORLDS[id] })),
+            { id: 'credits', element: scene('credits'), glyph: DOTS, meeting: 'eyes', load: () => import('@/lib/after-hours/episodes/ending').then((m) => m.createEndingEpisode) },
           ],
           {
             reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+            // What gets ready behind the first card: what comes first, then the slowest to build.
+            // Someone who is saving data only gets what they scroll to.
+            ahead: (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData ? ['opening'] : ['opening', 'code', 'lift', 'ride', 'play', 'credits'],
             report: ({ id, index, progress, readout }) => {
               setCurrent(id);
               if (id === 'play') setGame(GAMES.findLastIndex(({ from }) => progress >= from));
@@ -86,6 +97,7 @@ export default function Show() {
             },
           }
         );
+        stage.current.backstage = rest.current;
         // Someone may have asked for sound while this was still loading.
         if (audio.current) stage.current.setSound(wantsSound.current, audio.current);
       })
@@ -93,17 +105,29 @@ export default function Show() {
         if (!gone) setFailed(true);
       });
 
-    // The words follow the scroll itself, every frame, not the 11 Hz report.
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const unsettle = still ? undefined : settleBetweenScenes([...main.querySelectorAll<HTMLElement>('[data-scene]')]);
+    return () => {
+      gone = true;
+      unsettle?.();
+      stage.current?.dispose();
+      stage.current = null;
+      void audio.current?.close();
+      audio.current = null;
+    };
+  }, []);
+
+  // Without a stage nobody tells the words when to come and go.
+  useEffect(() => {
+    const main = root.current;
+    if (!failed || !main) return;
     let frame = 0;
-    const scenes = [...main.querySelectorAll<HTMLElement>('[data-scene]')];
     const follow = () => {
       frame = 0;
-      const vh = window.innerHeight;
-      for (const element of scenes) {
-        const box = element.getBoundingClientRect();
-        if (box.bottom < -vh || box.top > vh * 2) continue;
-        element.style.setProperty('--p', Math.min(1, Math.max(0, -box.top / Math.max(1, box.height - vh))).toFixed(4));
-      }
+      main.querySelectorAll<HTMLElement>('[data-scene]').forEach((element, index) => {
+        const { top, height } = element.getBoundingClientRect();
+        element.style.setProperty('--p', sceneProgress(top, height, window.innerHeight, index === 0).toFixed(4));
+      });
     };
     const queue = () => {
       if (!frame) frame = requestAnimationFrame(follow);
@@ -112,16 +136,11 @@ export default function Show() {
     window.addEventListener('scroll', queue, { passive: true });
     window.addEventListener('resize', queue);
     return () => {
-      gone = true;
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', queue);
       window.removeEventListener('resize', queue);
-      stage.current?.dispose();
-      stage.current = null;
-      void audio.current?.close();
-      audio.current = null;
     };
-  }, []);
+  }, [failed]);
 
   const turnSound = useCallback((on: boolean) => {
     const context = (audio.current ??= new AudioContext());
@@ -129,6 +148,21 @@ export default function Show() {
     stage.current?.setSound(on, context);
     setSound(on);
     return context;
+  }, []);
+
+  /** The film plays on its own. The show gets ready behind it, so that its first beat falls on the cut. */
+  const filmSound = useCallback(() => {
+    const context = (audio.current ??= new AudioContext());
+    void context.resume();
+    const ahead = createSampler(context, context.destination);
+    void ahead.preload('show-bed', 'show-roll', 'show-lock');
+    return context;
+  }, []);
+  const startShow = useCallback(() => void turnSound(true), [turnSound]);
+
+  const restShow = useCallback((next: Rest) => {
+    rest.current = next;
+    if (stage.current) stage.current.backstage = next;
   }, []);
 
   // Once the title sequence is over, keyboard users continue in the show.
@@ -161,12 +195,13 @@ export default function Show() {
   };
 
   const go = (id: string) => {
-    const element = root.current?.querySelector(`[data-scene="${id}"]`);
-    if (!element) return;
-    const box = element.getBoundingClientRect();
     // Far enough in for the words to have arrived.
-    const top = box.top + window.scrollY + (box.height - window.innerHeight) * 0.15;
-    window.scrollTo({ top, behavior: 'instant' });
+    const scene = root.current?.querySelector(`[data-scene="${id}"]`);
+    if (stage.current) stage.current.jump(id, 0.12);
+    else if (scene && !failed) {
+      const { top, height } = scene.getBoundingClientRect();
+      window.scrollTo(0, window.scrollY + top + offsetFor(0.12, height, window.innerHeight, false));
+    } else scene?.scrollIntoView();
   };
 
   const games = (
@@ -208,7 +243,7 @@ export default function Show() {
       <canvas ref={canvas} className="ah-canvas" aria-hidden />
       {failed && (
         <Image
-          src="/personal/portrait.webp"
+          src="/personal/paper.webp"
           alt=""
           width={800}
           height={1200}
@@ -229,7 +264,7 @@ export default function Show() {
       </header>
 
       <main ref={root} id="content" tabIndex={-1} inert={introOpen} className="relative z-10 outline-none">
-        <section data-scene="opening" className="ah-scene" style={{ height: '190svh' }} aria-labelledby="ah-title">
+        <section data-scene="opening" className="ah-scene" style={{ height: '230svh' }} aria-labelledby="ah-title">
           <div className="ah-frame justify-end">
             <div className="ah-words" style={{ '--in': 1, '--leave': 0.5 } as CSSProperties}>
               <h1 id="ah-title" className="ah-show text-[min(clamp(4rem,15vw,15.5rem),27svh)]">
@@ -241,7 +276,7 @@ export default function Show() {
                 What Rob Caldosa does when the work day is over.{' '}
                 {failed
                   ? 'The four episodes need WebGL, which this browser has switched off, so here is the short version.'
-                  : 'Four episodes, four art styles, all drawn live in your browser. Scroll to start.'}
+                  : 'Four episodes, one long cut, all drawn live in your browser. Scroll to start.'}
               </p>
             </div>
           </div>
@@ -252,7 +287,7 @@ export default function Show() {
             key={episode.id}
             data-scene={episode.id}
             className={`ah-scene ah-${episode.id}`}
-            style={{ height: failed ? '130svh' : `${episode.length * 100}svh`, '--page': failed ? 1 : 0 } as CSSProperties}
+            style={{ height: failed ? '130svh' : tall(episode.length), '--page': failed ? 1 : 0 } as CSSProperties}
             aria-labelledby={`ah-${episode.id}`}
           >
             <div className="ah-frame">
@@ -267,7 +302,7 @@ export default function Show() {
                 ))}
                 {episode.id === 'play' ? games : !failed && (
                   <>
-                    <p className="ah-text mt-4">
+                    <p className="ah-text mt-4 max-w-[26rem]">
                       <span className="[@media(pointer:coarse)]:hidden">{episode.hint.fine}</span>
                       <span className="hidden [@media(pointer:coarse)]:inline">{episode.hint.touch}</span>
                     </p>
@@ -281,49 +316,50 @@ export default function Show() {
                   </>
                 )}
               </div>
+              {episode.closing && (
+                <p className="ah-closing">
+                  {episode.closing}
+                </p>
+              )}
             </div>
           </section>
         ))}
 
-        <section data-scene="credits" className="ah-scene" style={{ height: '260svh' }} aria-labelledby="ah-credits">
+        <section data-scene="credits" className="ah-scene" style={{ height: failed ? '100svh' : '240svh' }} aria-labelledby="ah-name">
           <div className="ah-frame justify-end landscape:justify-center">
-            <div className={`ah-words ah-credits [--leave:9] ${failed ? '' : 'landscape:ml-[60%]'}`} style={{ '--in': 'clamp(0, calc((var(--p) - 0.3) * 5), 1)' } as CSSProperties}>
-              <h2 id="ah-credits" className="sr-only">
-                Credits
+            <div className={`ah-words ah-ending [--leave:9] ${failed ? '' : 'landscape:ml-[52%]'}`} style={{ '--in': failed ? 1 : 'clamp(0, calc((var(--p) - 0.22) * 7), 1)' } as CSSProperties}>
+              <h2 id="ah-name" className="ah-show ah-name">
+                Rob Wilson
+                <br />
+                Abejo
+                <br />
+                Caldosa
               </h2>
-              <dl className="space-y-2.5 md:space-y-4">
-                {CREDITS.map(({ role, name, href }) => (
-                  <div key={role}>
-                    <dt className="text-white/80">{role}</dt>
-                    <dd className="text-lg font-extrabold leading-tight tracking-tight [font-stretch:115%] md:text-2xl">
-                      {href ? (
-                        <a href={href} target="_blank" rel="noopener" className="link">
-                          {name}
-                        </a>
-                      ) : (
-                        name
-                      )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              <ul className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 md:mt-9 md:text-lg">
+              <p className="mt-6 max-w-[25rem] text-lg font-medium leading-snug md:mt-8 md:text-xl">{ENDING.fact}</p>
+              <ul className="mt-7 flex flex-wrap items-center gap-3 md:mt-9 md:text-lg">
                 <li>
-                  <DoorLink to="work" className="button bg-signal-deep text-white">
+                  <a
+                    href={`mailto:${SITE.email}?subject=${encodeURIComponent(ENDING.subject)}`}
+                    className="button bg-signal-deep text-white"
+                    onPointerEnter={() => stage.current?.cue('email')}
+                    onPointerLeave={() => stage.current?.cue('')}
+                    onFocus={() => stage.current?.cue('email')}
+                    onBlur={() => stage.current?.cue('')}
+                  >
+                    {ENDING.email}
+                  </a>
+                </li>
+                <li>
+                  <DoorLink to="work" className="button bg-white text-black">
                     Back to the day job
                   </DoorLink>
                 </li>
-                <li>
-                  <a href={SITE.github} target="_blank" rel="noopener noreferrer" className="link">
-                    GitHub
-                  </a>
-                </li>
-                <li>
-                  <a href={SITE.facebook} target="_blank" rel="noopener noreferrer" className="link">
-                    Facebook
-                  </a>
-                </li>
               </ul>
+              <p className="mt-6 text-white/80">
+                <a href="/after-hours/audio/CREDITS.md" target="_blank" rel="noopener" className="link">
+                  Who recorded the sounds
+                </a>
+              </p>
             </div>
           </div>
         </section>
@@ -351,7 +387,7 @@ export default function Show() {
 
       {trailer && <Trailer game={trailer} onClose={() => watch(null)} />}
 
-      <TitleSequence onSound={() => turnSound(true)} onOpenChange={setIntroOpen} />
+      <TitleSequence onSound={filmSound} onStart={startShow} onOpenChange={setIntroOpen} onRest={restShow} />
     </>
   );
 }

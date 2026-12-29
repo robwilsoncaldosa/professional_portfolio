@@ -1,92 +1,102 @@
-import { mix, smooth, span } from './math';
-import { BAR, LOW_BAR, crouch, hang, pushUp, reach, row, sit, spent, stand, stride } from './moves';
-import { between, type Stance } from './stance';
+import { clamp01, mix, smooth, span } from './math';
+import { bake, blend, either, flow, hangAt, holdOn, type Key } from './motion';
+import { BAR, LEVER_BAR, LOW_BAR, above, crouch, falling, hang, lever, pushUp, reach, row, spent, stand, stride, swing } from './moves';
+import { between, raised, setBack, type Stance } from './stance';
 
 /**
- * Half a year on one comic page. Every shot is a pure function of the scroll
- * position and of how far the visitor is holding him up, so scrubbing back
- * and forth is always stable.
+ * Half a year on one comic page, or so he thinks. It starts honest and then
+ * goes a little better every day than anything does. At the end the page
+ * tears; what is behind it is in truth.ts. Every shot is a pure function of
+ * the scroll position and of how far the visitor is holding him up, so
+ * scrubbing back and forth is always stable.
  */
 
-/** Days until the first pull-up. */
-export const DAYS = 180;
-const FIRST_TRY = 0.35;
+/** Days in the dream. */
+export const DAYS = 200;
+const FIRST_TRY = 0.215;
 /** The big picture is a panel of the page before and after the work. */
-const SHRUNK = 0.385;
-const GROWN = [0.612, 0.655] as const;
-/** The chin clears the bar. */
-export const CLEARED = 0.832;
-const LET_GO = 0.888;
-
-type Key = readonly [at: number, stance: Stance];
-
-function timeline(keys: readonly Key[], p: number): Stance {
-  const next = keys.findIndex(([at]) => at > p);
-  if (next === 0) return keys[0][1];
-  if (next < 0) return keys[keys.length - 1][1];
-  const [from, a] = keys[next - 1];
-  const [to, b] = keys[next];
-  return between(a, b, smooth(p, from, to));
-}
+const SHRUNK = 0.25;
+const GROWN = [0.435, 0.472] as const;
+/** The best rep of all stops in the air. */
+export const FREEZE = 0.612;
+const TEAR = [0.622, 0.668] as const;
 
 const FIRST_DAY: readonly Key[] = [
-  [0.03, stand(-8, 1)],
-  [0.075, stand(36, 0.8)],
-  [0.112, stand(40, 0.7)],
-  [0.124, crouch],
-  [0.136, reach],
-  [0.146, hang(0, { sway: 0.05 })],
-  [0.158, hang(0, { sway: -0.03 })],
-  [0.174, hang(0.05, { strain: 0.6 })],
-  [0.187, hang(0.11, { strain: 1, kick: 0.7 })],
-  [0.198, hang(0.12, { strain: 1, kick: -0.8 })],
-  [0.209, hang(0.09, { strain: 1, kick: 0.6 })],
-  [0.221, hang(0, { strain: 0.3, sway: 0.02 })],
-  [0.236, crouch],
-  [0.25, spent],
-  [0.27, spent],
-  [0.283, stand(38, 0.9)],
-  [0.291, crouch],
-  [0.301, reach],
-  [0.309, hang(0, { sway: 0.05 })],
-  [0.32, hang(0.06, { strain: 0.8 })],
-  [0.33, hang(0.09, { strain: 1, kick: -0.7 })],
-  [0.34, hang(0.05, { strain: 1, kick: 0.6 })],
+  [0, hang(0)],
+  [0.018, hang(0, { sway: 0.03 })],
+  [0.036, hang(0.05, { strain: 0.6 })],
+  [0.052, hang(0.11, { strain: 1, kick: 0.7 })],
+  [0.064, hang(0.12, { strain: 1, kick: -0.8 })],
+  [0.076, hang(0.09, { strain: 1, kick: 0.6 })],
+  [0.088, hang(0, { strain: 0.3, sway: 0.02 })],
+  [0.0955, falling],
+  [0.104, crouch],
+  [0.12, spent],
+  [0.136, spent],
+  [0.148, stand(38, 0.9)],
+  [0.156, crouch],
+  [0.1625, swing],
+  [0.17, reach],
+  [0.18, hang(0, { sway: 0.04 })],
+  [0.19, hang(0.14, { strain: 0.8 })],
+  [0.202, hang(0.34, { strain: 0.9 })],
   [FIRST_TRY, hang(0)],
 ];
-/** After the first one: down, breathe, look up, again. */
-const AGAIN: readonly Key[] = [
-  [LET_GO, hang(1, { strain: 0.4 })],
-  [0.905, hang(0.4, { strain: 0.4 })],
-  [0.915, hang(0, { sway: 0.02 })],
-  [0.927, crouch],
-  [0.942, stand(4, 0.1)],
-  [0.957, stand(8, 0)],
-  [0.972, stand(40, 0)],
-  [0.981, crouch],
-  [0.99, reach],
-  [1, hang(0, { sway: 0.03 })],
-];
 
-/** How high he gets by himself on the day it works. He sticks half way. */
-const climb = (p: number) => 0.42 * smooth(p, 0.69, 0.75) + 0.16 * span(p, 0.745, 0.79) + 0.42 * smooth(p, 0.785, CLEARED);
+/** The hand over the bar: bar first, then the grip, then the weight. */
+const GRIP_AT = 0.32;
+function arriving(enter: number): Stance {
+  if (enter < GRIP_AT) {
+    const t = smooth(enter, 0.17, GRIP_AT - 0.02);
+    return raised(between(reach, hang(0), t), -0.9 * (1 - t));
+  }
+  const after = enter - GRIP_AT;
+  return hang(0, { strain: 0.5 * Math.exp(-after * 7), sway: 0.07 * Math.exp(-after * 8) * Math.sin(after * 24) });
+}
+/** The two seconds before the story starts. */
+export const arrives = bake(0, 1, arriving, 0.007);
+/** The jolt that goes through the picture when his weight lands on the bar. */
+export const jolt = (enter: number) => (enter < GRIP_AT ? 0 : Math.exp(-(enter - GRIP_AT) * 26) * Math.cos((enter - GRIP_AT) * 90));
+export const grippedAt = (enter: number) => enter >= GRIP_AT;
+
+/** The sets on the good day. Every one is quicker and cleaner. */
+const SETS = [0.472, 0.508, 0.541, 0.572] as const;
+/** What he tells himself he can do by then. */
+const BEST = [0, 1, 6, 18, 40] as const;
+const setAt = (p: number) => SETS.findLastIndex((at) => p >= at);
+/** 0 hangs, 1 has the chin over the bar. */
+const climb = (p: number) => {
+  const i = setAt(p);
+  if (i < 0) return 0;
+  if (i === SETS.length - 1) return smooth(p, 0.578, 0.598);
+  return 0.5 - 0.5 * Math.cos(span(p, SETS[i], SETS[i + 1]) * Math.PI * 2);
+};
+const effortless = (p: number) => smooth(p, 0.49, 0.56);
+/** How far he flies past the bar at the end. */
+const flight = (p: number) => smooth(p, 0.594, FREEZE);
+
+/** Best set so far. */
+export const repsAt = (p: number) => {
+  if (p >= FREEZE) return BEST[BEST.length - 1];
+  const i = setAt(p);
+  if (i < 0) return 0;
+  const topped = i < SETS.length - 1 && p >= (SETS[i] + SETS[i + 1]) / 2;
+  return BEST[i + (topped ? 1 : 0)];
+};
 
 /** Whether the story has him hanging. If not, a hold starts with a jump. */
-export const onBarAt = (p: number) => (p > 0.146 && p < 0.221) || (p > 0.309 && p < 0.915) || p > 0.995;
+export const onBarAt = (p: number) => p < 0.09 || p > 0.172;
+const hanging = (p: number) => 1 - smooth(p, 0.084, 0.096) + smooth(p, 0.166, 0.178);
 
-/** What the visitor's hold adds: how far he has got hold of the bar, and how high he is, 0..1. */
+/** What the visitor's hold adds, 0..1. */
 export interface Hold {
+  /** How far he has got hold of the bar. */
   grab: number;
+  /** How high he is. */
   pull: number;
   strain: number;
-}
-
-/** From where the scroll has him to where the hold has him, by way of a jump if he was on the ground. */
-function held(base: Stance, onBar: boolean, { grab, pull, strain }: Hold, kick: number): Stance {
-  if (grab <= 0) return base;
-  const up = hang(pull, { strain, kick });
-  if (onBar) return between(base, up, smooth(grab, 0, 0.4));
-  return grab < 0.5 ? between(base, reach, smooth(grab, 0, 0.5)) : between(reach, up, smooth(grab, 0.5, 1));
+  /** In truth: how far he has got up from the bed. */
+  rise: number;
 }
 
 export interface View {
@@ -94,10 +104,19 @@ export interface View {
   azimuth: number;
   height: number;
   distance: number;
-  /** World point in the middle of the panel, and how many metres have to fit around it. */
-  target: readonly [number, number, number];
+  /** The middle of the panel in the world: metres up, and towards the reader. */
+  middle: number;
+  depth: number;
+  /** How many metres have to fit around it. */
   tall: number;
   wide: number;
+}
+
+/** World point behind him, and radius, in metres. */
+export interface Disc {
+  x: number;
+  y: number;
+  radius: number;
 }
 
 export type Slot = 'tall' | 'top' | 'middle' | 'low';
@@ -107,185 +126,243 @@ export interface Shot {
   /** Wipes in over the first range and is wiped out over the second. */
   enter: readonly [number, number];
   leave: readonly [number, number];
+  /** Comes in from the right edge, where the big picture has already made room. */
+  fromRight?: true;
   /** 0 a panel in its slot, 1 the whole page. */
   grown: (p: number) => number;
   night: boolean;
   view: (p: number) => View;
-  stance: (p: number, hold: Hold, kick: number) => Stance;
+  /** Writes how he stands, with or without the visitor's help. */
+  pose: (out: number[], p: number, hold: Hold, kick: number) => void;
   /** Height of the bar, or 0. */
   bar: number;
-  step: number;
-  /** World point behind him and radius in metres, or null. */
-  sun: ((p: number, hold: Hold) => readonly [x: number, y: number, radius: number]) | null;
+  sun: ((p: number) => Disc) | null;
   rain: boolean;
   /** Where the neighbourhood stands behind this view. `far`: only its roofs show. */
   town: { shift: number; far?: boolean } | null;
+  /** The clock never moves: on the pole in the street, or hanging into the panel at this point of it. */
+  clock: 'pole' | readonly [across: number, up: number];
+  /** The end of his bed, always just inside the right edge: metres that show, metres behind him, degrees. */
+  bed: readonly [shows: number, behind: number, turn: number];
 }
 
 const never = [2, 3] as const;
 const small = () => 0;
 /** Scroll that becomes repetitions: 0 down, 1 up. */
 const reps = (p: number, from: number, length: number) => 0.5 - 0.5 * Math.cos(((p - from) / length) * Math.PI * 2);
-const floorView = (azimuth: number): View => ({ azimuth, height: 0.62, distance: 4.4, target: [0, 0.36, -0.02], tall: 1.04, wide: 1.95 });
+const PACE = 0.031;
+const fixed = <T>(value: T) => () => value;
+/** The same object every time, brought up to date. */
+const moving = <T>(value: T, move: (value: T, p: number) => void) => (p: number) => {
+  move(value, p);
+  return value;
+};
+const floorView = (up: number) => fixed<View>({ azimuth: 68, height: 0.62, distance: 4.4, middle: 0.36 + up, depth: -0.02, tall: 1.04, wide: 1.95 });
+
+const firstDay = flow(FIRST_DAY);
+/** Day one, and after it a little longer on the bar every day. */
+const starts = bake(0, 0.345, (p) => (p > FIRST_TRY ? hang(0.14 * reps(p, FIRST_TRY, 0.05), { sway: 0.025 * Math.sin((p - FIRST_TRY) * 90) }) : firstDay(p)), 0.0028);
+const kneels = bake(0, 1, (up) => pushUp(clamp01(up), false, 0.5), 0.015);
+const flies = bake(0, 1, (up) => pushUp(clamp01(up * 1.25), true, 0.3, 0.18 * smooth(up, 0.6, 1)), 0.06);
+const rows = bake(0, 1, (up) => row(clamp01(up), 0.4), 0.015);
+const levers = bake(0, 1, (dip) => lever(clamp01(dip)), 0.015);
+const walks = bake(0.22, 0.396, (p) => stride((p - 0.272) * 150, 0), 0.0009);
+const runs = bake(0.4, 0.475, (p) => stride((p - 0.402) * 230, 1), 0.0007);
 
 export const SHOTS: readonly Shot[] = [
   {
     // Day one, and then: just hang, a little longer every day.
     slot: 'tall',
-    enter: [-1, 0],
-    leave: [0.468, 0.486],
+    enter: [-2, -1],
+    leave: [0.322, 0.34],
     grown: (p) => 1 - smooth(p, FIRST_TRY, SHRUNK),
     night: false,
-    view: (p) => ({ azimuth: mix(34, 27, smooth(p, 0, FIRST_TRY)), height: 0.5, distance: 5.4, target: [0, 1.3, 0], tall: 2.88, wide: mix(1.9, 1.15, smooth(p, FIRST_TRY, SHRUNK)) }),
-    stance: (p, hold, kick) => {
-      const day = p > FIRST_TRY ? hang(0.1 * reps(p, FIRST_TRY, 0.06), { sway: 0.025 * Math.sin((p - FIRST_TRY) * 90) }) : timeline(FIRST_DAY, p);
-      return held(day, onBarAt(p), hold, kick);
+    view: moving<View>({ azimuth: 34, height: 0.5, distance: 5.4, middle: 1.3, depth: 0, tall: 2.88, wide: 1.9 }, (view, p) => {
+      view.azimuth = mix(34, 27, smooth(p, 0, FIRST_TRY));
+      view.wide = mix(1.9, 1.15, smooth(p, FIRST_TRY, SHRUNK));
+    }),
+    pose: (out, p, { grab, pull, strain }, kick) => {
+      starts(p, out);
+      holdOn(out, grab, pull, strain, kick, hanging(p));
     },
     bar: BAR,
-    step: 0,
-    sun: () => [0.72, 0.42, 0.62],
+    sun: fixed({ x: 0.72, y: 0.42, radius: 0.62 }),
     rain: false,
     town: { shift: 0.02 },
+    clock: 'pole',
+    bed: [0.42, 0.9, 12],
   },
   {
     slot: 'top',
-    enter: [0.382, 0.4],
-    leave: [0.498, 0.516],
+    // The first three come in over the big picture while it makes room, so the page is never empty.
+    enter: [0.217, 0.235],
+    fromRight: true,
+    leave: [0.35, 0.368],
     grown: small,
     night: false,
-    view: () => floorView(68),
-    stance: (p, hold) => pushUp(Math.max(reps(p, 0.372, 0.036), hold.pull * hold.grab), false, 0.5),
+    view: floorView(0),
+    pose: (out, p, { pull, grab }) => kneels(either(reps(p, 0.24, PACE), pull * grab), out),
     bar: 0,
-    step: 0,
     sun: null,
     rain: false,
     town: { shift: 0.7, far: true },
+    clock: [0.9, 0.7],
+    bed: [0.16, 0.7, 12],
   },
   {
     slot: 'middle',
-    enter: [0.41, 0.428],
-    leave: [0.528, 0.546],
+    enter: [0.225, 0.243],
+    fromRight: true,
+    leave: [0.376, 0.394],
     grown: small,
     night: false,
-    view: () => ({ azimuth: -66, height: 0.85, distance: 5, target: [0, 0.86, 0], tall: 1.82, wide: 3 }),
-    stance: (p) => stride((p - 0.41) * 190, 0),
+    view: fixed({ azimuth: -66, height: 0.85, distance: 5, middle: 0.86, depth: 0, tall: 1.82, wide: 3 }),
+    pose: (out, p) => walks(p, out),
     bar: 0,
-    step: 0,
-    sun: () => [0, 0.95, 0.5],
+    sun: fixed({ x: 0, y: 0.95, radius: 0.5 }),
     rain: false,
     town: { shift: -0.08 },
+    clock: [0.86, 0.72],
+    bed: [0.34, 0.7, 12],
   },
   {
     slot: 'low',
-    enter: [0.439, 0.457],
-    leave: [0.558, 0.576],
+    enter: [0.233, 0.251],
+    fromRight: true,
+    leave: [0.402, 0.42],
     grown: small,
     night: false,
-    view: () => ({ azimuth: -62, height: 0.75, distance: 4.4, target: [0, 0.56, 0.42], tall: 1.3, wide: 2.1 }),
-    stance: (p, hold) => row(Math.max(reps(p, 0.43, 0.036), hold.pull * hold.grab), 0.5),
+    view: fixed({ azimuth: -62, height: 0.75, distance: 4.4, middle: 0.56, depth: 0.42, tall: 1.3, wide: 2.1 }),
+    pose: (out, p, { pull, grab }) => rows(either(reps(p, 0.29, PACE), pull * grab), out),
     bar: LOW_BAR,
-    step: 0,
     sun: null,
     rain: false,
     town: null,
+    clock: [0.86, 0.76],
+    bed: [0.22, 0.8, 12],
   },
   {
     // Rain is not a reason.
     slot: 'tall',
-    enter: [0.468, 0.486],
-    leave: [0.588, 0.606],
+    enter: [0.322, 0.34],
+    leave: [0.415, 0.433],
     grown: small,
     night: true,
-    view: () => ({ azimuth: 206, height: 0.9, distance: 5.4, target: [0, 1.42, 0], tall: 2.75, wide: 1.15 }),
-    stance: (p, hold, kick) => held(hang(0.36 * reps(p, 0.48, 0.055), { strain: 0.7 * reps(p, 0.48, 0.055) }), true, hold, kick),
+    view: fixed({ azimuth: 206, height: 0.9, distance: 5.4, middle: 1.42, depth: 0, tall: 2.75, wide: 1.15 }),
+    pose: (out, p, { grab, pull, strain }, kick) => {
+      const u = reps(p, 0.33, 0.045);
+      hangAt(out, 0.62 * u, 0.6 * u, 0);
+      holdOn(out, grab, pull, strain, kick, 1);
+    },
     bar: BAR,
-    step: 0,
     sun: null,
     rain: true,
     town: { shift: 0.2 },
+    clock: [0.2, 0.9],
+    bed: [0.2, 0.7, 12],
   },
   {
-    // The same picture as before, off the knees.
+    // The same picture as before. Now he leaves the ground.
     slot: 'top',
-    enter: [0.498, 0.516],
+    enter: [0.35, 0.368],
     leave: GROWN,
     grown: small,
     night: false,
-    view: () => floorView(68),
-    stance: (p, hold) => pushUp(Math.max(reps(p, 0.49, 0.036), hold.pull * hold.grab), true, 0.5),
+    view: floorView(0.06),
+    pose: (out, p, { pull, grab }) => flies(either(reps(p, 0.35, 0.042), pull * grab), out),
     bar: 0,
-    step: 0,
-    sun: null,
+    sun: fixed({ x: 0, y: 0.3, radius: 0.36 }),
     rain: false,
     town: { shift: 0.7, far: true },
+    clock: [0.9, 0.7],
+    bed: [0.16, 0.7, 12],
   },
   {
-    // Rest is part of it.
     slot: 'middle',
-    enter: [0.528, 0.546],
+    enter: [0.376, 0.394],
     leave: GROWN,
     grown: small,
     night: false,
-    view: () => ({ azimuth: 38, height: 0.8, distance: 4.6, target: [0.35, 0.62, 0], tall: 1.42, wide: 2.4 }),
-    stance: () => sit,
-    bar: 0,
-    step: 0.42,
-    sun: null,
+    view: fixed({ azimuth: -72, height: 0.7, distance: 5, middle: 0.8, depth: 0.26, tall: 1.72, wide: 2.7 }),
+    pose: (out, p) => levers(reps(p, 0.376, 0.045), out),
+    bar: LEVER_BAR,
+    sun: fixed({ x: 0, y: 0.86, radius: 0.62 }),
     rain: false,
-    town: { shift: 0.5, far: true },
+    town: { shift: -0.08 },
+    clock: [0.9, 0.72],
+    bed: [0.2, 0.7, 12],
   },
   {
     slot: 'low',
-    enter: [0.558, 0.576],
+    enter: [0.402, 0.42],
     leave: GROWN,
     grown: small,
     night: true,
-    view: () => ({ azimuth: -66, height: 0.7, distance: 5, target: [0, 0.86, 0], tall: 1.82, wide: 3 }),
-    stance: (p) => stride((p - 0.558) * 260, 1),
+    view: fixed({ azimuth: -66, height: 0.7, distance: 5, middle: 0.86, depth: 0, tall: 1.82, wide: 3 }),
+    pose: (out, p) => runs(p, out),
     bar: 0,
-    step: 0,
-    sun: () => [0, 0.75, 0.72],
+    sun: fixed({ x: 0, y: 0.75, radius: 0.86 }),
     rain: false,
     town: { shift: -0.1 },
+    clock: [0.88, 0.74],
+    bed: [0.34, 0.7, 12],
   },
   {
-    // Slow on the way down. Then the day it works.
+    // The day it works, and works, and works.
     slot: 'tall',
-    enter: [0.588, 0.606],
+    enter: [0.415, 0.433],
     leave: never,
     grown: (p) => smooth(p, ...GROWN),
-    night: true,
-    view: (p) => ({ azimuth: mix(24, 18, smooth(p, 0.66, CLEARED)), height: 0.78, distance: 5.4, target: [0, 1.32, 0], tall: 2.88, wide: mix(1.15, 1.9, smooth(p, ...GROWN)) }),
-    stance: (p, hold, kick) => {
-      const down = smooth(p, 0.595, 0.665);
-      const u = climb(p);
-      const story = p < 0.67 ? hang(0.72 * (1 - down), { strain: 0.8 * (1 - down) }) : p < LET_GO ? hang(u, { strain: Math.min(1, u * 1.7) * mix(1, 0.4, smooth(p, CLEARED - 0.01, CLEARED + 0.02)) }) : timeline(AGAIN, p);
-      const pull = p < LET_GO ? Math.max(hold.pull, u) : hold.pull;
-      return held(story, onBarAt(p), { ...hold, pull }, kick * 0.4);
+    night: false,
+    view: moving<View>({ azimuth: 26, height: 0.7, distance: 5.4, middle: 1.32, depth: 0, tall: 2.88, wide: 1.15 }, (view, p) => {
+      const up = smooth(p, 0.584, FREEZE);
+      view.azimuth = mix(26, 9, smooth(p, 0.47, FREEZE));
+      view.height = mix(0.7, 0.45, up);
+      view.middle = mix(1.32, 1.78, up);
+      view.tall = mix(2.88, 3.3, up);
+      view.wide = mix(1.15, 1.9, smooth(p, ...GROWN));
+    }),
+    pose: (out, p, { grab, pull, strain }, kick) => {
+      const u = either(climb(p), pull * grab);
+      const over = flight(p);
+      hangAt(out, u, either(Math.sin(Math.PI * clamp01(u)), strain * 0.5) * (1 - effortless(p)), kick * 0.3);
+      blend(out, out, above, over);
+      // His chest has to come around the bar, not through it.
+      setBack(out, 0.1 * Math.sin(Math.PI * over));
     },
     bar: BAR,
-    step: 0,
-    sun: (p, hold) => [0, mix(0.05, 1.93, Math.max(smooth(p, 0.67, CLEARED), hold.grab > 0.5 ? hold.pull : 0)), 0.82],
+    sun: moving<Disc>({ x: 0, y: 0.2, radius: 0.8 }, (sun, p) => {
+      sun.y = mix(0.2, 2.0, smooth(p, 0.45, 0.6));
+      sun.radius = mix(0.8, 1.3, smooth(p, 0.47, FREEZE));
+    }),
     rain: false,
     town: { shift: 0.02 },
+    clock: 'pole',
+    bed: [0.42, 0.9, 12],
   },
 ];
 
-/** How high the story has him while he is trying the real thing. */
-export const pullAt = (p: number) => (p > 0.67 && p < LET_GO ? climb(p) : 0);
+/** How high the story has him on the good day. */
+export const pullAt = (p: number) => climb(p);
 
-/** Height he can reach by his own strength at this point, 0..1. */
-export const limitAt = (p: number) => (p < 0.36 ? 0.13 : p < 0.66 ? mix(0.16, 0.55, span(p, 0.36, 0.64)) : p < 0.75 ? mix(0.55, 0.8, span(p, 0.66, 0.75)) : mix(0.8, 1, smooth(p, 0.75, 0.77)));
+/** Height he can reach at this point, 0..1. */
+export const limitAt = (p: number) => (p < 0.16 ? 0.13 : p < 0.45 ? mix(0.34, 0.9, span(p, 0.2, 0.45)) : 1);
 
-export const fitnessAt = (p: number) => smooth(p, 0.36, 0.68);
+/** 1 is what half a year can do. The rest is imagination. */
+export const fitnessAt = (p: number) => smooth(p, 0.2, 0.45) + 0.7 * smooth(p, 0.46, 0.6);
 
-export const dayAt = (p: number) => (p < 0.36 ? 1 : p < 0.65 ? mix(1, 152, span(p, 0.36, 0.65)) : mix(152, DAYS, span(p, 0.65, CLEARED)));
+/** Days go by faster and faster. */
+export const dayAt = (p: number) => 1 + (DAYS - 1) * span(p, FIRST_TRY, FREEZE) ** 1.4;
 
 /** His feet hitting the ground, 0..1 from the moment they do. */
-export const landedAt = (p: number) => (p > 0.232 && p < 0.29 ? span(p, 0.232, 0.262) : p > 0.923 && p < 0.96 ? span(p, 0.923, 0.953) : 0);
+export const landedAt = (p: number) => (p > 0.099 && p < 0.15 ? span(p, 0.099, 0.128) : 0);
 
 /** The sets in the panels, as one rhythm: 0 between them, up to 1 at the top of a repetition. */
-export const workAt = (p: number) => (p > 0.39 && p < 0.61 ? reps(p, 0.372, 0.036) : 0);
+export const workAt = (p: number) => (p > 0.24 && p < 0.43 ? reps(p, 0.24, PACE) : 0);
 
-/** Paper turns black. */
-export const turnAt = (p: number) => smooth(p, 0.56, 0.615);
+/** Everything bolder: heavier lines, then a red sky. */
+export const boldAt = (p: number) => smooth(p, 0.25, 0.6);
+export const gloryAt = (p: number) => smooth(p, 0.488, 0.6);
+
+/** 0 the page is whole, 1 both halves are gone. */
+export const tearAt = (p: number) => span(p, ...TEAR);

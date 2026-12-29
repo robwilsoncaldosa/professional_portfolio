@@ -1,9 +1,11 @@
 import { mix, smooth } from './math';
 import { stance, type Stance } from './stance';
 
-/** The pull-up bar, the low bar for rows, and half the distance between his hands. */
+/** The pull-up bar, two low ones, the one in his doorway, and half the distance between his hands. */
 export const BAR = 2.3;
 export const LOW_BAR = 0.98;
+export const LEVER_BAR = 1.36;
+export const ROD = 1.9;
 const GRIP = 0.27;
 
 export const stand = (nod: number, slump = 0): Stance =>
@@ -29,14 +31,40 @@ export const spent = stance({
   shrug: 0.4,
 });
 
+/** Off the bar and on the way down, arms in front of him. */
+export const falling = stance({
+  hip: [0, 0.98, -0.07],
+  lean: 7,
+  curl: 0.3,
+  nod: 4,
+  hands: [0.34, 1.52, 0.36],
+  elbows: [0.6, -1, -0.2],
+  ankles: [0.1, 0.22, -0.08],
+  toes: 38,
+  strain: 0.3,
+});
+
 export const crouch = stance({
   hip: [0, 0.66, -0.17],
   lean: 38,
   curl: 0.5,
   nod: 12,
-  hands: [0.33, 0.72, -0.18],
+  hands: [0.31, 0.74, 0.3],
   ankles: [0.13, 0.08, -0.04],
   strain: 0.3,
+});
+
+/** Swinging the arms up for a jump. */
+export const swing = stance({
+  hip: [0, 0.8, -0.1],
+  lean: 18,
+  curl: 0.3,
+  nod: 28,
+  shrug: 0.4,
+  hands: [0.3, 1.24, 0.72],
+  elbows: [0.6, -1, -0.2],
+  ankles: [0.11, 0.09, -0.05],
+  toes: 8,
 });
 
 export const reach = stance({
@@ -50,7 +78,7 @@ export const reach = stance({
   toes: 42,
 });
 
-interface HangExtras {
+export interface HangExtras {
   strain?: number;
   /** -1..1, legs looking for help that is not there. */
   kick?: number;
@@ -85,13 +113,46 @@ export function hang(u: number, { strain = 0, kick = 0, sway = 0 }: HangExtras =
   });
 }
 
-/** `up` 0 chest near the ground, 1 arms straight. On the knees, or on the toes. */
-export function pushUp(up: number, full: boolean, strain: number): Stance {
+/** Arms straight on top of the bar. Nobody gets here in half a year. */
+export const above = stance({
+  hip: [0, BAR + 0.09, -0.135],
+  lean: 5,
+  curl: 0.1,
+  nod: 16,
+  hands: [GRIP, BAR, 0],
+  elbows: [0.5, 0, -1],
+  fist: 1,
+  ankles: [0.06, BAR - 0.66, -0.2],
+  knees: [0.1, 0.1, 1],
+  toes: 62,
+});
+
+/** Flat in the air under the bar, arms straight. */
+export function lever(dip: number): Stance {
+  const y = LEVER_BAR - 0.52 - dip * 0.04;
+  const drop = dip * 0.05;
+  return stance({
+    hip: [0, y, 0.255],
+    lean: -90,
+    curl: 0.05,
+    nod: 76,
+    hands: [GRIP, LEVER_BAR, 0],
+    elbows: [0.5, -0.4, -1],
+    fist: 1,
+    ankles: [0.05, y - drop, 1.0],
+    knees: [0, 1, 0],
+    toes: 12,
+    strain: 0.3,
+  });
+}
+
+/** `up` 0 chest near the ground, 1 arms straight. On the knees, or on the toes. `air`: metres off the ground. */
+export function pushUp(up: number, full: boolean, strain: number, air = 0): Stance {
   const shoulderY = mix(0.19, 0.56, up);
   const footY = full ? 0.135 : 0.075;
   const line = full ? 0.745 + 0.04 + 0.455 : 0.385 + 0.04 + 0.455;
   const angle = Math.asin((shoulderY - footY) / line);
-  const along = (d: number, lift = 0): [number, number, number] => [0, footY + Math.sin(angle) * d + lift, -0.62 + Math.cos(angle) * d];
+  const along = (d: number, lift = 0): [number, number, number] => [0, footY + Math.sin(angle) * d + lift + air, -0.62 + Math.cos(angle) * d];
   const toHip = full ? 0.785 : 0.425;
   const hip = along(toHip);
   return stance({
@@ -99,10 +160,10 @@ export function pushUp(up: number, full: boolean, strain: number): Stance {
     lean: 90 - (angle * 180) / Math.PI,
     curl: 0.12,
     nod: mix(-38, -52, up),
-    hands: [0.26, 0.045, full ? 0.6 : 0.2],
+    hands: [0.26, 0.045 + air, full ? 0.6 : 0.2],
     elbows: [0.75, 0.55, -0.7],
     plant: 1,
-    ankles: full ? [0.075, footY, -0.62] : [0.06, 0.3, -0.62 - 0.27],
+    ankles: full ? [0.075, footY + air * 0.7, -0.62] : [0.06, 0.3, -0.62 - 0.27],
     knees: full ? [0, -1, 0.3] : [0, -1, 0.2],
     toes: full ? 82 : 128,
     strain,
@@ -165,15 +226,82 @@ export function stride(phase: number, run: number): Stance {
   });
 }
 
-/** Rest day: on the step, forearms on his knees. */
-export const sit = stance({
-  hip: [0, 0.525, -0.1],
-  lean: 24,
-  curl: 0.85,
-  nod: 6,
-  look: 16,
-  hands: [[0.09, 0.5, 0.38], [-0.1, 0.52, 0.36]],
-  elbows: [0.8, -0.35, -0.4],
-  ankles: [[0.15, 0.08, 0.3], [-0.17, 0.08, 0.4]],
+interface Sitting {
+  lean: number;
+  curl: number;
+  nod: number;
+  look?: number;
+}
+
+/** On the edge of the bed, elbows on his knees. His feet are at the origin, as when he stands. */
+const sitting = ({ lean, curl, nod, look = 0 }: Sitting): Stance =>
+  stance({
+    hip: [0, 0.525, -0.45],
+    lean,
+    curl,
+    nod,
+    look,
+    hands: [[0.09, 0.5, 0.03], [-0.1, 0.52, 0.01]],
+    elbows: [0.8, -0.35, -0.4],
+    ankles: [[0.15, 0.08, -0.05], [-0.17, 0.08, 0.05]],
+    knees: [0.3, 1, 0.8],
+  });
+
+export const tired = sitting({ lean: 31, curl: 1, nod: -28 });
+/** A little lower, and a little further back. */
+export const sinking = sitting({ lean: 23, curl: 1.25, nod: -40 });
+export const toBed = sitting({ lean: 20, curl: 1.05, nod: -12, look: -82 });
+export const toBar = sitting({ lean: 21, curl: 0.75, nod: 23, look: 22 });
+
+/** Hands on his knees, weight over his feet. */
+export const ready = stance({
+  hip: [0, 0.53, -0.41],
+  lean: 45,
+  curl: 0.75,
+  nod: 8,
+  look: 14,
+  hands: [0.17, 0.57, -0.07],
+  elbows: [0.9, -0.2, -0.3],
+  ankles: [[0.15, 0.08, -0.05], [-0.16, 0.08, 0.04]],
   knees: [0.3, 1, 0.8],
+  strain: 0.7,
 });
+export const halfway = stance({
+  hip: [0, 0.69, -0.23],
+  lean: 40,
+  curl: 0.6,
+  nod: 10,
+  look: 8,
+  hands: [0.18, 0.6, -0.02],
+  elbows: [0.9, -0.2, -0.3],
+  ankles: [[0.14, 0.08, -0.04], [-0.14, 0.08, 0.02]],
+  strain: 0.8,
+});
+
+/** Hands on their way up to the bar in the doorway. */
+export const lifting = stance({
+  hip: [0, 0.862, -0.02],
+  lean: 1,
+  curl: 0.3,
+  nod: 26,
+  shrug: 0.25,
+  hands: [0.27, 1.42, 0.44],
+  elbows: [0.7, -1, 0.1],
+  ankles: [0.115, 0.08, -0.03],
+});
+
+/** He has it. Feet on the floor. `breath` 0 out, 1 held; `heels` lifts them. */
+export const holding = (breath: number, heels: number): Stance =>
+  stance({
+    hip: [0, 0.862 + 0.012 * breath + 0.05 * heels, -0.01],
+    lean: -1 - 3 * breath,
+    curl: 0.35 - 0.25 * breath,
+    nod: 24 + 6 * breath,
+    shrug: 0.7 + 0.15 * breath,
+    hands: [0.25, ROD, 0.14],
+    elbows: [0.62, -1, 0.35],
+    fist: 1,
+    ankles: [0.1, 0.08 + 0.05 * heels, -0.03 - 0.02 * heels],
+    toes: 24 * heels,
+    strain: 0.12 + 0.5 * heels,
+  });

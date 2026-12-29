@@ -3,8 +3,10 @@ import {
   NearestFilter, NoColorSpace, OneFactor, PerspectiveCamera, Points, RawShaderMaterial, Raycaster, RepeatWrapping, Scene, SRGBColorSpace, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type IUniform,
 } from 'three';
 import { FullscreenPass } from '../../fullscreen';
+import { breather } from '../opening/rehearse';
+import { MEET } from '../../meet';
 import type { Frame } from '../../types';
-import { clamp, compileAll, mix, readImage, readModels, seeded, type Chapter, type ChapterContext } from './chapter';
+import { clamp, mix, readImage, readModels, seeded, smooth, type Chapter, type ChapterContext } from './chapter';
 import { BLUR, DEPTH_FRAGMENT, DEPTH_VERTEX, DUST_FRAGMENT, DUST_VERTEX, FILM, FLAME_FRAGMENT, FLAME_VERTEX, ROOM_FRAGMENT, ROOM_VERTEX } from './sala-shaders';
 
 // Balay-Balay: the sala of the game, its furniture and its blanket fort. The visitor
@@ -36,17 +38,28 @@ const CANDLES = [[-0.08, 1.02, -2.42], [-0.34, 0.9, -2.26], [-0.62, 1.02, -2.42]
 const TORCH_POWER = 24;
 const LAYERS = 17;
 const SIDE = 512;
+/** How wide the beam is, as a slope from its axis. */
+const BEAM = 0.8 / 1.8;
+/** When the bulb has a bad contact, in seconds from the start of an outage. */
+const DIPS = [[0, 0.06], [0.14, 0.19], [0.31, 9]];
 
 export async function createSala(context: ChapterContext): Promise<Chapter> {
   const [image, models] = await Promise.all([readImage('sala.webp'), readModels('sala.bin')]);
   const canvas = document.createElement('canvas');
-  canvas.width = SIDE;
-  canvas.height = SIDE * LAYERS;
+  canvas.width = canvas.height = SIDE;
   const paper = canvas.getContext('2d', { willReadFrequently: true });
   if (!paper) throw new Error('no canvas to unpack the textures');
-  paper.drawImage(image, 0, 0);
+  // One cloth at a time, with a pause in between: the visitor is still playing the game before this one.
+  const size = SIDE * SIDE * 4;
+  const data = new Uint8Array(size * LAYERS);
+  for (let layer = 0; layer < LAYERS; layer++) {
+    paper.clearRect(0, 0, SIDE, SIDE);
+    paper.drawImage(image, 0, -layer * SIDE);
+    data.set(paper.getImageData(0, 0, SIDE, SIDE).data, layer * size);
+    await breather(12);
+  }
   image.close();
-  const cloth = new DataArrayTexture(new Uint8Array(paper.getImageData(0, 0, SIDE, SIDE * LAYERS).data.buffer), SIDE, SIDE, LAYERS);
+  const cloth = new DataArrayTexture(data, SIDE, SIDE, LAYERS);
   canvas.width = canvas.height = 0;
   cloth.colorSpace = SRGBColorSpace;
   cloth.wrapS = cloth.wrapT = RepeatWrapping;
@@ -73,7 +86,7 @@ class Sala implements Chapter {
   private readonly image: WebGLRenderTarget;
   private readonly blurs: [WebGLRenderTarget, WebGLRenderTarget];
   private readonly blur = new FullscreenPass(BLUR, { tScene: { value: null }, uStep: { value: new Vector2() }, uCut: { value: 0 } });
-  private readonly film = new FullscreenPass(FILM, { tScene: { value: null }, tGlow: { value: null }, uTime: { value: 0 }, uTall: { value: 0 }, uGrain: { value: 1 } });
+  private readonly film = new FullscreenPass(FILM, { tScene: { value: null }, tGlow: { value: null }, uTime: { value: 0 }, uTall: { value: 0 }, uGrain: { value: 1 }, uSpot: { value: new Vector4(0, 0, 1, 0) }, uExact: { value: 0 }, uAspect: { value: 1 } });
   private readonly props = new Map<Prop, Mesh>();
   private readonly fort: Mesh;
   private readonly extra: BufferGeometry[] = [];
@@ -84,6 +97,11 @@ class Sala implements Chapter {
   private time = 0;
   private readonly aim = new Vector2(0.45, -0.25);
   private readonly swing = new Vector2();
+  /** Where the light points: at what the visitor aims at, and at the middle when the scene ends. */
+  private readonly held = new Vector2();
+  private readonly heading = new Vector3();
+  private readonly forward = new Vector3();
+  private readonly from = new Vector3();
   private readonly lastPointer = new Vector2(9, 9);
   private still = 99;
   private awake = false;
@@ -191,6 +209,7 @@ class Sala implements Chapter {
 
   resize(width: number, height: number) {
     this.aspect = width / height;
+    this.lampDirty = true; // the rehearsal drew its shadows with half the room missing
     this.image.setSize(width, height);
     this.blurs.forEach((blur) => blur.setSize(Math.max(2, width >> 3), Math.max(2, height >> 3)));
     const { window, tall } = this;
@@ -216,30 +235,33 @@ class Sala implements Chapter {
       this.context.cue('play-torch', { gain: 0.7, pan: 0.2 });
     }
     this.sinceWake += frame.dt;
-    if (this.context.reducedMotion) { this.power = this.awake ? 1 : 0; this.lamp = 1; } else this.failing(frame.dt);
+    if (this.context.reducedMotion) { this.power = this.awake ? 1 : 0; this.lamp = 1; } else this.failing(frame.dt, frame.leave > 0);
     this.answering(frame.dt);
 
     this.look(frame, at);
     this.scene.updateMatrixWorld();
 
+    // The end: everything else goes out, and the beam closes to one small circle.
+    const out = 1 - smooth(0.04, 0.5, frame.leave);
     const flicker = 0.93 + 0.07 * Math.sin(time * 9.1) * Math.sin(time * 5.3 + 1);
     shared.uTime.value = time;
-    shared.uLamp.value.w = 1.15 * this.lamp * (0.96 + 0.04 * Math.sin(time * 7.3) * Math.sin(time * 3.1));
-    shared.uCandle.value.w = 0.085 * flicker;
+    shared.uLamp.value.w = out * 1.15 * this.lamp * (0.96 + 0.04 * Math.sin(time * 7.3) * Math.sin(time * 3.1));
+    shared.uCandle.value.w = out * 0.085 * flicker;
+    shared.uNight.value = out;
     shared.uPower.value = flicker;
     this.film.uniforms.uTime.value = time;
     this.film.uniforms.uTall.value = this.tall ? 1 : 0;
   }
 
   /** The bulb gives up for a moment, the room uses it. */
-  private failing(dt: number) {
+  private failing(dt: number, leaving: boolean) {
     const { context, random } = this;
     if (!this.awake) return;
     if (this.outage < 0) {
       this.power = this.sinceWake < 0.12 ? 0.35 : this.sinceWake < 0.17 ? 0.05 : 1;
       this.lamp += (1 - this.lamp) * Math.min(1, dt * 2.2);
       const listening = this.waiting > 0 || this.answers > 0;
-      if (!listening) this.untilOutage -= dt;
+      if (!listening && !leaving) this.untilOutage -= dt;
       if (this.untilOutage < 0) {
         this.outage = 0;
         this.changed = false;
@@ -249,8 +271,8 @@ class Sala implements Chapter {
     const before = this.outage;
     this.outage += dt;
     const { outage } = this;
-    const dips = [[0, 0.06], [0.14, 0.19], [0.31, 9]];
-    this.power = dips.some(([from, to]) => outage >= from && outage < to) ? 0.03 : 0.8;
+    this.power = 0.8;
+    for (const [start, end] of DIPS) if (outage >= start && outage < end) this.power = 0.03;
     if (outage > 0.31) this.power = 0;
     this.lamp += ((outage > 0.4 ? 0.16 : 1) - this.lamp) * Math.min(1, dt * 7);
     if (before < 0.55 && outage >= 0.55) context.cue('play-breath', { gain: 0.42, pan: 0.45, rate: 0.92 });
@@ -297,7 +319,7 @@ class Sala implements Chapter {
   }
 
   private look(frame: Frame, at: number) {
-    const { camera, window, shared, aim, swing, time, tall } = this;
+    const { camera, window, shared, aim, swing, held, heading, forward, from, time, tall } = this;
     const { pointer } = frame;
     const moved = Math.hypot(pointer.x - this.lastPointer.x, pointer.y - this.lastPointer.y);
     if (moved > 0.0015) this.still = this.lastPointer.x > 8 ? 99 : 0;
@@ -306,15 +328,14 @@ class Sala implements Chapter {
 
     // Nobody holding it: the light looks round by itself, and keeps coming back to the fort.
     const idle = this.still > 5;
-    const goal = idle
-      ? { x: (tall ? 0.05 : 0.38) + Math.sin(time * 0.31) * 0.42, y: (tall ? -0.38 : -0.18) + Math.sin(time * 0.23 + 1.3) * 0.22 }
-      : { x: pointer.x, y: pointer.y };
-    if (this.context.reducedMotion) aim.set(goal.x, goal.y);
+    const goalX = idle ? (tall ? 0.05 : 0.38) + Math.sin(time * 0.31) * 0.42 : pointer.x;
+    const goalY = idle ? (tall ? -0.38 : -0.18) + Math.sin(time * 0.23 + 1.3) * 0.22 : pointer.y;
+    if (this.context.reducedMotion) aim.set(goalX, goalY);
     else {
       // A wrist, not a cursor: it starts at once, overshoots a little and settles.
       const pull = idle ? 5 : 210;
-      swing.x += ((goal.x - aim.x) * pull - swing.x * (idle ? 4.4 : 23)) * frame.dt;
-      swing.y += ((goal.y - aim.y) * pull - swing.y * (idle ? 4.4 : 23)) * frame.dt;
+      swing.x += ((goalX - aim.x) * pull - swing.x * (idle ? 4.4 : 23)) * frame.dt;
+      swing.y += ((goalY - aim.y) * pull - swing.y * (idle ? 4.4 : 23)) * frame.dt;
       aim.addScaledVector(swing, frame.dt);
     }
 
@@ -323,36 +344,52 @@ class Sala implements Chapter {
     camera.position.set(1.0 - 0.77 * step + Math.sin(time * 0.9) * 0.006, 0.95 + Math.sin(time * 1.8) * 0.006 + Math.sin(time * 61) * jolt, 2.35 - 0.62 * step);
     if (tall) camera.position.set(0.62 - 0.6 * step, 1.12, 2.72 - 0.62 * step);
     camera.up.set(0, 1, 0);
-    const heading = tall ? new Vector3(-0.50, -0.02, -0.86) : new Vector3(-0.771, -0.134, -0.623);
-    camera.lookAt(heading.add(camera.position).add(new Vector3(pointer.x * 0.03, pointer.y * 0.015, 0)));
+    if (tall) heading.set(-0.50, -0.02, -0.86);
+    else heading.set(-0.771, -0.134, -0.623);
+    heading.add(camera.position);
+    heading.x += pointer.x * 0.03;
+    heading.y += pointer.y * 0.015;
+    camera.lookAt(heading);
     const { near, far } = camera;
     camera.projectionMatrix.makePerspective(-window.half * near, window.half * near, window.top * near, -window.bottom * near, near, far);
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     camera.updateMatrixWorld();
     shared.uEye.value.copy(camera.position);
 
-    const x = aim.x * window.half + Math.sin(time * 1.7) * 0.004;
-    const y = mix(-window.bottom, window.top, (aim.y + 1) / 2) + Math.sin(time * 2.3 + 1) * 0.004;
-    const forward = new Vector3(x, y, -1).normalize().transformDirection(camera.matrixWorld);
-    const from = new Vector3(0.2, -0.2, -0.3).applyMatrix4(camera.matrixWorld);
+    const { leave } = frame;
+    const steady = 1 - smooth(0.05, 0.72, leave);
+    held.copy(aim).multiplyScalar(steady);
+    const x = held.x * window.half + Math.sin(time * 1.7) * 0.004 * steady;
+    const y = mix(-window.bottom, window.top, (held.y + 1) / 2) + Math.sin(time * 2.3 + 1) * 0.004 * steady;
+    forward.set(x, y, -1).normalize().transformDirection(camera.matrixWorld);
+    from.set(0.2, -0.2, -0.3).multiplyScalar(0.25 + 0.75 * steady).applyMatrix4(camera.matrixWorld);
     const { torchEye } = this;
     torchEye.position.copy(from);
     torchEye.lookAt(forward.multiplyScalar(3.4).add(camera.position));
     torchEye.updateMatrixWorld();
     shared.uTorchMatrix.value.multiplyMatrices(torchEye.projectionMatrix, torchEye.matrixWorldInverse);
-    shared.uTorch.value.set(from.x, from.y, from.z, TORCH_POWER * this.power);
+    // A bulb that is out just then comes back on: the next scene needs its light.
+    const power = mix(this.power, 1, smooth(0, 0.2, leave));
+    shared.uTorch.value.set(from.x, from.y, from.z, TORCH_POWER * power);
     torchEye.matrixWorld.extractBasis(shared.uTorchX.value, shared.uTorchY.value, shared.uTorchZ.value);
     shared.uTorchZ.value.negate();
 
+    const wide = BEAM / ((window.top + window.bottom) / 2);
+    const radius = mix(wide, MEET.light.radius, smooth(0.12, 0.86, leave));
+    shared.uTorchX.value.multiplyScalar(wide / radius);
+    shared.uTorchY.value.multiplyScalar(wide / radius);
+    this.film.uniforms.uSpot.value.set(held.x * this.aspect, held.y, radius, smooth(0.04, 0.6, leave));
+    this.film.uniforms.uExact.value = smooth(0.62, 0.94, leave);
+    this.film.uniforms.uAspect.value = this.aspect;
   }
 
   press() {
-    const { camera, ray, aim, fort, context } = this;
+    const { camera, ray, held, fort, context } = this;
     this.knocked++;
     this.waiting++;
     this.sincePress = 0;
     this.answers = 0;
-    ray.setFromCamera(new Vector2(aim.x, aim.y), camera);
+    ray.setFromCamera(held, camera);
     const hit = ray.intersectObject(fort)[0];
     // Wherever the light is, the knuckles go to the blankets.
     this.knocks.push({ at: hit?.point ?? new Vector3(-0.35, 0.7, -0.1), out: false, age: 0 });
@@ -377,7 +414,7 @@ class Sala implements Chapter {
       renderer.setRenderTarget(this.lampMap);
       renderer.render(scene, this.lampEye);
     }
-    if (this.power > 0.01) {
+    if (shared.uTorch.value.w > 0.2) {
       renderer.setRenderTarget(this.torchMap);
       renderer.render(scene, this.torchEye);
     }
@@ -404,8 +441,8 @@ class Sala implements Chapter {
     this.film.render(renderer, target);
   }
 
-  compile() {
-    return compileAll(this.context.renderer, [...this.materials, this.blur.material, this.film.material]);
+  get shaders() {
+    return [...this.materials, this.blur.material, this.film.material];
   }
 
   /** The line comes first: phones only have room for one, and it is the one that matters. */

@@ -1,775 +1,574 @@
 import {
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  CustomBlending,
-  DoubleSide,
-  GLSL3,
-  Group,
-  HalfFloatType,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
-  LinearFilter,
-  LinearMipmapLinearFilter,
-  Matrix3,
-  Matrix4,
-  Mesh,
-  NearestFilter,
-  OneFactor,
-  OneMinusSrcAlphaFactor,
-  PerspectiveCamera,
-  PlaneGeometry,
-  RawShaderMaterial,
-  Scene,
-  Vector2,
-  Vector3,
-  Vector4,
-  WebGLRenderTarget,
-  type Texture,
+  AddEquation, BackSide, BoxGeometry, CustomBlending, DoubleSide, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace,
+  OneFactor, PerspectiveCamera, PlaneGeometry, Quaternion, RawShaderMaterial, RedFormat, Scene, Vector3, Vector4, WebGLRenderTarget, ZeroFactor,
+  type IUniform, type Texture,
 } from 'three';
-import type { EpisodeFactory, Frame } from '../types';
-import { FullscreenPass } from '../fullscreen';
-import { createAtlas, createMaster, type Atlas } from './code/atlas';
-import { createIdeas, scatter } from './code/ideas';
-import { random } from './code/kit';
-import { Rob, buildFan, buildRoom } from './code/models';
+import type { Episode, EpisodeFactory, Frame } from '../types';
+import { Blocks, put4 } from './code/blocks';
+import { aim, viewAt, type View } from './code/camera';
+import { createKeys, type Ground, type Hand, type Shape } from './code/keys';
+import { Lens, type Look } from './code/lens';
 import {
-  CELL_FRAGMENT,
-  DRAWING_FRAGMENT,
-  EDGE_FRAGMENT,
-  GROUND_FRAGMENT,
-  GROUND_VERTEX,
-  IDEA_FRAGMENT,
-  LETTER_FRAGMENT,
-  LETTER_VERTEX,
-  PAGE_FRAGMENT,
-  PLANE_VERTEX,
-  ROOM,
-  SCREEN_FRAGMENT,
-  SURFACE_FRAGMENT,
-  SURFACE_VERTEX,
-  WINDOW_FRAGMENT,
-} from './code/shaders';
+  blockFragment, blockVertex, carFragment, carVertex, figureFragment, figureVertex, heightFragment, monitorFragment, plainVertex, roomFragment,
+  splatFragment, splatVertex, streetFragment,
+} from './code/light.glsl';
+import { createPages, printLegends, strokesOf, type Pages, type Snippet, type Stroke } from './code/pages';
+import { CAP, HERO, MAP, SCREEN, clamp, hash, layCity, legendFor, mix, ramp, screenWidth } from './code/plan';
+import { Rob } from './code/rob';
 import { createSound, type Heard } from './code/sound';
-import { ALL_LINES, PICTURE, SNIPPETS, createDrawing, createPane } from './code/source';
-import { follow, type Key } from './code/track';
-import { beatAt, handDip, hash, keyOn } from './code/typing';
+import { buildToys, type Toy } from './code/toys';
+import { Traffic } from './code/traffic';
 
-const clamp = (value: number, low = 0, high = 1) => Math.min(high, Math.max(low, value));
-const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const ramp = (from: number, to: number, value: number) => {
-  const t = clamp((value - from) / (to - from));
-  return t * t * (3 - 2 * t);
-};
+// Rob's keyboard at night, so large that it is a city. The monitor is its moon,
+// the light of what he types is its traffic, and when he presses Enter the keys
+// push up and become the thing he had in mind.
 
-/** Glyph heights in CSS pixels, coarse to fine, and the scroll range over which each finer grid takes over. */
-const SIZES = { wide: [14, 12, 10, 8.5], tall: [10.6, 9.6, 8.8, 7.8] };
-const REFINE: [number, number][] = [[0.16, 0.28], [0.34, 0.46], [0.87, 0.95]];
+/** Seconds between two strokes: a quarter of a beat of the music. */
+const STROKE = 0.15;
+/** What he writes while no idea is out. */
+const ROUTINE: readonly Snippet[] = ['press', 'spring'];
 
-/** The ideas run by themselves between these two points of the scroll. */
-const SHOW = { from: 0.5, to: 0.85 };
-/** The snippet on the monitor once he leans back. */
-const FINALE = SNIPPETS.length - 1;
-/** Seconds an idea stays out after a press, and how long it takes to come and go. */
-const HOLD = 4.6, RISE = 1.25, FALL = 0.95;
-/** A moment worth stopping at, for people who prefer no motion. */
-const STILL = 1.86;
+/** Which part of the scroll belongs to which idea, where it rises, and the moment that makes the best still. */
+const IDEAS = [
+  { from: 0.19, to: 0.505, x: 3.75, tallX: 3.1, z: -5.5, snippet: 'scooter', still: 2.5 },
+  { from: 0.505, to: 0.725, x: 0.2, tallX: 0.2, z: -10, snippet: 'boat', still: 1.2 },
+  { from: 0.725, to: 1.01, x: 0.5, tallX: 0.5, z: -14.8, snippet: 'warrior', still: 3 },
+] as const;
+/** Units from the camera within which a cap is modelled with all its curves. */
+const ROUND = 8.5;
+/** Seconds an idea stays after a press, and how long it takes to rise and to fall. */
+const HOLD = 6, RISE = 1.7, FALL = 0.8;
+/** Blocks that are not needed wait here, far below the city. */
+const AWAY = -90;
+/** How much later the last block sets off than the first. */
+const SPREAD = 1.4;
 
-const WIDE: Key[] = [
-  [0, 1.26, 1.56, 2.52, -0.12, 1.12, 0.0, 36, 0.18, -0.05],
-  [0.25, 1.14, 1.52, 2.2, -0.1, 1.12, -0.04, 36, 0.19, -0.05],
-  [0.5, 0.86, 1.46, 1.66, -0.04, 1.13, -0.2, 37, 0.13, -0.03],
-  [0.62, 0.72, 1.42, 1.38, -0.03, 1.13, -0.25, 38, 0.05, 0],
-  [0.85, 0.58, 1.38, 1.16, -0.03, 1.12, -0.3, 38, 0.02, 0],
-  [1, 1.04, 1.56, 2.38, -0.5, 1.14, -0.3, 41, -0.1, -0.04],
-];
-const TALL: Key[] = [
-  [0, 0.36, 2.76, 2.98, -0.03, 1.09, -0.42, 45, 0, 0.05],
-  [0.12, 0.33, 2.74, 2.92, -0.03, 1.09, -0.42, 45, 0, 0.05],
-  [0.28, 0.27, 2.58, 2.46, -0.16, 1.09, -0.42, 45, 0, 0.04],
-  [0.4, 0.28, 2.52, 2.4, -0.16, 1.09, -0.42, 45, 0, 0.03],
-  [0.45, 0.4, 2.27, 2.22, -0.12, 1.08, -0.37, 45.2, 0, -0.05],
-  [0.5, 0.66, 1.66, 1.84, -0.03, 1.07, -0.26, 45.8, 0, -0.24],
-  [0.54, 0.71, 1.45, 1.66, 0.0, 1.07, -0.24, 46.3, 0, -0.26],
-  [0.62, 0.62, 1.42, 1.5, 0.02, 1.08, -0.3, 47, 0, -0.14],
-  [0.85, 0.5, 1.38, 1.3, 0.02, 1.08, -0.3, 47, 0, -0.1],
-  [1, 1.36, 1.62, 2.95, -0.1, 1.08, -0.3, 47, 0, -0.1],
-];
-
-interface Grid {
-  /** Ping-pong pair: this frame's characters and last frame's. */
-  cells: [WebGLRenderTarget, WebGLRenderTarget];
-  cell: Vector2;
-  drawn: number;
-}
-
-interface Level extends Grid {
-  atlas: Atlas;
-}
-
-interface Wave {
+interface Idea {
+  toy: Toy;
   x: number;
-  y: number;
-  age: number;
-  reach: number;
+  z: number;
+  /** 0 not there, 1 complete. */
+  out: number;
+  time: number;
+  /** For each block: when it leaves, where it comes from, how it lies there. */
+  start: { order: number; x: number; z: number; turn: Quaternion }[];
+  wave(force: number): void;
 }
 
-const grid = (columns: number, rows: number, cell: Vector2): Grid => {
-  const options = { type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false } as const;
-  return { cells: [new WebGLRenderTarget(columns, rows, options), new WebGLRenderTarget(columns, rows, options)], cell, drawn: -1 };
-};
+/** How much stronger the monitor lights the city than it looks. */
+const POWER = 11;
+
+const CLOCK = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' });
+const UP = new Vector3(0, 1, 0);
 
 export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMotion }) => {
-  const high = quality === 'high';
-  const { atlas: master, shapes } = createMaster();
-  const pane = createPane();
-  const drawing = createDrawing();
+  const low = quality === 'low';
+  const wide = !low || window.innerWidth > window.innerHeight;
+  const city = layCity(wide);
+  const keys = createKeys(city);
+  const count = city.keys.length;
+  const traffic = new Traffic(low ? 90 : 190, wide);
+  const lens = new Lens(low);
+  const camera = new PerspectiveCamera(30, 1, 0.04, 140);
+  const view: View = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, angle: 30, shiftX: 0, shiftY: 0, focus: 5, blur: 1, dots: 0.5 };
 
-  // The room, drawn as an ordinary scene into colour + shape buffers.
-  const scene = new Scene();
-  const camera = new PerspectiveCamera(36, 1, 0.03, 14);
-  const flicker = { value: 1 }, time = { value: 0 }, dim = { value: 1 }, shown_ = { value: 1 };
-  const glow = { value: new Vector4() }, glowColour = { value: new Vector3() }, hand = { value: new Vector4() };
-  const nobody = { value: 0 }, person = { value: 0 };
-  const surface = (breath = { value: 0 }, backlight = nobody) =>
-    new RawShaderMaterial({
-      glslVersion: GLSL3,
-      vertexShader: SURFACE_VERTEX,
-      fragmentShader: SURFACE_FRAGMENT,
-      uniforms: { uBreath: breath, uFlicker: flicker, uDim: dim, uGlow: glow, uGlowColour: glowColour, uHand: hand, uPerson: backlight },
-      side: DoubleSide,
+  const map = (size: number, red: boolean) =>
+    new WebGLRenderTarget(size, Math.round((size * MAP.depth) / MAP.width), {
+      type: HalfFloatType, minFilter: red ? LinearFilter : LinearMipmapLinearFilter, magFilter: LinearFilter, colorSpace: NoColorSpace,
+      generateMipmaps: !red, depthBuffer: red, ...(red && { format: RedFormat }),
     });
-  const breath = { value: 0 };
-  const still = surface();
-  const rob = new Rob(surface(breath, person), surface(undefined, person));
-  const fan = buildFan(still);
-  fan.head.position.set(...ROOM.fan);
-  scene.add(new Mesh(buildRoom(), still), rob.root, fan.head);
+  const heights = map(low ? 768 : 1408, true);
+  const lights = map(512, false);
 
-  const flat = (width: number, height: number, fragmentShader: string, uniforms: RawShaderMaterial['uniforms']) =>
-    new Mesh(new PlaneGeometry(width, height), new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: PLANE_VERTEX, fragmentShader, uniforms }));
-  const picture = { value: null as Texture | null };
-  const screen = flat(ROOM.screen.width, ROOM.screen.height, SCREEN_FRAGMENT, {
-    tCode: { value: pane.texture },
-    tPicture: picture,
-    uFlicker: flicker,
-    uShown: shown_,
-  });
-  screen.position.set(ROOM.screen.x, ROOM.screen.y, ROOM.screen.z);
-  const paper = flat(ROOM.drawing.width, ROOM.drawing.height, DRAWING_FRAGMENT, {});
-  paper.position.set(ROOM.drawing.x, ROOM.drawing.y, ROOM.drawing.z);
-  const view = flat(ROOM.window.right - ROOM.window.left, ROOM.window.top - ROOM.window.bottom, WINDOW_FRAGMENT, { uTime: time });
-  view.position.set((ROOM.window.left + ROOM.window.right) / 2, (ROOM.window.top + ROOM.window.bottom) / 2, -0.95);
-  scene.add(screen, paper, view);
-
-  // What the code draws: once small for the monitor, once large in the room.
-  const made = { value: ALL_LINES }, heat = { value: 0 };
-  const ideas = createIdeas(
-    new RawShaderMaterial({
-      glslVersion: GLSL3,
-      vertexShader: SURFACE_VERTEX,
-      fragmentShader: IDEA_FRAGMENT,
-      uniforms: { uBreath: { value: 0 }, uMade: made, uHeat: heat },
-      side: DoubleSide,
-    })
-  );
-  const ground = new Mesh(
-    buildStrip(high ? 72 : 40, high ? 110 : 64),
-    new RawShaderMaterial({
-      glslVersion: GLSL3,
-      vertexShader: GROUND_VERTEX,
-      fragmentShader: GROUND_FRAGMENT,
-      uniforms: {
-        uFrom: { value: new Vector3() },
-        uTo: { value: new Vector3() },
-        uWide: { value: new Vector2() },
-        uScale: { value: 1 },
-        uSea: { value: 0 },
-        uSince: { value: 0 },
-        uRun: { value: 1 },
-        uMade: made,
-      },
-      side: DoubleSide,
-    })
-  );
-  ground.frustumCulled = false;
-  const stage = new Group();
-  stage.add(ground, ...ideas.map(({ root }) => root));
-  scene.add(stage);
-  scene.updateMatrixWorld(true);
-
-  const next = random(9);
-  const flights = ideas.map((idea, i) => {
-    idea.pose(STILL, ALL_LINES, 0);
-    return buildLetters(pane.letters[i], scatter(idea.root, high ? 720 : 300, next), next);
-  });
-  const letterMaterial = new RawShaderMaterial({
-    glslVersion: GLSL3,
-    vertexShader: LETTER_VERTEX,
-    fragmentShader: LETTER_FRAGMENT,
-    uniforms: { tMaster: { value: master.texture }, uIdea: { value: new Matrix4() }, uFly: { value: 0 }, uSize: { value: 1 } },
-    transparent: true,
-    blending: CustomBlending,
-    blendSrc: OneFactor,
-    blendDst: OneMinusSrcAlphaFactor,
-    depthTest: false,
-    depthWrite: false,
-  });
-  const letters = new Mesh<BufferGeometry, RawShaderMaterial>(flights[0], letterMaterial);
-  letters.frustumCulled = false;
-  const front = new Scene();
-  front.add(letters);
-
-  const buffer = new WebGLRenderTarget(1, 1, { count: 2, type: HalfFloatType, samples: high ? 4 : 0 });
-  const [colourMap, shapeMap] = buffer.textures;
-  colourMap.minFilter = LinearMipmapLinearFilter;
-  colourMap.generateMipmaps = true;
-  shapeMap.minFilter = shapeMap.magFilter = LinearFilter;
-  const edges = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
-
-  // The picture on the monitor goes through the same process at its own small size.
-  const small = {
-    camera: new PerspectiveCamera(28, ROOM.screen.width / 2 / ROOM.screen.height, 0.1, 30),
-    buffer: new WebGLRenderTarget(PICTURE.columns * 6, PICTURE.rows * 12, { count: 2, type: HalfFloatType }),
-    edges: new WebGLRenderTarget(PICTURE.columns * 6, PICTURE.rows * 12, { type: HalfFloatType, depthBuffer: false }),
-    grid: grid(PICTURE.columns, PICTURE.rows, new Vector2(8, 16)),
-    size: new Vector2(PICTURE.columns * 8, PICTURE.rows * 16),
+  const shared = {
+    tHeight: { value: heights.texture },
+    tLight: { value: lights.texture },
+    uMap: { value: [MAP.x, MAP.z, 1 / MAP.width, 1 / MAP.depth] },
+    uScreen: { value: new Vector3(SCREEN.x, SCREEN.y, SCREEN.z) },
+    uScreenHalf: { value: [11.2, SCREEN.height / 2] },
+    uGlow: { value: [0.8, 0.98, 1.2] },
+    uPower: { value: POWER },
+    uHand: { value: new Vector4() },
+    uLamp: { value: new Vector4() },
+    uLampAim: { value: new Vector3(1, 0, 0) },
+    uEye: { value: camera.position },
+    uResolution: { value: [1, 1] },
+  } satisfies Record<string, IUniform>;
+  const print = { tLegends: { value: null as Texture | null }, uPaper: { value: 0 }, uDots: { value: 0.5 } };
+  const page = {
+    tPage: { value: null as Texture | null },
+    tGuest: { value: null as Texture | null },
+    tNext: { value: null as Texture | null },
+    uCaret: { value: new Vector4(0, 0, 1, 0) },
+    uGrid: { value: [1, 1] },
+    uSwap: { value: 0 },
+    uFit: { value: [1, 1] },
+    uSharp: { value: 10 },
   };
 
-  const edgePass = new FullscreenPass(EDGE_FRAGMENT, { tShape: { value: null }, uTexel: { value: new Vector2() } });
-  const resolution = { value: new Vector2(1, 1) };
-  const cellPass = new FullscreenPass(CELL_FRAGMENT, {
-    tColor: { value: null },
-    tEdge: { value: null },
-    tPrevious: { value: null },
-    tShapes: { value: shapes },
-    uResolution: { value: new Vector2() },
-    uCell: { value: new Vector2() },
-    uKeep: { value: 0 },
+  const materials: RawShaderMaterial[] = [];
+  const material = (vertexShader: string, fragmentShader: string, extra: Partial<RawShaderMaterial> & { own?: Record<string, IUniform> } = {}) => {
+    const { own, ...rest } = extra;
+    const made = new RawShaderMaterial({ glslVersion: GLSL3, vertexShader, fragmentShader, uniforms: { ...shared, ...own } });
+    Object.assign(made, rest);
+    materials.push(made);
+    return made;
+  };
+  const glowing = { transparent: true, depthWrite: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor } as const;
+
+  // The world: caps, the shafts they ride on, the loose blocks of the ideas, and what stands around.
+  // Caps near the camera are really round; the ones far away only look it.
+  const near = new Blocks(count, [low ? 3 : 4, true], [1, false]);
+  const distant = new Blocks(count, [2, false], [1, false]);
+  const shafts = new Blocks(count, [1, false]);
+  const toys = buildToys();
+  const furniture = 3;
+  const loose = new Blocks(toys.reduce((sum, { pieces }) => sum + pieces.length, furniture), [low ? 2 : 3, true], [1, false]);
+  const block = material(blockVertex(false), blockFragment(low), { own: print });
+  const altitude = material(blockVertex(true), heightFragment, { side: DoubleSide });
+  const world = new Scene(), above = new Scene(), paint = new Scene();
+  const meshes: Mesh[] = [];
+  const put = (scene: Scene, mesh: Mesh) => {
+    mesh.frustumCulled = false;
+    meshes.push(mesh);
+    scene.add(mesh);
+    return mesh;
+  };
+  for (const each of [near, distant, shafts, loose]) put(world, new Mesh(each.shells[0], block));
+  for (const each of [near, distant, loose]) put(above, new Mesh(each.shells[1], altitude));
+  const flat = new PlaneGeometry(1, 1), box = new BoxGeometry(1, 1, 1);
+  const street = put(world, new Mesh(flat, material(plainVertex, streetFragment(low))));
+  street.rotation.x = -Math.PI / 2;
+  street.scale.set(130, 110, 1);
+  street.position.z = -12;
+  const room = put(world, new Mesh(box, material(plainVertex, roomFragment, { side: BackSide })));
+  room.scale.set(126, 90, 110);
+  room.position.set(0, 40, -8);
+  const monitor = put(world, new Mesh(flat, material(plainVertex, monitorFragment, { own: page })));
+  monitor.position.set(SCREEN.x, SCREEN.y, SCREEN.z);
+  put(world, new Mesh(traffic.geometry, material(carVertex, carFragment, glowing))).renderOrder = 5;
+  put(paint, new Mesh(traffic.geometry, material(splatVertex, splatFragment, { ...glowing, depthTest: false })));
+  const rob = new Rob(material(figureVertex, figureFragment(low)));
+  rob.root.scale.setScalar(0.5);
+  rob.root.rotation.y = 1.02;
+  world.add(rob.root);
+
+  const jitter = Float32Array.from({ length: count * 2 }, (_, i) => (hash(i * 4.15) - 0.5) * 0.014);
+  const ideas: Idea[] = toys.map((toy, index) => {
+    const tallest = Math.max(...toy.pieces.map(({ at }) => at.y + 1));
+    return {
+      toy, x: 0, z: 0, out: 0, time: 0,
+      wave: (force) => keys.wave(ideas[index].x, ideas[index].z, force),
+      start: toy.pieces.map(({ at }, i) => ({
+        order: clamp(((at.y + 1) / tallest) * 0.7 + hash(i * 3.1) * 0.3),
+        x: (hash(i * 1.9) - 0.5) * 5,
+        z: (hash(i * 2.7) - 0.5) * 4,
+        turn: new Quaternion().setFromAxisAngle(new Vector3(hash(i) - 0.5, hash(i * 5.3) - 0.5, hash(i * 7.7) - 0.5).normalize(), 2.4),
+      })),
+    };
   });
-  const light = { value: new Vector4(0, 0, 1, 0) };
-  const waveUniform = { value: [new Vector4(), new Vector4(), new Vector4()] };
-  const calm = { value: new Vector4() };
-  const caret = { value: new Vector3() };
-  const pixelSize = { value: 1 };
-  const screenPlane = new Matrix3(), drawingPlane = new Matrix3();
-  const pagePass = new FullscreenPass(PAGE_FRAGMENT, {
-    tCoarse: { value: null },
-    tFine: { value: null },
-    tLens: { value: null },
-    tCoarseAtlas: { value: null },
-    tFineAtlas: { value: null },
-    tLensAtlas: { value: null },
-    tColor: { value: colourMap },
-    tCode: { value: pane.texture },
-    tPicture: picture,
-    tDrawing: { value: drawing },
-    tMaster: { value: master.texture },
-    uScreenPlane: { value: screenPlane },
-    uDrawingPlane: { value: drawingPlane },
-    uResolution: resolution,
-    uCoarse: { value: new Vector2() },
-    uFine: { value: new Vector2() },
-    uLensCell: { value: new Vector2() },
-    uFront: { value: new Vector3() },
-    uLight: light,
-    uWaves: waveUniform,
-    uReveal: { value: 1 },
-    uTime: time,
-    uPixel: pixelSize,
-    uCalm: calm,
-    uCaret: caret,
-    uShown: shown_,
-    uDim: dim,
-  });
 
-  let levels: Level[] = [];
-  let width = 1, height = 1;
-  let tick = 0, lastDt = 0;
-  let coarse = 0, fine = 0;
-  let clock = '';
+  let pages: Pages | null = null, pagesFor = 0;
+  const look: Look = { focus: 5, blur: 1, film: 1, calm: 0, next: null, arrived: 0, time: 0 };
+  const heard: Heard = { key: 0, enter: false, done: false, rise: false, out: 0, position: null };
+  const hand: Hand = { x: 0, z: 0, weight: 0 };
+  let pointerX = 0, pointerY = 0, moved = 0;
+  /** How far the focus is drawn toward an idea. */
+  let pull = 0;
+  /** How far the scene has been entered. */
+  let entered = 1;
+  let tall = false;
+  let clock = 0, lastStroke = 0;
+  let snippet: Snippet = 'press', strokes: Stroke[] = strokesOf('press'), typed = 20, rest = 0, routine = 0;
+  let pressed: { idea: number; left: number } | null = null, nextIdea = 0;
+  let guest = '', guestLeft = 0, lastUpdate = 0;
 
-  // The story: which snippet is on the monitor, how much of it is typed, how far its idea is out.
-  let shown = 0, typed = 0, amount = 0, since = 0, rested = 0, beat = -1;
-  let run: { idea: number; age: number; at: number } | null = null;
-  let pressed = false;
-  const heard: Heard = { key: 0, enter: false, done: false, out: 0 };
+  const point = new Vector3(), direction = new Vector3(), scale = new Vector3();
+  const turn = new Quaternion(), joint = new Quaternion();
 
-  let presence = 0, squeeze = 0, idle = 0, touched = false;
-  let home: [number, number] | null = null;
-  const waves: Wave[] = [];
-  const keyed: number[] = new Array(9).fill(0);
-  const eye = new Vector3(), aim = new Vector3(), point = new Vector3(), origin = new Vector3();
-  const clip = new Matrix4();
-  const hero = { position: new Vector3(), yaw: 0, scale: 1, ground: new Vector3(), wide: 1 };
-  const black = new Color(0);
-  const clearColour = new Color();
-  const SOURCE = new Vector3(ROOM.screen.x + ROOM.screen.width / 4, ROOM.screen.y - 0.08, ROOM.screen.z + 0.02);
-  const SILL = new Vector3(SOURCE.x, ROOM.screen.y - ROOM.screen.height / 2 + 0.03, ROOM.screen.z + 0.012);
+  /** The look of every cap: colour and gloss, then legend and dish. */
+  const inks = new Float32Array(count * 4), prints = new Float32Array(count * 4);
 
-  const freeLevels = () => {
-    levels.forEach(({ atlas, cells }) => {
-      atlas.texture.dispose();
-      cells.forEach((target) => target.dispose());
+  const furnish = (cellOf: (legend: string) => number) => {
+    city.keys.forEach(({ legend, tone, width: w }, i) => {
+      const shade = 0.021 + hash(i * 4.7) * 0.016;
+      if (tone === 'red') put4(inks, i, 1, 0.0137, 0.0467, 0.62);
+      else if (tone === 'paper') put4(inks, i, 0.78, 0.755, 0.7, 0.42);
+      else put4(inks, i, shade, shade * 0.985, shade * 0.96, 0.5 + hash(i) * 0.2);
+      put4(prints, i, i === city.hero ? -2 : cellOf(legend), 0, w > 2.4 ? 0.02 : CAP.dish, 0);
+      put4(shafts.ink, i, 0.03, 0.029, 0.028, 0.35);
+      put4(shafts.print, i, -1, 0, 0, 0);
     });
-    levels = [];
+    let slot = furniture;
+    for (const { pieces } of toys) {
+      for (const { colour, gloss, thin, size } of pieces) {
+        put4(loose.ink, slot, colour.r, colour.g, colour.b, gloss);
+        put4(loose.print, slot++, -1, 0, Math.min(0.022, size.y * 0.12), thin);
+      }
+    }
+    // The Mac mini is a hill in the skyline, with its small white light; the monitor has a thin black case.
+    put4(loose.ink, 0, 0.075, 0.077, 0.08, 0.7);
+    put4(loose.place, 0, -17.2, 0, -31, 0.02);
+    put4(loose.size, 0, 6.6, 2.7, 6.6, 0.42);
+    put4(loose.ink, 1, 0.012, 0.012, 0.013, 0.5);
+    put4(loose.ink, 2, 3, 3, 3, -1);
+    put4(loose.place, 2, -14.6, 0.9, -27.68, 0);
+    put4(loose.size, 2, 0.09, 0.09, 0.04, 0.03);
+    for (let i = 0; i < furniture; i++) put4(loose.print, i, -1, 0, 0, 0);
   };
 
-  /** Clip-space x, y, w of a flat mesh's corners, inverted: takes a pixel back to a place on it. */
-  const planeOf = (mesh: Mesh, { width: w, height: h }: { width: number; height: number }, out: Matrix3) => {
-    const m = clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld).elements;
-    const u = [m[0] * w, m[1] * w, m[3] * w];
-    const v = [m[4] * h, m[5] * h, m[7] * h];
-    const o = [0, 1, 3].map((i, c) => m[12 + i] - u[c] / 2 - v[c] / 2);
-    out.set(u[0], v[0], o[0], u[1], v[1], o[1], u[2], v[2], o[2]).invert();
+  const begin = (name: Snippet) => {
+    snippet = name;
+    strokes = strokesOf(name);
+    typed = strokes.findIndex(({ character }) => character === '\n'); // the comment is there at once
+    rest = 2;
+    if (pages) page.tPage.value = pages.pages[name];
   };
 
-  const resize = (w: number, h: number) => {
-    width = w;
-    height = h;
-    const dpr = w / (renderer.domElement.clientWidth || w);
-    pixelSize.value = dpr;
-    resolution.value.set(w, h);
-    const scale = high ? 0.55 : 0.5;
-    buffer.setSize(Math.round(w * scale), Math.round(h * scale));
-    edges.setSize(buffer.width, buffer.height);
-    freeLevels();
-    for (const css of w < h ? SIZES.tall : SIZES.wide) {
-      const cellHeight = Math.max(9, Math.round(css * dpr));
-      const cell = new Vector2(Math.max(5, Math.round(cellHeight * 0.56)), cellHeight);
-      levels.push({ ...grid(Math.ceil(w / cell.x), Math.ceil(h / cell.y), cell), atlas: createAtlas(cell.x, cell.y) });
+  /** Of all keys with this legend, the one the camera sees best. */
+  const nearest = (legend: string) => {
+    let best = -1, least = Infinity;
+    for (let i = 0; i < count; i++) {
+      if (city.keys[i].legend !== legend) continue;
+      point.set(city.keys[i].x, keys.y[i] + CAP.height, city.keys[i].z).project(camera);
+      const outside = Math.max(0, Math.abs(point.x) - 0.9) + Math.max(0, Math.abs(point.y) - 0.92) + (point.z > 1 ? 20 : 0);
+      const cost = outside * 6 + Math.abs(point.x - 0.15) * 0.5 + Math.abs(point.y + 0.5) + hash(i + typed) * 0.3;
+      if (cost < least) [best, least] = [i, cost];
+    }
+    return best;
+  };
+
+  const strike = (key: number, force: number, loud: number) => {
+    if (key < 0) return;
+    keys.press(key, force);
+    traffic.send(city.keys[key]);
+    heard.key = Math.max(heard.key, loud);
+  };
+
+  /** One quarter of a beat has passed. He does not hit a key on every one of them. */
+  const stroke = (step: number, busy: boolean) => {
+    if (rest > 0) {
+      rest--;
+      return;
+    }
+    if (typed >= strokes.length) {
+      begin(ROUTINE[routine++ % ROUTINE.length]);
+      return;
+    }
+    if (step % 4 !== 0 && hash(step * 3.3) < 0.2) return;
+    for (let i = 0; i < (busy ? 2 : 1) && typed < strokes.length; i++) {
+      const { character } = strokes[typed++];
+      if (character === '\n') {
+        strike(city.enter, 3, 0);
+        heard.enter = true;
+      } else strike(nearest(legendFor(character)), 2.6, 0.5);
+    }
+    if (typed === strokes.length) {
+      heard.done = true;
+      rest = 22;
     }
   };
 
-  const drawEdges = (source: WebGLRenderTarget, target: WebGLRenderTarget) => {
-    edgePass.uniforms.tShape.value = source.textures[1];
-    (edgePass.uniforms.uTexel.value as Vector2).set(1 / source.width, 1 / source.height);
-    edgePass.render(renderer, target);
+  const wake = (index: number, x: number, z: number) => {
+    const idea = ideas[index];
+    // It stands on a key, not between two.
+    const at = city.keys.reduce((best, key) => (Math.hypot(key.x - x, key.z - z) < Math.hypot(best.x - x, best.z - z) ? key : best));
+    Object.assign(idea, { x: at.x, z: at.z, time: reducedMotion ? IDEAS[index].still : 0 });
+    begin(IDEAS[index].snippet);
+    keys.press(city.enter, 7);
+    keys.wave(at.x, at.z, 1.1);
+    heard.enter = heard.rise = true;
   };
 
-  const drawCells = (to: Grid, colour: Texture, edge: Texture, size: Vector2) => {
-    if (to.drawn === tick) return;
-    const [now, before] = [to.cells[1], to.cells[0]];
-    to.cells = [now, before];
-    const u = cellPass.uniforms;
-    u.tColor.value = colour;
-    u.tEdge.value = edge;
-    u.tPrevious.value = before.texture;
-    (u.uResolution.value as Vector2).copy(size);
-    (u.uCell.value as Vector2).copy(to.cell);
-    u.uKeep.value = to.drawn === tick - 1 && lastDt > 0 ? Math.exp(-lastDt * 17) : 0;
-    to.drawn = tick;
-    cellPass.render(renderer, now);
+  const ray = (x: number, y: number, level: number, farthest: number) => {
+    point.set(x, y, 0.5).unproject(camera).sub(camera.position).normalize();
+    const t = point.y < -0.01 ? Math.min(farthest, (level - camera.position.y) / point.y) : farthest;
+    return point.multiplyScalar(t).add(camera.position);
   };
 
-  const ripple = (at: Vector3, reach: number) => {
-    point.copy(at).project(camera);
-    waves.unshift({ x: (point.x * 0.5 + 0.5) * width, y: (0.5 - point.y * 0.5) * height, age: 0, reach });
-    waves.length = Math.min(waves.length, 3);
-  };
-
-  /** Which snippet belongs on the monitor and how far its idea should be out. */
-  const wanted = (p: number): [snippet: number, out: number] => {
-    if (run) return [run.idea, reducedMotion || run.age < HOLD ? 1 : 0];
-    if (p >= SHOW.to) return [FINALE, 0];
-    if (p < SHOW.from) return [shown === FINALE ? 0 : shown, 0];
-    const at = ((p - SHOW.from) / (SHOW.to - SHOW.from)) * ideas.length;
-    const index = Math.min(ideas.length - 1, Math.floor(at)), q = at - index;
-    return [index, ramp(0.04, 0.34, q) * (1 - ramp(0.8, 0.98, q))];
-  };
-
-  const tell = (p: number, t: number, dt: number) => {
-    heard.key = 0;
-    heard.enter = pressed;
-    heard.done = false;
-    if (pressed && !reducedMotion) ripple(SOURCE, 1);
-    if (run && !reducedMotion) {
-      run.age += dt;
-      if (run.age < 0.6) run.at = p; // the page may still be gliding from the last scroll
-      if (Math.abs(p - run.at) > 0.06) run = null; // they moved on
-      else if (run.age > HOLD + FALL + 0.3) {
-        // Back at the desk, he starts on the next one.
-        shown = (run.idea + 1) % ideas.length;
-        typed = rested = since = 0;
-        run = null;
-      }
-    }
-    const [snippet, out] = wanted(p);
-    const before = amount;
-    if (reducedMotion) {
-      if (snippet !== shown) typed = 0;
-      shown = snippet;
-      amount = out > 0.5 ? 1 : 0;
-      since = STILL;
-    } else {
-      if (snippet !== shown && amount <= 0) {
-        shown = snippet;
-        typed = since = rested = 0;
-      }
-      const goal = snippet === shown ? out : 0;
-      amount = goal > amount ? Math.min(goal, amount + dt / RISE) : Math.max(goal, amount - dt / (snippet === shown ? FALL : 0.4));
-      since += dt;
-      if (before <= 0 && amount > 0) {
-        since = 0;
-        // A press has already been answered at once.
-        if (!run) {
-          heard.enter = true;
-          ripple(SOURCE, 1);
+  /** Lets the ideas come and go. Only one stands in the city at a time. */
+  const dream = (p: number, dt: number) => {
+    let scrolled = -1, others = 0;
+    for (let i = 0; i < IDEAS.length; i++) if (p >= IDEAS[i].from && p < IDEAS[i].to) scrolled = i;
+    if (pressed && (pressed.left -= dt) <= 0) pressed = null;
+    const wanted = pressed ? pressed.idea : scrolled;
+    for (let i = 0; i < ideas.length; i++) if (i !== wanted) others = Math.max(others, ideas[i].out);
+    heard.out = 0;
+    for (let i = 0; i < ideas.length; i++) {
+      const idea = ideas[i];
+      if (i !== wanted) idea.out = dt === 0 ? 0 : Math.max(0, idea.out - dt / FALL);
+      else if (idea.out > 0 || others <= 0.3) {
+        if (idea.out === 0) {
+          const place = IDEAS[scrolled] ?? ray(tall ? 0 : 0.35, -0.42, 0.8, tall ? 15 : 13);
+          wake(i, tall && 'tallX' in place ? place.tallX : place.x, place.z);
         }
+        idea.out = dt === 0 ? 1 : Math.min(1, idea.out + dt / RISE);
       }
-      heard.done = before < 0.97 && amount >= 0.97;
-    }
-    pressed = false;
-    heard.out = amount;
-
-    const length = pane.letters[shown].length;
-    const now = beatAt(t);
-    if (shown === FINALE) typed = length * ramp(SHOW.to, SHOW.to + 0.05, p);
-    else if (reducedMotion) typed = p < 0.1 ? length * 0.45 : length;
-    else if (run || amount > 0 || p >= SHOW.from) typed += dt * 110;
-    else if (now !== beat && typed < length) {
-      const stroke = keyOn(now);
-      if (stroke) typed += hash(now * 5.1) > 0.35 ? 2 : 1;
-      heard.key = stroke;
-    }
-    if (shown === 0 && !run && p < SHOW.from) typed = Math.max(typed, length * ramp(0.03, 0.42, p));
-    typed = Math.min(typed, length);
-    beat = now;
-    // Nobody pressed: after a while he moves on to the next idea by himself.
-    rested = typed >= length && amount <= 0 ? rested + dt : 0;
-    if (rested > 8 && p < 0.38 && !run) {
-      shown = (shown + 1) % ideas.length;
-      typed = rested = since = 0;
+      idea.time += dt;
+      heard.out = Math.max(heard.out, idea.out);
     }
   };
 
-  const aimCamera = (k: number[], x: number, y: number, z: number) => {
-    camera.position.set(k[0] + x, k[1] + y, k[2] + z);
-    camera.lookAt(aim.set(k[3], k[4], k[5]));
-    camera.updateProjectionMatrix();
-    camera.projectionMatrix.elements[8] = -k[7];
-    camera.projectionMatrix.elements[9] = -k[8];
-    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-    camera.updateMatrixWorld();
-  };
+  const shapes: Shape[] = ideas.map((idea) => (x: number, z: number, out: Ground) => {
+    if (idea.out === 0) return;
+    idea.toy.ground(x - idea.x, z - idea.z, idea.time, out);
+    out.hold *= idea.out * idea.out * (3 - 2 * idea.out);
+  });
+  // The city ducks where the camera flies.
+  shapes.push((x, z, out) => {
+    const dx = x - view.x, dz = z - view.z;
+    const sin = Math.sin(view.yaw), cos = Math.cos(view.yaw);
+    const ahead = -sin * dx - cos * dz, aside = Math.abs(cos * dx - sin * dz);
+    out.height = Math.max(0, view.y - CAP.height - 0.75);
+    const his = Math.abs(x - HERO.x) + Math.abs(z - HERO.z) < 0.2;
+    out.hold = his && entered < 1 ? 0 : ramp(2.4, 1.2, out.height) * ramp(4.6, 2.6, ahead) * ramp(-1.6, -0.6, ahead) * ramp(2.4, 1.2, aside);
+  });
 
-  /** Where an idea stands when it is out: a fixed place in the frame, upright in the room. */
-  const placeHero = (p: number, tall: boolean) => {
-    const idea = ideas[Math.min(shown, ideas.length - 1)];
-    const free = ramp(0.5, 0.58, p);
-    const distance = Math.max(0.75, camera.position.distanceTo(screen.position) * 0.56);
-    const reach = 2 * Math.tan((camera.fov * Math.PI) / 360) * distance;
-    const tallest = tall ? mix(0.5, 0.62, free) : 0.8;
-    hero.scale = Math.min((tallest * reach) / idea.size[1], ((tall ? 0.96 : 0.56) * reach * camera.aspect) / idea.size[0]);
-    const low = tall ? mix(-0.82, -0.7, free) : idea.ground ? -0.7 : -0.86;
-    point.set(tall ? 0.02 : mix(0.4, 0.06, free), low, 0.5).unproject(camera).sub(camera.position);
-    camera.getWorldDirection(origin);
-    hero.position.copy(point).multiplyScalar(distance / point.dot(origin)).add(camera.position);
-    hero.position.y += idea.base * hero.scale;
-    hero.yaw = Math.atan2(camera.position.x - hero.position.x, camera.position.z - hero.position.z);
-    hero.ground.copy(hero.position);
-    hero.wide = idea.ground === 'sea' ? reach * Math.max(1, camera.aspect) * 0.95 : hero.scale * 0.8;
-  };
-
-  const showIdea = (index: number) => {
-    ideas.forEach(({ root }, i) => (root.visible = i === index));
-    const kind = ideas[index].ground;
-    ground.visible = kind !== null;
-    ground.material.uniforms.uSea.value = kind === 'sea' ? 1 : 0;
-  };
-
-  const update = (frame: Frame) => {
-    const p = clamp(frame.progress);
-    const tall = frame.aspect < 1;
-    const t = frame.time;
-    const { pointer, dt } = frame;
-    tick++;
-    lastDt = reducedMotion ? 0 : dt;
-    time.value = t;
-    tell(p, t, dt);
-    const out = amount * amount * (3 - 2 * amount);
-
-    // Camera. The idea takes its place before the visitor's hand moves the view, so the two part a little.
-    const k = follow(tall ? TALL : WIDE, p, keyed);
-    // The page's words keep their size, so on a short phone the picture starts lower.
-    if (tall) k[8] -= 0.13 * clamp((800 - height / pixelSize.value) / 160) * (1 - ramp(0.43, 0.52, p));
-    camera.aspect = frame.aspect;
-    camera.fov = k[6] + (reducedMotion ? 0 : out * 1.5);
-    aimCamera(k, 0, 0, 0);
-    if (shown < ideas.length) placeHero(p, tall);
-    const sway = reducedMotion ? 0 : 1;
-    const near = clamp(camera.position.distanceTo(screen.position) / 3);
-    aimCamera(
-      k,
-      (pointer.x * 0.12 * near + Math.sin(t * 0.21) * 0.012) * sway,
-      (pointer.y * 0.06 * near + Math.sin(t * 0.17 + 1) * 0.008) * sway,
-      0
-    );
-    eye.copy(camera.position);
-
-    // Which grids are on screen, and how far the finer one has spread from the monitor.
-    coarse = REFINE.filter(([, end]) => p >= end).length;
-    const step = REFINE[coarse];
-    const spread = step ? ramp(step[0], step[1], p) : 0;
-    fine = spread > 0 ? coarse + 1 : coarse;
-    point.copy(screen.position).project(camera);
-    const centreX = (point.x * 0.5 + 0.5) * width, centreY = (0.5 - point.y * 0.5) * height;
-    const corner = Math.hypot(Math.max(centreX, width - centreX), Math.max(centreY, height - centreY));
-    const page = pagePass.uniforms;
-    (page.uFront.value as Vector3).set(centreX, centreY, spread > 0 ? spread * (corner + 110 * pixelSize.value) : 0);
-    page.uReveal.value = (0.4 + 0.6 * ramp(0, 0.14, p)) * frame.enter;
-    // Room for the page's own words: left third, or the top of a phone.
-    const free = ramp(0.49, 0.58, p);
-    if (tall) calm.value.set(1, 0.33, 0.42, mix(0.15, 1, free));
-    else calm.value.set(0, 0.29, 0.46, mix(0.17, 1, free));
-
-    // Light in the visitor's hand. It appears with the first movement and rests when they do.
-    home ??= [pointer.x, pointer.y];
-    if (Math.hypot(pointer.x - home[0], pointer.y - home[1]) > 0.02 || pointer.down) {
-      home = [pointer.x, pointer.y];
-      touched = true;
-      idle = 0;
+  /** Puts every block of every idea where it is on its way from a key to its place. */
+  const assemble = () => {
+    let slot = furniture;
+    let lamp = 0;
+    for (let n = 0; n < ideas.length; n++) {
+      const idea = ideas[n];
+      const { toy, start, out } = idea;
+      if (out === 0) {
+        for (let i = 0; i < toy.pieces.length; i++) put4(loose.place, slot++, 0, AWAY, 0, 0);
+        continue;
+      }
+      toy.root.position.set(idea.x, 0, idea.z);
+      toy.pose(idea.time, idea.wave);
+      toy.root.updateMatrixWorld(true);
+      if (toy.lamp) {
+        toy.lamp.matrixWorld.decompose(point, joint, scale);
+        lamp = scale.x * ramp(0.7, 1, out);
+        shared.uLamp.value.set(point.x, point.y, point.z, lamp);
+        shared.uLampAim.value.set(1, -0.16, 0).normalize().applyQuaternion(joint);
+      }
+      for (let i = 0; i < toy.pieces.length; i++, slot++) {
+        const piece = toy.pieces[i], from = start[i];
+        const t = clamp(out * (1 + SPREAD) - from.order * SPREAD);
+        if (t <= 0) {
+          put4(loose.place, slot, 0, AWAY, 0, 0);
+          continue;
+        }
+        piece.joint.matrixWorld.decompose(point, joint, scale);
+        point.copy(piece.at).applyMatrix4(piece.joint.matrixWorld);
+        joint.multiply(piece.turn);
+        const grown = ramp(0, 0.2, t) * scale.x;
+        const there = ramp(0.08, 0.82, t), back = t - 1;
+        point.x = mix(idea.x + from.x, point.x, there);
+        point.z = mix(idea.z + from.z, point.z, there);
+        // Up out of the street, a little too high, then down into its place.
+        point.y = mix(-0.4, point.y, 1 + 2.3 * back * back * back + 1.3 * back * back) + Math.sin(Math.PI * t) * 0.5;
+        turn.copy(from.turn).slerp(joint, ramp(0.2, 0.9, t));
+        direction.copy(UP).applyQuaternion(turn).multiplyScalar(-piece.size.y * 0.5 * grown);
+        point.add(direction);
+        put4(loose.place, slot, point.x, point.y, point.z, Math.min(0.012, piece.size.x * 0.08));
+        put4(loose.size, slot, piece.size.x * grown, piece.size.y * grown, piece.size.z * grown, piece.radius);
+        put4(loose.turn, slot, turn.x, turn.y, turn.z, turn.w);
+      }
     }
-    idle += dt;
-    const lit = !touched || reducedMotion ? 0 : idle < 2.5 ? 1 : high ? 0.8 : 0;
-    presence += (lit - presence) * (1 - Math.exp(-dt * 4));
-    squeeze += ((pointer.down ? 1 : 0) - squeeze) * (1 - Math.exp(-dt * 6));
-    const radius = (tall ? 0.2 : 0.17) * Math.min(width, height * 1.4) * (0.75 + 0.25 * presence) * (1 + squeeze * 0.35);
-    light.value.set((pointer.x * 0.5 + 0.5) * width, (0.5 - pointer.y * 0.5) * height, radius, presence);
-    point.set(pointer.x, pointer.y, 0.5).unproject(camera).sub(eye).normalize();
-    const far = point.z < -0.05 ? Math.min(4.5, (eye.z + 0.5) / -point.z) : 3;
-    point.multiplyScalar(Math.max(0.5, far - 0.55)).add(eye);
-    hand.value.set(point.x, Math.max(0.25, point.y), point.z, presence * 0.2);
-
-    // The idea on its way between the monitor and the room.
-    const idea = ideas[Math.min(shown, ideas.length - 1)];
-    const struck = shown < ideas.length && idea.pose(since, pane.show(shown, typed), amount);
-    if (shown === FINALE) pane.show(shown, typed);
-    if (struck && amount > 0.8 && !reducedMotion) ripple(origin.copy(hero.position).setY(hero.position.y + 1.1 * hero.scale), 0.55);
-    shown_.value = 1 - ramp(0.02, 0.2, amount);
-    dim.value = 1 - 0.86 * out;
-    heat.value = reducedMotion ? 0 : amount > 0 ? 0.9 * (1 - ramp(0.6, 1, amount)) : 0;
-    glowColour.value.set(...idea.glow.colour);
-    glow.value.set(hero.position.x, hero.position.y + 0.55 * idea.size[1] * hero.scale, hero.position.z, idea.glow.strength * out);
-
-    // Enter-key waves: the front runs ahead, the text settles behind it.
-    for (let i = waves.length - 1; i >= 0; i--) {
-      waves[i].age += dt;
-      if (waves[i].age > 2.6) waves.splice(i, 1);
-    }
-    const reach = Math.hypot(width, height) * 1.15;
-    const ringAt = (wave: Wave, age: number) => (age <= 0 ? 0 : reach * wave.reach * (1 - Math.pow(1 - Math.min(1, age / 1.9), 2.2)));
-    waveUniform.value.forEach((slot, i) => {
-      const wave = waves[i];
-      // A short wave ends in the middle of the page: let the inside catch up with it.
-      if (wave) slot.set(wave.x, wave.y, ringAt(wave, wave.age), ringAt(wave, wave.age - 0.06 - 0.24 * wave.reach) * (1 + 0.1 * wave.age));
-      else slot.set(0, 0, 0, 0);
-    });
-
-    // Life in the room.
-    const typing = typed < pane.letters[shown].length && amount <= 0 && shown !== FINALE;
-    const rest = ramp(0.87, 0.97, p);
-    // On a phone he is seen from above and small, so his back gets a light of its own.
-    person.value = tall ? 0.16 * (1 - ramp(0.44, 0.51, p)) : 0;
-    flicker.value = 1 + (reducedMotion ? 0 : Math.sin(t * 1.7) * 0.012 + Math.sin(t * 4.3) * 0.006);
-    breath.value = Math.sin(t * 1.35) * 0.0045;
-    const nod = Math.sin(t * 0.43) * 0.018 + breath.value * 2;
-    rob.pose(
-      t,
-      typing ? [handDip(t, -1), handDip(t, 1)] : [0, 0],
-      rest,
-      out * 0.12,
-      [mix(0.3 + Math.sin(t * 0.19) * 0.09 * Math.sin(t * 0.11), 0.75, out) * (1 - rest * 0.4), nod + out * 0.12 + rest * 0.1]
-    );
-    fan.head.rotation.y = -0.1 + Math.sin(t * 0.36) * 0.5;
-    fan.blades.rotation.z = -t * 2.6;
-
-    const { column, row } = pane.caret;
-    caret.value.set(column, row, reducedMotion || typing || (t * 0.92) % 1 < 0.56 ? Math.min(1, frame.enter * 1.5) : 0);
-    // An evening after work: it gets late faster than he notices.
-    const minutes = Math.round(21 * 60 + 40 + p * 140 + ramp(0.86, 1, p) * 55) % 1440;
-    clock = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+    if (lamp === 0) shared.uLamp.value.w = 0;
+    loose.commit(loose.capacity, false);
   };
 
-  /** Draws the idea (or, at the end, all four) for the right half of the monitor. */
-  const drawPicture = () => {
-    const all = shown === FINALE;
-    const u = ground.material.uniforms;
-    (u.uFrom.value as Vector3).set(0, 0, -2.4);
-    (u.uTo.value as Vector3).set(0, 0, 0);
-    u.uScale.value = 1;
-    u.uRun.value = 1;
-    u.uSince.value = all ? time.value : since;
-    const { value: hot } = heat;
-    heat.value = 0;
-    const { viewport } = small.buffer;
-    const w = small.buffer.width, h = small.buffer.height;
-    renderer.autoClear = true;
-    ideas.forEach((idea, i) => {
-      if (!all && i !== shown) return;
-      if (all && typed < pane.letters[FINALE].length * (0.2 + i * 0.15)) return;
-      showIdea(i);
-      idea.pose(all ? (reducedMotion ? STILL : time.value + i) : since, all ? ALL_LINES : made.value, 0);
-      idea.root.position.set(0, 0, 0);
-      idea.root.rotation.y = idea.yaw;
-      idea.root.scale.setScalar(1);
-      (u.uWide.value as Vector2).setScalar(idea.ground === 'sea' ? 2.6 : 0.8);
-      small.camera.fov = idea.small.fov * (all ? 0.86 : 1);
-      small.camera.position.set(...idea.small.eye);
-      small.camera.lookAt(aim.set(...idea.small.look));
-      small.camera.updateProjectionMatrix();
-      if (all) viewport.set((i % 2) * (w / 2), i < 2 ? h / 2 : 0, w / 2, h / 2);
-      else viewport.set(0, 0, w, h);
-      stage.visible = true;
-      renderer.setRenderTarget(small.buffer);
-      renderer.render(stage, small.camera);
-      renderer.autoClear = false;
-    });
-    if (renderer.autoClear) {
-      viewport.set(0, 0, w, h);
-      renderer.setRenderTarget(small.buffer);
-      renderer.clear();
+  const layCaps = () => {
+    let close = 0, far = 0;
+    for (let i = 0; i < count; i++) {
+      const { x, z, width: w } = city.keys[i];
+      const y = keys.y[i];
+      const dx = x - view.x, dy = y - view.y, dz = z - view.z;
+      const round = dx * dx + dy * dy + dz * dz < ROUND * ROUND;
+      const into = round ? near : distant, at = round ? close++ : far++;
+      const still = i === city.hero ? 0 : 1;
+      put4(into.place, at, x, y, z, CAP.taper);
+      put4(into.size, at, w - CAP.gap, CAP.height, 1 - CAP.gap, CAP.fillet);
+      put4(into.turn, at, still * (keys.tiltX[i] * 0.5 + jitter[i * 2]), 0, still * (keys.tiltZ[i] * 0.5 + jitter[i * 2 + 1]), 1);
+      put4(into.ink, at, inks[i * 4], inks[i * 4 + 1], inks[i * 4 + 2], inks[i * 4 + 3]);
+      put4(into.print, at, prints[i * 4], keys.glow[i], prints[i * 4 + 2], 0);
+      put4(shafts.place, i, x, -0.05, z, 0);
+      put4(shafts.size, i, w - 0.3, y + 0.12, 0.7, 0.03);
     }
-    heat.value = hot;
-    renderer.autoClear = true;
-    drawEdges(small.buffer, small.edges);
-    drawCells(small.grid, small.buffer.textures[0], small.edges.texture, small.size);
-    picture.value = small.grid.cells[0].texture;
+    near.commit(close, true);
+    distant.commit(far, true);
+    shafts.commit(count, false);
   };
 
-  /** Puts the running idea on its way from the glass to its place in the room. */
-  const placeIdea = () => {
-    stage.visible = letters.visible = amount > 0 && shown < ideas.length;
-    if (!stage.visible) return;
-    const idea = ideas[shown];
-    const out = ramp(0.08, 1, amount);
-    showIdea(shown);
-    const { root } = idea;
-    root.position.lerpVectors(SOURCE, hero.position, out);
-    root.position.y += Math.sin(out * Math.PI) * 0.22 * hero.scale;
-    root.scale.setScalar(mix(0.12, hero.scale, Math.pow(out, 1.35)));
-    root.rotation.y = idea.yaw + hero.yaw + (1 - out) * 1.6;
-    if (idea.ground) {
-      // Afloat or on wheels, it stays on the ground that carries it.
-      root.position.y = mix(SILL.y, hero.ground.y, out);
-      const u = ground.material.uniforms;
-      (u.uFrom.value as Vector3).copy(SILL);
-      (u.uTo.value as Vector3).copy(hero.ground);
-      (u.uWide.value as Vector2).set(ROOM.screen.width * 0.23, hero.wide);
-      u.uScale.value = hero.scale;
-      u.uRun.value = ramp(0.0, 0.95, amount);
-      u.uSince.value = since;
+  const typeAlong = (event: KeyboardEvent) => {
+    const { key, target } = event;
+    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || !/^[a-z]$/i.test(key)) return;
+    if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))) return;
+    if (performance.now() - lastUpdate > 250) return;
+    strike(nearest(key.toUpperCase()), 6, 1);
+    guest += key.toLowerCase();
+    guestLeft = 7;
+    pages?.greet(guest);
+  };
+  const listening = new AbortController();
+  window.addEventListener('keydown', typeAlong, { signal: listening.signal });
+
+  const paper = async (aspect: number) => {
+    pagesFor = aspect;
+    const fresh = await createPages(aspect);
+    if (listening.signal.aborted || pagesFor !== aspect) {
+      fresh.dispose();
+      return;
     }
-    root.updateMatrixWorld(true);
-    letters.geometry = flights[shown];
-    const u = letterMaterial.uniforms;
-    (u.uIdea.value as Matrix4).copy(root.matrixWorld);
-    u.uFly.value = amount;
-    u.uSize.value = hero.scale;
+    [fresh.guest, ...Object.values(fresh.pages)].forEach((texture) => renderer.initTexture(texture));
+    pages?.dispose();
+    pages = fresh;
+    page.tPage.value = fresh.pages[snippet];
+    page.tGuest.value = fresh.guest;
+    page.uGrid.value = [fresh.columns, fresh.rows];
+    fresh.greet(guest);
   };
 
-  const render = (target: WebGLRenderTarget | null) => {
-    const { autoClear } = renderer;
-    renderer.getClearColor(clearColour);
-    const clearAlpha = renderer.getClearAlpha();
-    renderer.setClearColor(black, 0);
-    made.value = shown === FINALE ? ALL_LINES : pane.show(shown, typed);
-    if (shown_.value > 0 || !picture.value) drawPicture();
-    made.value = ALL_LINES;
-    placeIdea();
-    scene.updateMatrixWorld();
-    planeOf(screen, ROOM.screen, screenPlane);
-    planeOf(paper, ROOM.drawing, drawingPlane);
-
-    renderer.autoClear = true;
-    const from = levels[coarse], to = levels[fine], lens = levels[levels.length - 1];
-    renderer.setRenderTarget(buffer);
-    renderer.render(scene, camera);
-    drawEdges(buffer, edges);
-    for (const level of light.value.w > 0.01 ? [from, to, lens] : [from, to]) drawCells(level, colourMap, edges.texture, resolution.value);
-
-    const u = pagePass.uniforms;
-    u.tCoarse.value = from.cells[0].texture;
-    u.tFine.value = to.cells[0].texture;
-    u.tLens.value = lens.cells[0].texture;
-    u.tCoarseAtlas.value = from.atlas.texture;
-    u.tFineAtlas.value = to.atlas.texture;
-    u.tLensAtlas.value = lens.atlas.texture;
-    (u.uCoarse.value as Vector2).copy(from.cell);
-    (u.uFine.value as Vector2).copy(to.cell);
-    (u.uLensCell.value as Vector2).copy(lens.cell);
-    pagePass.render(renderer, target);
-    if (letters.visible) {
-      renderer.autoClear = false;
-      renderer.setRenderTarget(target);
-      renderer.render(front, camera);
-    }
-    renderer.autoClear = autoClear;
-    renderer.setClearColor(clearColour, clearAlpha);
+  const draw = (into: WebGLRenderTarget | null) => {
+    renderer.setClearColor(0x000000, 1);
+    renderer.setRenderTarget(heights);
+    renderer.render(above, camera);
+    renderer.setRenderTarget(lights);
+    renderer.render(paint, camera);
+    renderer.setRenderTarget(lens.scene);
+    renderer.render(world, camera);
+    lens.render(renderer, into, look);
   };
 
-  return {
-    resize,
-    update,
-    render,
-    press({ progress }) {
-      pressed = true;
-      const running = run?.idea ?? (progress >= SHOW.from && progress < SHOW.to ? shown : null);
-      if (reducedMotion && running === ideas.length - 1) run = null;
-      else run = { idea: running === null ? (shown === FINALE ? 0 : shown) : (running + 1) % ideas.length, age: 0, at: progress };
+  /** Everything the graphics card needs is there before the first picture is asked for. */
+  const warmUp = async () => {
+    const compile = (scene: Scene, into: WebGLRenderTarget) => {
+      renderer.setRenderTarget(into);
+      return renderer.compileAsync(scene, camera);
+    };
+    const ready = [compile(above, heights), compile(paint, lights), compile(world, lens.scene), compile(lens.passes, heights)];
+    renderer.setRenderTarget(null);
+    await Promise.all(ready);
+    if (listening.signal.aborted) return;
+    const nowhere = new WebGLRenderTarget(2, 2);
+    draw(nowhere);
+    renderer.setRenderTarget(null);
+    nowhere.dispose();
+  };
+
+  const episode: Episode = {
+    async load() {
+      const [legends] = await Promise.all([printLegends(city.keys), paper(screenWidth(window.innerWidth / window.innerHeight) / SCREEN.height)]);
+      renderer.initTexture(legends.texture);
+      print.tLegends.value = legends.texture;
+      furnish(legends.cellOf);
+      viewAt(0, 1, 0, window.innerWidth / window.innerHeight, view);
+      layCaps();
+      assemble();
+      loose.commit(loose.capacity, true);
+      shafts.commit(count, true);
+      traffic.update(0, 0);
+      await warmUp();
     },
+
+    resize(w, h) {
+      tall = w < h;
+      lens.resize(w, h, tall ? [0.7, 0.26, 0.5, 0.82] : [0.27, 0.34, 0.17, 0.76]);
+      shared.uResolution.value = [w, h];
+      const across = screenWidth(w / h);
+      monitor.scale.set(across, SCREEN.height, 1);
+      shared.uScreenHalf.value = [across / 2, SCREEN.height / 2];
+      put4(loose.place, 1, 0, SCREEN.y - SCREEN.height / 2 - 0.3, SCREEN.z - 0.42, 0);
+      put4(loose.size, 1, across + 0.6, SCREEN.height + 0.6, 0.7, 0.25);
+      const seen = Math.min(SCREEN.height, across / (w / h));
+      page.uFit.value = [across / (seen * (w / h)), SCREEN.height / seen];
+      const aspect = across / SCREEN.height;
+      if (pages && Math.abs(aspect / pagesFor - 1) > 0.06) void paper(aspect);
+    },
+
+    press({ progress }: Frame) {
+      const key = city.keys.reduce((best, { x, z }, i) => {
+        const far = Math.hypot(x - hand.x, z - hand.z), least = Math.hypot(city.keys[best].x - hand.x, city.keys[best].z - hand.z);
+        return far < least ? i : best;
+      }, 0);
+      strike(key, 11, 1);
+      keys.wave(city.keys[key].x, city.keys[key].z, 1);
+      const current = IDEAS.findIndex(({ from, to }) => progress >= from && progress < to);
+      if (pressed || current >= 0) nextIdea = ((pressed?.idea ?? current) + 1) % IDEAS.length;
+      pressed = { idea: nextIdea, left: HOLD };
+      nextIdea = (nextIdea + 1) % IDEAS.length;
+    },
+
+    update(frame) {
+      const { progress: p, enter, leave, dt, pointer, next, aspect, time } = frame;
+      lastUpdate = performance.now();
+      const settle = (speed: number) => (dt > 0 ? 1 - Math.exp(-dt * speed) : 1);
+
+      entered = enter;
+      viewAt(p, enter, leave, aspect, view);
+      const free = reducedMotion ? 0 : ramp(0.7, 1, enter) * (1 - ramp(0, 0.3, leave));
+      aim(camera, view, aspect, (pointer.x * 0.16 + Math.sin(time * 0.23) * 0.03) * free, (pointer.y * 0.08 + Math.sin(time * 0.19 + 1) * 0.02) * free);
+
+      // His hands keep the beat of the music when there is music.
+      clock += dt;
+      const step = Math.floor((heard.position ?? clock) / STROKE);
+      if (step !== lastStroke && dt > 0 && enter > 0.8) stroke(step, heard.out > 0 && snippet !== 'press' && snippet !== 'spring');
+      lastStroke = step;
+      if (guestLeft > 0 && (guestLeft -= dt) <= 0) {
+        guest = '';
+        pages?.greet('');
+      }
+
+      // The visitor's hand passes over the keys and rests when they do.
+      if (Math.abs(pointer.x - pointerX) + Math.abs(pointer.y - pointerY) > 0.0015) moved = 1.6;
+      pointerX = pointer.x;
+      pointerY = pointer.y;
+      moved -= dt;
+      hand.weight += ((moved > 0 || pointer.down ? free : 0) - hand.weight) * settle(4);
+      ray(pointer.x, pointer.y, 0.9, 26);
+      hand.x = point.x;
+      hand.z = point.z;
+      shared.uHand.value.set(hand.x, 1.75, hand.z, hand.weight * 1.5);
+
+      dream(p, dt);
+      if (reducedMotion) typed = strokes.length;
+      keys.update(dt, hand, shapes);
+      traffic.update(time + 40, dt);
+      layCaps();
+      assemble();
+      rob.root.position.set(HERO.x - 0.2, keys.top(city.hero) + 0.03, HERO.z - 0.19);
+      rob.update(time);
+
+      // The lens follows whatever stands in the city.
+      let standing = -1;
+      for (let i = 0; i < ideas.length; i++) if (ideas[i].out > (standing < 0 ? 0 : ideas[standing].out)) standing = i;
+      const idea = ideas[standing];
+      const wish = idea ? (Math.hypot(idea.x - view.x, view.y - 2, idea.z - view.z) - view.focus) * idea.out * (1 - ramp(0.92, 1, p)) : 0;
+      pull += (wish - pull) * settle(4);
+      look.focus = Math.max(0.05, view.focus + pull * ramp(0.8, 1, enter) * (1 - ramp(0, 0.3, leave)));
+      look.blur = view.blur;
+      look.film = ramp(0, 0.4, enter) * (1 - ramp(0.7, 1, leave));
+      look.calm = 0.6 * ramp(0.45, 1, enter) * (1 - ramp(0.45, 0.54, p));
+      look.next = next;
+      look.arrived = ramp(0.86, 1, leave);
+      look.time = time;
+
+      const caret = strokes[typed - 1];
+      page.uCaret.value.set(caret?.column ?? 2, caret?.row ?? 2, typed < strokes.length || Math.floor(clock * 1.7) % 2 === 0 ? 1 : 0, (pages?.rows ?? 4) - 2);
+      page.tNext.value = next;
+      page.uSwap.value = next ? ramp(0.05, 0.34, leave) : 0;
+      page.uSharp.value = look.focus * 1.06;
+      shared.uPower.value = mix(POWER, POWER * 0.5, page.uSwap.value);
+      print.uPaper.value = 1 - ramp(0.03, 0.32, enter);
+      print.uDots.value = view.dots;
+    },
+
+    render: draw,
+
     audio: (context, out) => createSound(context, out, heard),
-    readout: () => ({ time: clock, idea: amount > 0.08 && shown < ideas.length ? ideas[shown].name : '' }),
+    readout: () => ({ time: CLOCK.format(new Date()), idea: ideas.find(({ out }) => out > 0.5)?.toy.name ?? '' }),
+
     dispose() {
-      freeLevels();
-      const geometries = new Set<BufferGeometry>(flights), materials = new Set<RawShaderMaterial>([letterMaterial]);
-      scene.traverse((object) => {
-        if (!(object instanceof Mesh)) return;
-        geometries.add(object.geometry);
-        materials.add(object.material);
-      });
-      geometries.forEach((geometry) => geometry.dispose());
-      materials.forEach((material) => material.dispose());
-      for (const texture of [master.texture, shapes, pane.texture, drawing]) texture.dispose();
-      for (const target of [buffer, edges, small.buffer, small.edges, ...small.grid.cells]) target.dispose();
-      [edgePass, cellPass, pagePass].forEach((pass) => pass.dispose());
+      listening.abort();
+      pages?.dispose();
+      print.tLegends.value?.dispose();
+      [near, distant, shafts, loose, traffic, lens, rob, heights, lights, flat, box].forEach((each) => each.dispose());
+      materials.forEach((each) => each.dispose());
     },
   };
+  return episode;
 };
-
-/** A flat grid: x across from -1 to 1, y along from 0 to 1. The shader lays it out. */
-function buildStrip(across: number, along: number): BufferGeometry {
-  const positions: number[] = [], indices: number[] = [];
-  for (let j = 0; j <= along; j++) {
-    for (let i = 0; i <= across; i++) {
-      positions.push((i / across) * 2 - 1, j / along, 0);
-      if (i && j) {
-        const d = j * (across + 1) + i, c = d - 1, b = d - across - 1, a = b - 1;
-        indices.push(a, c, b, b, c, d);
-      }
-    }
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
-  geometry.setIndex(indices);
-  return geometry;
-}
-
-/** One small square per letter in flight: where it starts in the code, where it lands on the idea. */
-function buildLetters(code: readonly { column: number; row: number; glyph: number }[], places: Float32Array, next: () => number): InstancedBufferGeometry {
-  const inked = code.filter(({ glyph }) => glyph > 0);
-  const count = places.length / 3;
-  const start = new Float32Array(count * 3), finish = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) {
-    const { column, row, glyph } = inked[i % inked.length];
-    start.set([column, row, glyph], i * 3);
-    finish.set([places[i * 3], places[i * 3 + 1], places[i * 3 + 2], next()], i * 4);
-  }
-  const geometry = new InstancedBufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3));
-  geometry.setIndex([0, 1, 2, 0, 2, 3]);
-  geometry.setAttribute('start', new InstancedBufferAttribute(start, 3));
-  geometry.setAttribute('finish', new InstancedBufferAttribute(finish, 4));
-  geometry.instanceCount = count;
-  return geometry;
-}

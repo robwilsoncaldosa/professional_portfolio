@@ -9,13 +9,18 @@ export interface RideSound {
   gas: number;
   /** 1 once the engine has been started. */
   running: number;
-  /** 1 between the houses in Pasil, 0 on the open road. */
-  street: number;
-  /** 0..1, how far the camera has been left behind at the end. */
-  away: number;
-  /** Side of the last vehicle that went by, and a count that rises with each one. */
+  /** 1 in the yard, 0 once it lies behind. */
+  port: number;
+  /** 0..1, water close by. */
+  water: number;
+  /** 0..1, black closing in at the end. */
+  gone: number;
+  /** 1 while the chin bar is down. */
+  visor: number;
+  /** 1 while the ramps are overhead. */
+  under: number;
+  /** A count that rises with each vehicle that goes by, and how loud the last one was. */
   passes: number;
-  passSide: number;
   passGain: number;
 }
 
@@ -27,36 +32,47 @@ export function createRideAudio(context: AudioContext, out: AudioNode, read: () 
   const engine = sampler.loop('ride-engine', 0);
   const wind = sampler.loop('ride-wind');
   const sea = sampler.loop('ride-sea');
-  const pasil = sampler.loop('ride-pasil');
-  sampler.preload('ride-start', 'ride-pass');
-  let started = read().running > 0;
-  let passes = read().passes;
+  const port = sampler.loop('ride-port');
+  sampler.preload('ride-start', 'ride-pass', 'ride-visor', 'ride-bridge');
+  const first = read();
+  let running = first.running > 0.5;
+  let closed = first.visor > 0.5;
+  let under = first.under > 0.5;
+  let passes = first.passes;
   let clock = 0;
 
   return {
     update(frame, level) {
       const s = read();
       const live = level > 0.02;
-      if (s.running > 0 && !started && live) sampler.shot('ride-start', { gain: 0.6 * level, pan: 0.2 });
-      started = s.running > 0;
-      if (s.passes !== passes && live && s.passGain > 0) {
-        sampler.shot('ride-pass', { gain: s.passGain * level * (1 - s.away), pan: s.passSide * 0.7, rate: 0.94 + 0.12 * ((s.passes * 0.618) % 1) });
+      if (live) {
+        if (s.running > 0.5 && !running) sampler.shot('ride-start', { gain: 0.62 * level });
+        // The same click for both ways; opening it sounds a little lighter.
+        if (s.visor > 0.5 !== closed) sampler.shot('ride-visor', { gain: 0.6 * level, pan: 0.15, rate: closed ? 1.14 : 1 });
+        if (s.under > 0.5 && !under) sampler.shot('ride-bridge', { gain: 0.6 * level });
+        if (s.passes !== passes && s.passGain > 0) {
+          sampler.shot('ride-pass', { gain: s.passGain * level, pan: -0.7, rate: 0.94 + 0.12 * ((s.passes * 0.618) % 1) });
+        }
       }
+      running = s.running > 0.5;
+      closed = s.visor > 0.5;
+      under = s.under > 0.5;
       passes = s.passes;
 
       // Parameters glide on their own; ten updates a second is plenty.
       clock += frame.dt;
       if (clock < 0.1) return;
       clock = 0;
-      const pace = Math.min(s.speed / 14, 1.5);
-      const near = 1 - s.away * 0.85;
-      engine.rate(0.72 + 0.46 * pace + 0.14 * s.gas);
+      const pace = Math.min(s.speed / 12, 1.6);
+      const near = 1 - s.gone * 0.8;
+      engine.rate(0.72 + 0.42 * pace + 0.16 * s.gas);
       engine.level(s.running * level * near * (0.16 + 0.10 * pace + 0.12 * s.gas), 0.3);
-      engine.tone(mix(7000, 900, s.away));
-      wind.level(level * near * 0.34 * Math.min(pace, 1.3) ** 1.6, 0.5);
-      sea.level(level * (1 - s.street) * mix(0.26, 0.42, s.away), 1.2);
-      pasil.level(level * s.street * 0.36, 0.8);
-      music.level(level * mix(0.34, 0.5, 1 - s.street), 1.5);
+      // Walls and ramps close to the road throw the engine back duller.
+      engine.tone(mix(mix(7000, 3800, s.under), 700, s.gone));
+      wind.level(level * near * 0.32 * Math.min(pace, 1.3) ** 1.6, 0.5);
+      sea.level(level * near * s.water * 0.30, 1.0);
+      port.level(level * s.port * 0.38, 0.8);
+      music.level(level * mix(0.36, 0.5, 1 - s.port) * mix(1, 0.7, s.gone), 1.2);
     },
     dispose: () => sampler.dispose(),
   };

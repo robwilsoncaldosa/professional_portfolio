@@ -1,21 +1,18 @@
-import { DataTexture, FloatType, LinearFilter, RedFormat } from 'three';
-import { glyphContours, revealMetrics, type Glyph } from '@/lib/symbol-morph';
+import { DataTexture, FloatType, LinearFilter, RedFormat, type Texture } from 'three';
+import { glyphContours, type Glyph } from '@/lib/symbol-morph';
 
 const SIZE = 128;
 /** Half-width of the area the field covers, in glyph units. */
 export const FIELD_EXTENT = 1.6;
 
 /**
- * Signed distance to a glyph's outline (negative inside), centred on the
- * point deepest inside it, so the stage can grow the shape from there until
- * it swallows the frame.
+ * Signed distance to a glyph's outline (negative inside), for the title cards.
  */
-export function glyphField(glyph: Glyph) {
-  const { anchor, clearance } = revealMetrics(glyph);
+export function glyphField(glyph: Glyph): Texture {
   const edges = glyphContours(glyph).flatMap((contour) =>
     contour.map(([ax, ay], i) => {
       const [bx, by] = contour[(i + 1) % contour.length];
-      return [ax - anchor[0], ay - anchor[1], bx - anchor[0], by - anchor[1]] as const;
+      return [ax, ay, bx, by] as const;
     })
   );
   const data = new Float32Array(SIZE * SIZE);
@@ -43,5 +40,5 @@ export function glyphField(glyph: Glyph) {
   texture.minFilter = LinearFilter;
   texture.magFilter = LinearFilter;
   texture.needsUpdate = true;
-  return { texture, clearance };
+  return texture;
 }

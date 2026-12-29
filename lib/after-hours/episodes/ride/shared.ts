@@ -2,11 +2,9 @@ import {
   Color,
   DataTexture,
   DataUtils,
-  FloatType,
   GLSL3,
   HalfFloatType,
   LinearFilter,
-  NearestFilter,
   RGBAFormat,
   ShaderMaterial,
   DoubleSide,
@@ -18,43 +16,21 @@ import {
   type Texture,
 } from 'three';
 import { NOISE } from '../../glsl';
-
-/** Road samples kept on the GPU, in metres relative to the bike. */
-export const PATH_START = -170;
-export const PATH_STEP = 2;
-export const PATH_COUNT = 512;
-export const LAMP_GAP = 30;
-/** Half width of the coast road and of the street in Pasil. */
-export const ROAD_HALF = 8;
-export const STREET_HALF = 3;
-/** The street runs from the quay to the coast road, which it meets at u = 0. */
-export const STREET_LENGTH = 74;
-/** Where the scooter is parked, in metres before the coast road. */
-export const PARKED = 36;
-
-/** Warm lights in the street: [lateral, height, along, strength]. */
-export const STREET_LIGHTS: readonly (readonly [number, number, number, number])[] = [
-  [2.35, 2.15, -38.2, 1.25],
-  [-2.7, 2.5, -45.5, 0.8],
-  [2.6, 2.6, -52.5, 0.75],
-  [-2.6, 2.6, -31.6, 0.95],
-  [2.6, 2.5, -17.5, 0.85],
-  [-2.2, 4.4, -66, 1.1],
-  [-2.6, 2.6, -8, 0.7],
-];
+import { LAMP, LAMP_GAP, PORT_END, PORT_GAP, PORT_LAMP, SEA } from './route';
 
 const linear = (hex: string) => new Color(hex);
 export const glslColor = (hex: string) => {
   const c = linear(hex);
   return `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)})`;
 };
+export const f = (n: number, digits = 3) => n.toFixed(digits);
 
-/** Sky gradients from horizon to zenith: toward the sun, away from it, at dusk and at night. */
+/** Sky from horizon to zenith: toward the sun and away from it, with the last light and in the blue hour. */
 const RAMPS = [
-  ['#ffd79a', '#ffa052', '#f2603c', '#b53a63', '#5a2a72', '#251a4e', '#12102b'],
-  ['#e08a86', '#bd6088', '#7f448c', '#48317a', '#2a215a', '#17143c', '#0e0d25'],
-  ['#5a5a9c', '#3f4c90', '#253a78', '#15285a', '#0d1a41', '#080f29', '#050a1b'],
-  ['#2f4f8c', '#24427e', '#193166', '#10224c', '#0b183a', '#070e26', '#050919'],
+  ['#ffcb5e', '#ffa02c', '#fb6d18', '#c9391a', '#521c34', '#1f2066', '#111848'],
+  ['#ff9234', '#cc5a26', '#38409c', '#2646b8', '#1b3496', '#122267', '#0b1341'],
+  ['#ff8422', '#c04a1a', '#3b2a6a', '#223294', '#172470', '#0f174a', '#080d2b'],
+  ['#8a4a4c', '#3a3f9c', '#1d3098', '#15257c', '#0f1a5c', '#0a113e', '#060a28'],
 ];
 const RAMP_STOPS = [0, 0.04, 0.095, 0.17, 0.28, 0.48, 1];
 
@@ -79,44 +55,37 @@ function rampTexture() {
 }
 
 export function createUniforms() {
-  const path = new DataTexture(new Float32Array(PATH_COUNT * 4), PATH_COUNT, 1, RGBAFormat, FloatType);
-  path.minFilter = NearestFilter;
-  path.magFilter = NearestFilter;
   return {
     tBrush: { value: null } as IUniform<Texture | null>,
     tRamp: { value: rampTexture() } as IUniform<DataTexture>,
-    tPath: { value: path } as IUniform<DataTexture>,
-    /** Absolute road distance at the bike and the camera's offset from it. */
-    uS: { value: 0 },
-    uCamS: { value: 0 },
-    /** Where the bike is in the open world, so the sea stays anchored. */
-    uDrift: { value: new Vector2() },
     uTime: { value: 0 },
-    /** +1 for the real view, -1 while drawing the mirrored world for the wet road. */
+    /** +1 for the real view, -1 while drawing the mirrored world for wet ground and water. */
     uFlip: { value: 1 },
     uEye: { value: new Vector3() },
-    uSun: { value: new Vector3(0.6, 0.12, -0.8).normalize() },
+    uSun: { value: new Vector3(-0.57, 0.15, 0.82).normalize() },
     uNight: { value: 0 },
+    /** Everything but the headlight, the tail light and the crossbar. */
     uDim: { value: 1 },
     uKey: { value: new Color() },
     uShadeLow: { value: new Color() },
     uShadeMid: { value: new Color() },
     uShadeTop: { value: new Color() },
-    /** How far the houses shade the bike, 0 on the open road. */
-    uInside: { value: 1 },
-    /** Metres to the place where the street meets the coast road; negative once it is behind. */
-    uPasil: { value: PARKED },
-    /** Start and end of Talisay, in metres ahead. */
-    uBay: { value: new Vector2(1e5, 1e5) },
+    /** Height in metres above which the last sun still reaches. */
+    uLine: { value: 0 },
+    /** 0..1, the lamps along the way coming on. */
+    uLamps: { value: 0 },
     uHead: { value: 0 },
     uTail: { value: 0 },
     uDash: { value: 0 },
-    /** Passing street lamp as the bike sees it: direction and strength. */
+    /** What the phone on the bar shows, as hours * 100 + minutes. */
+    uClock: { value: 1800 },
+    /** 0..1, the crossbar turning into the bar that ends the ride. */
+    uBar: { value: 0 },
+    /** The lamp the bike is passing, as the bike sees it: direction and strength. */
     uLamp: { value: new Vector4(0, 1, 0, 0) },
     uBike: { value: new Vector4() },
     uSpeed: { value: 0 },
     uRush: { value: 0 },
-    uSea: { value: -1.9 },
     uResolution: { value: new Vector2(1, 1) },
   };
 }
@@ -128,27 +97,17 @@ precision highp float;
 precision highp int;
 precision highp sampler2D;
 #define PI 3.14159265
-uniform sampler2D tBrush, tRamp, tPath;
-uniform float uS, uCamS, uTime, uFlip, uNight, uDim, uInside, uHead, uTail, uDash, uSpeed, uRush, uSea, uPasil;
-uniform vec2 uDrift, uBay, uResolution;
+#define SEA ${f(SEA)}
+uniform sampler2D tBrush, tRamp;
+uniform float uTime, uFlip, uNight, uDim, uLine, uLamps, uHead, uTail, uDash, uClock, uBar, uSpeed, uRush;
+uniform vec2 uResolution;
 uniform vec3 uEye, uSun, uKey, uShadeLow, uShadeMid, uShadeTop;
 uniform vec4 uLamp, uBike;
 ${NOISE}
-vec4 pathAt(float s) {
-  float f = clamp((s - ${PATH_START.toFixed(1)}) / ${PATH_STEP.toFixed(1)}, 0.0, ${(PATH_COUNT - 2).toFixed(1)});
-  int i = int(f);
-  return mix(texelFetch(tPath, ivec2(i, 0), 0), texelFetch(tPath, ivec2(i + 1, 0), 0), fract(f));
-}
-// 1 inside Talisay, easing in and out over a few metres.
-float bayAt(float s) { return smoothstep(0.0, 24.0, s - uBay.x) * (1.0 - smoothstep(-24.0, 0.0, s - uBay.y)); }
-vec3 roadPos(float s, float lat, float y) {
-  vec4 p = pathAt(s);
-  return vec3(p.x + cos(p.z) * lat, y, p.y + sin(p.z) * lat);
-}
 `;
 
 export const PROJECT = /* glsl */ `
-// Whatever hangs below the road folds onto it in the mirrored pass, which spares every fragment a clip test.
+// Whatever hangs below the ground folds onto it in the mirrored pass, which spares every fragment a clip test.
 vec4 project(vec3 world) {
   if (uFlip < 0.0) world.y = max(world.y, 0.0);
   return projectionMatrix * viewMatrix * vec4(world.x, world.y * uFlip, world.z, 1.0);
@@ -161,15 +120,29 @@ float cut(float x, float e) { float w = max(fwidth(x), 0.004); return smoothstep
 float soft(float x, float e, float w) { return smoothstep(e - w, e + w, x); }
 float sunSide(vec3 dir) {
   float s = dot(normalize(dir.xz + 1e-5), normalize(uSun.xz)) * 0.5 + 0.5;
-  return s * s * s;
+  return smoothstep(0.30, 0.86, s);
 }
+// Orange and blue meet in the dark, never in pink.
+vec3 meetSides(vec3 away, vec3 warm, float s) { return mix(away, warm, s) * (1.0 - vec3(2.0, 1.7, 1.5) * s * (1.0 - s)); }
 vec3 skyRamp(float e, float s) {
   float x = clamp(e, 0.0, 1.0) * 0.996 + 0.002;
-  vec3 dusk = mix(textureLod(tRamp, vec2(x, 0.375), 0.0).rgb, textureLod(tRamp, vec2(x, 0.125), 0.0).rgb, s);
-  vec3 night = mix(textureLod(tRamp, vec2(x, 0.875), 0.0).rgb, textureLod(tRamp, vec2(x, 0.625), 0.0).rgb, s);
-  return mix(dusk, night, uNight);
+  vec3 dusk = meetSides(textureLod(tRamp, vec2(x, 0.375), 0.0).rgb, textureLod(tRamp, vec2(x, 0.125), 0.0).rgb, s);
+  vec3 night = meetSides(textureLod(tRamp, vec2(x, 0.875), 0.0).rgb, textureLod(tRamp, vec2(x, 0.625), 0.0).rgb, s);
+  return mix(dusk, night, uNight) * (1.0 - vec3(0.9, 0.7, 0.3) * uNight * (1.0 - uNight));
 }
-vec3 haze(vec3 dir) { return skyRamp(0.07, sunSide(dir)) * mix(0.62, 0.5, uNight); }
+vec3 haze(vec3 dir) { return skyRamp(0.07, sunSide(dir)) * mix(0.62, 0.55, uNight); }
+`;
+
+/** Light from the lamps along the street, for a point given as [metres right, height, metres along]. */
+export const LAMPLIGHT = /* glsl */ `
+const vec3 SODIUM = ${glslColor('#ffa63c')};
+float lampGlow(vec3 r) {
+  bool port = r.z < ${f(PORT_END)};
+  float gap = port ? ${f(PORT_GAP)} : ${f(LAMP_GAP)};
+  vec2 lamp = port ? vec2(${f(PORT_LAMP.lat)}, ${f(PORT_LAMP.y)}) : vec2(${f(LAMP.lat)}, ${f(LAMP.y)});
+  vec3 to = vec3(lamp - r.xy, (fract(r.z / gap) - 0.5) * gap);
+  return uLamps * (port ? 26.0 : 9.0) / ((port ? 14.0 : 4.0) + dot(to, to));
+}
 `;
 
 export const CEL_VARYINGS = /* glsl */ `
@@ -177,24 +150,8 @@ VARY vec3 vWorld;
 VARY vec3 vNormal2;
 VARY vec3 vObj;
 VARY vec3 vTint;
-VARY float vPool;
+VARY vec3 vRoad;
 flat VARY vec4 vMat;
-`;
-
-const glslLights = `const vec4 LIGHTS[${STREET_LIGHTS.length}] = vec4[](${STREET_LIGHTS.map((l) => `vec4(${l.map((v) => v.toFixed(2)).join(', ')})`).join(', ')});`;
-
-/** Painted pools from the street's own lamps, for a point in street space (lateral, height, along). */
-export const STREET_GLOW = /* glsl */ `
-${glslLights}
-float streetGlow(vec3 p, vec3 n) {
-  float sum = 0.0;
-  for (int i = 0; i < ${STREET_LIGHTS.length}; i++) {
-    vec3 to = LIGHTS[i].xyz - p;
-    float d2 = dot(to, to);
-    sum += LIGHTS[i].w * (0.35 + 0.65 * max(dot(n, to) / sqrt(d2 + 0.01), 0.0)) / (1.0 + d2 * 0.22);
-  }
-  return sum;
-}
 `;
 
 /** Shared by the bike, the rider and every prop: stepped light, coloured shadow, one crisp highlight. */
@@ -202,21 +159,38 @@ export const CEL_FRAGMENT = /* glsl */ `
 ${COMMON}
 ${AIR}
 ${CEL_VARYINGS.replaceAll('VARY', 'in')}
-#ifdef STREET
-${STREET_GLOW}
-#endif
+${LAMPLIGHT}
 uniform float uInk, uHaze, uHero, uSignal;
 layout(location = 0) out vec4 gColor;
 layout(location = 1) out vec4 gInfo;
 
-// Between the houses a mirror finds only the strip of sky overhead and the two open ends.
 vec3 mirrorSky(vec3 r) {
-  float s = sunSide(r);
-  vec3 up = skyRamp(max(r.y, 0.0) * 1.1 + 0.02, s) * 1.15;
-  vec3 low = mix(uShadeLow * 0.7, vec3(0.012, 0.012, 0.03), 0.5);
-  vec3 c = mix(low, up, cut(r.y, 0.02));
-  float side = abs(dot(r.xz, vec2(uBike.w, uBike.z)));
-  return c * mix(1.0, 0.16 + 0.84 * soft(r.y - side * 0.85, 0.02, 0.05), uInside);
+  vec3 up = skyRamp(max(r.y, 0.0) * 1.1 + 0.02, sunSide(r)) * 1.15;
+  return mix(mix(uShadeLow * 0.7, vec3(0.012, 0.012, 0.03), 0.5), up, cut(r.y, 0.02));
+}
+
+// Seven-segment digit in a unit cell.
+float digit(vec2 p, int n) {
+  int on = int[10](119, 36, 93, 109, 46, 107, 123, 37, 127, 111)[n];
+  float lit = 0.0;
+  #define SEG(B, X, Y, W, H) if ((on & B) != 0) lit = max(lit, step(abs(p.x - X), W) * step(abs(p.y - Y), H));
+  SEG(1, 0.5, 0.94, 0.34, 0.06) SEG(2, 0.10, 0.72, 0.075, 0.17) SEG(4, 0.90, 0.72, 0.075, 0.17) SEG(8, 0.5, 0.5, 0.34, 0.06)
+  SEG(16, 0.10, 0.28, 0.075, 0.17) SEG(32, 0.90, 0.28, 0.075, 0.17) SEG(64, 0.5, 0.06, 0.34, 0.06)
+  return lit;
+}
+float clockFace(vec2 uv) {
+  int t = int(uClock + 0.5);
+  float lit = 0.0;
+  vec2 p = (uv - vec2(0.12, 0.60)) / vec2(0.15, 0.135);
+  for (int i = 0; i < 4; i++) {
+    float left = float(i) * 1.26 + (i > 1 ? 0.55 : 0.0);
+    vec2 q = p - vec2(left, 0.0);
+    int n = i == 0 ? t / 1000 : i == 1 ? (t / 100) % 10 : i == 2 ? (t / 10) % 10 : t % 10;
+    if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) lit = max(lit, digit(q, n));
+  }
+  vec2 c = p - vec2(2.66, 0.0);
+  lit = max(lit, step(length((c - vec2(0.0, 0.30)) * vec2(1.0, 0.9)), 0.10));
+  return max(lit, step(length((c - vec2(0.0, 0.70)) * vec2(1.0, 0.9)), 0.10));
 }
 
 void main() {
@@ -231,7 +205,7 @@ void main() {
   // Brush grain nudges every threshold so terminators look painted, not computed.
   vec2 grainUv = vObj.zy * vec2(0.55, 0.9) + vObj.x * vec2(0.31, 0.47);
   float grain = (texture(tBrush, grainUv).g - 0.5) * (vMat.w < 0.5 ? 0.38 : 0.8);
-#ifdef STREET
+#ifdef PLACE
   grain *= 0.6;
 #endif
 
@@ -251,33 +225,43 @@ void main() {
   float facing = max(dot(N, V), 0.0);
   float fres = 1.0 - facing;
 
-  // Dusk key, low over the mountains. In the street it only reaches the roofs.
+  // The last sun, low across the water. As it sinks only what stands high still catches it.
   float key = dot(N, uSun) + grain * 0.16;
-  float keyStep = 0.55 * cut(key, 0.16) + 0.45 * cut(key, 0.56);
+  float keyStep = 0.55 * cut(key, mix(0.06, 0.16, uHero)) + 0.45 * cut(key, 0.56);
   // Bronze must stay bronze: on the bike and the rider the evening sun keeps its strength but gives up most of its orange.
   float keyLuma = dot(uKey, vec3(0.2126, 0.7152, 0.0722));
   vec3 sun = mix(uKey, mix(vec3(keyLuma), uKey, kind < 0.5 ? 0.22 : 0.42) * (kind < 0.5 ? 0.62 : 0.80), uHero);
-#ifdef STREET
-  float sunlit = 0.05 + 0.95 * soft(vWorld.y + grain * 0.8, 5.0, 0.12);
-#else
-  float sunlit = 1.0 - 0.90 * uInside * uHero;
-#endif
-  light += sun * keyStep * sunlit;
+  float sunlit = soft(vWorld.y + grain * 0.5, uLine, 0.12 + 0.02 * uLine);
+  light = light * (1.0 - 0.6 * keyStep * sunlit * (1.0 - uHero)) + sun * keyStep * sunlit;
   float rim = cut(fres * (0.55 + 0.45 * clamp(dot(N, uSun) + 0.35, 0.0, 1.0)) + grain * 0.05, 0.60);
-  light += sun * rim * 0.95 * (1.0 - 0.86 * uInside) * uHero;
+  light += mix(sun, uShadeTop * 1.6, 1.0 - sunlit) * rim * 0.95 * uHero;
 
   // The street lamp going over. Hero objects get its direction, props a painted pool.
   float lk = dot(N, uLamp.xyz) + grain * 0.14;
-  vec3 lampTone = ${glslColor('#ffc27a')};
-  light += lampTone * uHero * uLamp.w * (0.45 * cut(lk, 0.25) + 0.75 * cut(lk, 0.68));
-#ifdef STREET
-  float glow = streetGlow(vec3(vObj.x, vObj.y, -vObj.z), N * vec3(1.0, 1.0, -1.0)) + grain * 0.10;
-  light *= 0.92;
-  light += lampTone * (0.30 * soft(glow, 0.16, 0.05) + 0.62 * soft(glow, 0.40, 0.06) + 1.05 * soft(glow, 0.82, 0.10));
-#else
-  light += lampTone * (1.0 - uHero) * vPool * (0.35 + 0.9 * cut(N.y + grain * 0.2, 0.35));
+  vec3 lampTone = SODIUM * 1.15;
+  float cloth = step(0.5, kind) * step(kind, 1.5);
+  light += lampTone * uHero * uLamp.w * mix(0.45 * cut(lk, 0.25) + 0.75 * cut(lk, 0.68), 0.34 * soft(lk, 0.45, 0.45), cloth);
+#ifndef DECK
+  // What hangs over the street gets the lamps back from the wet road below.
+  vec2 off = vWorld.xz - uBike.xy;
+  light += lampTone * (1.0 - uHero) * uNight * uLamps * cut(-N.y, 0.6) * step(3.0, vWorld.y) * soft(0.62 / (1.0 + dot(off, off) / 420.0) + grain * 0.12, 0.26, 0.20) * 0.42;
+#endif
+#ifdef DECK
+  // Light from the masts in the middle of each ramp, every 21 metres.
+  vec3 mast = vec3(vRoad.x, vObj.y - vWorld.y + 7.0, (fract(vRoad.z / 21.0) - 0.5) * 21.0);
+  float glow = uLamps * 26.0 / (30.0 + dot(mast, mast)) * step(abs(vRoad.x), 5.3) + grain * 0.10 * uLamps;
+  light += lampTone * (0.45 * soft(glow, 0.12, 0.03) + 0.75 * soft(glow, 0.24, 0.04));
+#elif defined(PLACE)
+  float glow = lampGlow(vRoad) * (0.62 + 0.38 * N.y) + grain * 0.10 * uLamps;
+  light += lampTone * (0.34 * soft(glow, 0.20, 0.05) + 0.62 * soft(glow, 0.46, 0.06) + 0.95 * soft(glow, 0.86, 0.10));
 #endif
 
+#ifdef DECK
+  // Cast in lengths: a joint every few metres, and a paler cap on the parapet.
+  float upright = step(abs(N.y), 0.35);
+  float above = vWorld.y - vObj.y;
+  albedo *= 1.0 - upright * (0.42 * step(fract(vRoad.z / 5.25), 0.012) + 0.16 * step(abs(above - 0.62), 0.045));
+#endif
   vec3 color = albedo * light;
 
   vec3 R = reflect(-V, N);
@@ -304,7 +288,7 @@ void main() {
     color = albedo * light * 0.6 + mirrorSky(R) * (0.22 + 0.78 * pow(fres, 2.0)) * gloss;
     // Two slanted wipes of light, the shorthand for glass in ink drawing.
     float wipe = fract((vObj.x + vObj.y * 0.8 + 0.03) / 0.4) * 0.4;
-    color += mix(skyRamp(0.10, 0.5), vec3(0.30, 0.36, 0.55), max(uInside * 0.8, uNight)) * uHero * 0.30 * mix(1.0, 0.35, uInside) * (cut(0.024 - abs(wipe - 0.030), 0.0) + cut(0.005 - abs(wipe - 0.068), 0.0));
+    color += mix(skyRamp(0.10, 0.5), vec3(0.26, 0.34, 0.62), uNight) * uHero * 0.30 * (cut(0.024 - abs(wipe - 0.030), 0.0) + cut(0.005 - abs(wipe - 0.068), 0.0));
     color += lampTone * uLamp.w * uHero * 1.6 * cut(dot(R, uLamp.xyz), 0.955);
   } else {
     float l = vMat.z;
@@ -320,9 +304,22 @@ void main() {
     } else if (kind < 7.5) {
       color = mix(${glslColor('#a5521c')} * (light + 0.12), vec3(1.0, 0.42, 0.06) * 3.4, uSignal);
     } else if (kind < 8.5) {
-      color = mix(vec3(0.01, 0.014, 0.02), vTint * 2.2 * l, uDash);
+      color = mix(vec3(0.01, 0.014, 0.02), vTint * 1.05 * l, uDash);
+    } else if (kind < 9.5) {
+      // Lamps and windows only glimmer until the dusk brings them up.
+      color = vTint * l * (vRoad.y < -90.0 ? 1.0 : mix(0.30, 1.0, uLamps));
+    } else if (kind < 10.5) {
+      // The phone: the time, and nothing else.
+      color = mix(${glslColor('#0b0f22')}, vec3(0.92, 0.95, 1.0) * 1.15, clockFace(vObj.xy / vec2(0.0684, 0.1490) + 0.5)) * mix(0.02, 1.0, uDash);
     } else {
-      color = vTint * l;
+      // The crossbar. At the end it is drawn exactly as the bar that takes its place.
+      vec3 upward = normalize(vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]));
+      float y = dot(N, upward);
+      float shade = 0.10 + 0.62 * pow(max(0.0, 1.0 - abs(y - 0.42) * 1.15), 2.0) + 0.10 * smoothstep(-0.4, -0.9, y);
+      vec2 at = (gl_FragCoord.xy / uResolution * 2.0 - 1.0) * vec2(uResolution.x / uResolution.y, 1.0);
+      vec3 end = pow(vec3(0.93, 0.95, 1.0) * shade * (0.55 + 0.45 * exp(-at.x * at.x * 0.55)), vec3(2.2));
+      vec3 m = mix(uShadeLow * 0.4, uShadeTop * 1.1, cut(y, 0.05));
+      color = mix(m * vTint + sun * 0.25 * cut(dot(R, uSun), 0.7) * sunlit, end, uBar);
     }
   }
   if (kind < 3.5) {
@@ -331,12 +328,12 @@ void main() {
     vec3 toDash = vec3(uBike.x + uBike.z * 0.30, 1.06, uBike.y - uBike.w * 0.30) - vWorld;
     float dd = dot(toDash, toDash);
     float dashLight = uHero * uDash * soft(max(dot(N, normalize(toDash)), 0.0) * 0.050 / (dd + 0.03), 0.34, 0.16);
-    color += (albedo + 0.02) * ${glslColor('#78c4ff')} * dashLight * 0.55;
+    color += (albedo + 0.02) * ${glslColor('#c4ccff')} * dashLight * 0.35;
     vec3 behind = vec3(uBike.x - uBike.z * 1.05, 0.72, uBike.y + uBike.w * 1.05) - vWorld;
     float td = dot(behind, behind);
     color += (albedo + 0.02) * vec3(1.0, 0.05, 0.04) * uHero * uTail * 0.6 * cut(dot(N, normalize(behind)) * 0.09 / (td + 0.03), 0.4);
   }
-  float dimmed = kind > 5.5 && kind < 6.5 ? 1.0 : uDim;
+  float dimmed = kind > 10.5 ? max(uDim, uBar) : kind > 3.5 && kind < 5.5 ? max(uDim, uHead) : kind > 5.5 && kind < 6.5 ? 1.0 : uDim;
   float air = (1.0 - exp(-far * uHaze)) * (kind > 3.5 ? 0.35 : 1.0);
   color = mix(color, haze(-V), air);
   gColor = vec4(color * dimmed, 1.0);
@@ -351,64 +348,73 @@ ${CEL_VARYINGS.replaceAll('VARY', 'out')}
 in vec3 aTint;
 in vec4 aMat;
 in float aFlap;
+#ifdef PLACE
+in vec2 aRoad;
+#endif
 void main() {
   vec3 p = position;
+  float loose = max(aFlap, 0.0);
   float wave = sin(p.y * 21.0 - uTime * 23.0 + p.x * 9.0) + 0.6 * sin(p.y * 37.0 - uTime * 31.0 - p.x * 17.0);
-  p += normal * aFlap * wave * 0.011 * clamp(uSpeed, 0.0, 1.4);
-  p.z += aFlap * 0.05 * clamp(uSpeed, 0.0, 1.4);
+  p += normal * loose * wave * 0.011 * clamp(uSpeed, 0.0, 1.4);
+  p.z += loose * 0.05 * clamp(uSpeed, 0.0, 1.4);
   vec4 world = modelMatrix * vec4(p, 1.0);
   vWorld = world.xyz;
   vNormal2 = mat3(modelMatrix) * normal;
   vObj = position;
   vTint = aTint;
   vMat = aMat;
-  vPool = 0.0;
+#ifdef PLACE
+  vRoad = vec3(aRoad.x, position.y, aRoad.y);
+#else
+  vRoad = vec3(0.0, -99.0, 0.0);
+#endif
   gl_Position = project(vWorld);
 }
 `;
 
+/** One moving model with painted panels: a blue and red sidecar, for instance. */
+export const driven = CEL_VERTEX.replace('vTint = aTint;', `vTint = aFlap < -1.5 ? ${glslColor('#c8321f')} * aTint : aFlap < -0.5 ? ${glslColor('#e4b13a')} * aTint : aTint;`);
+
 /**
- * Vertex stage for things that live along the road. `place` runs with
- * `p` = local (right, up, back) and must set `s` (metres ahead of the bike)
- * and may change `p`; set `s` to 1e6 to drop an instance and `pool` to
- * replace the default street-lamp light.
+ * Many copies of one model, each standing at its own place. `aSpot` is where
+ * and which way, `aInfo` its place along the street, its size and a number of
+ * its own. `extra` may move `p` (right, up, back) before it is placed.
  */
-export const alongRoad = (place: string, extra = '') => /* glsl */ `
+export const placed = (extra = '') => /* glsl */ `
 ${COMMON}
 ${PROJECT}
 ${CEL_VARYINGS.replaceAll('VARY', 'out')}
 in vec3 aTint;
 in vec4 aMat;
-${extra}
+in float aFlap;
+in vec4 aSpot, aInfo;
+in vec3 aDyeA, aDyeB;
 void main() {
   vec3 p = position;
   vec3 n = normal;
-  float s = 0.0;
-  float pool = -1.0;
-  vec3 dye = vec3(1.0);
-  ${place}
-  vec4 at = pathAt(s);
-  vec3 right = vec3(cos(at.z), 0.0, sin(at.z));
-  vec3 back = vec3(-sin(at.z), 0.0, cos(at.z));
-  vWorld = vec3(at.x, 0.0, at.y) + right * p.x + vec3(0.0, p.y, 0.0) + back * p.z;
+  float own = aInfo.w;
+  if (aFlap > 0.0) p.z += aFlap * 0.05 * sin(uTime * 2.1 + own * 9.0 + p.x * 2.0);
+  p *= aInfo.z;
+  ${extra}
+  float c = cos(aSpot.w), s = sin(aSpot.w);
+  vec3 right = vec3(c, 0.0, s), back = vec3(-s, 0.0, c);
+  vWorld = aSpot.xyz + right * p.x + vec3(0.0, p.y, 0.0) + back * p.z;
   vNormal2 = right * n.x + vec3(0.0, n.y, 0.0) + back * n.z;
-  vObj = vec3(p.x, p.y, p.z + s + uS) * 0.4;
-  vTint = aTint * dye;
-  vMat = aMat;
-  float gap = abs(fract((s - p.z + uS) / ${LAMP_GAP.toFixed(1)} + 0.5) - 0.5) * ${LAMP_GAP.toFixed(1)};
-  vPool = exp(-gap * gap / 22.0) * mix(0.55, 1.1, uNight) * step(p.y, 6.5);
-  if (pool >= 0.0) vPool = pool;
-  gl_Position = s > 9e5 ? vec4(2.0, 2.0, 2.0, 1.0) : project(vWorld);
+  vObj = position * 0.4 + own * 3.0;
+  vTint = aFlap < -1.5 ? aDyeB * aTint : aFlap < -0.5 ? aDyeA * aTint : aTint;
+  vMat = vec4(fract(aMat.x + own * 0.71), aMat.yzw);
+  vRoad = vec3(aInfo.y + p.x, vWorld.y, aInfo.x - p.z);
+  gl_Position = project(vWorld);
 }
 `;
 
 export function celMaterial(
   shared: Uniforms,
-  options: { ink?: number; haze?: number; hero?: boolean; street?: boolean; vertexShader?: string } = {}
+  options: { ink?: number; haze?: number; hero?: boolean; place?: boolean; deck?: boolean; vertexShader?: string } = {}
 ) {
   return new ShaderMaterial({
     glslVersion: GLSL3,
-    defines: options.street ? { STREET: 1 } : {},
+    defines: { ...(options.place || options.deck ? { PLACE: 1 } : {}), ...(options.deck ? { DECK: 1 } : {}) },
     vertexShader: options.vertexShader ?? CEL_VERTEX,
     fragmentShader: CEL_FRAGMENT,
     uniforms: {

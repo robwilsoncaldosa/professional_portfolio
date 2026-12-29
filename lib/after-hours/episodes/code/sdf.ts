@@ -47,15 +47,6 @@ export function blend(k: number, ...parts: Sdf[]): Sdf {
   };
 }
 
-/** Roughens a surface: folds in cloth, clumps in fur. */
-export function rough(sdf: Sdf, amount: number, scale: number): Sdf {
-  return (x, y, z) =>
-    sdf(x, y, z) +
-    amount *
-      (Math.sin(x * scale + 1.3 * Math.sin(y * scale * 0.7)) * Math.sin(y * scale * 1.1 + z * scale * 0.6) +
-        0.5 * Math.sin(z * scale * 1.9 + x * scale * 1.3) * Math.sin(y * scale * 2.1));
-}
-
 export function polygonise(sdf: Sdf, min: V3, max: V3, step: number): BufferGeometry {
   const nx = Math.ceil((max[0] - min[0]) / step) + 1;
   const ny = Math.ceil((max[1] - min[1]) / step) + 1;

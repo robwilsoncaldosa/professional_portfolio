@@ -46,7 +46,7 @@ float field(vec2 uv) {
 const STROKE_VERTEX = /* glsl */ `
 precision highp float;
 in vec3 position;
-uniform float uCount;
+uniform float uCount, uFrom;
 uniform vec2 uSize;
 ${FIELD}
 out vec2 vLocal;
@@ -54,7 +54,7 @@ flat out vec4 vValue;
 flat out float vSeed;
 void main() {
   float copy = float(gl_InstanceID & 1);
-  float id = float(gl_InstanceID >> 1);
+  float id = uFrom + float(gl_InstanceID >> 1);
   vec2 r = hash22(vec2(id * 0.713 + 3.1, id * 0.291 + 7.7));
   vec2 r2 = hash22(vec2(id * 0.137 + 11.3, id * 0.913 + 1.9));
   float t = id / uCount;
@@ -99,10 +99,10 @@ void main() {
  * Paints the shared brush texture once at load. R cloud density, G a random
  * tone per dab (used everywhere as hand-made grain), B light from below.
  */
-export function paintBrushTexture(renderer: WebGLRenderer, low: boolean) {
+export async function paintBrushTexture(renderer: WebGLRenderer, low: boolean, breathe: () => Promise<void>) {
   const target = new WebGLRenderTarget(low ? 2048 : 4096, low ? 512 : 1024, {
     type: UnsignedByteType,
-    generateMipmaps: true,
+    generateMipmaps: false,
     minFilter: LinearMipmapLinearFilter,
     magFilter: LinearFilter,
     wrapS: RepeatWrapping,
@@ -115,12 +115,13 @@ export function paintBrushTexture(renderer: WebGLRenderer, low: boolean) {
   const quad = new InstancedBufferGeometry();
   quad.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
   quad.setIndex([0, 1, 2, 0, 2, 3]);
-  quad.instanceCount = strokes * 2;
+  const slices = 8;
+  quad.instanceCount = Math.ceil(strokes / slices) * 2;
   const material = new RawShaderMaterial({
     glslVersion: GLSL3,
     vertexShader: STROKE_VERTEX,
     fragmentShader: STROKE_FRAGMENT,
-    uniforms: { uCount: { value: strokes }, uSize: { value: [4096, 1024] } },
+    uniforms: { uCount: { value: strokes }, uFrom: { value: 0 }, uSize: { value: [4096, 1024] } },
     transparent: true,
     depthTest: false,
     depthWrite: false,
@@ -129,12 +130,24 @@ export function paintBrushTexture(renderer: WebGLRenderer, low: boolean) {
   mesh.frustumCulled = false;
   const scene = new Scene();
   scene.add(mesh);
-  const previous = renderer.getRenderTarget();
-  renderer.setRenderTarget(target);
-  renderer.setClearColor(0x808080, 1);
-  renderer.clear();
-  renderer.render(scene, new Camera());
-  renderer.setRenderTarget(previous);
+  const camera = new Camera();
+  await renderer.compileAsync(scene, camera);
+  for (let i = 0; i < slices; i++) {
+    const previous = renderer.getRenderTarget();
+    const automatic = renderer.autoClear;
+    renderer.setRenderTarget(target);
+    if (i === 0) {
+      renderer.setClearColor(0x808080, 1);
+      renderer.clear();
+    }
+    renderer.autoClear = false;
+    material.uniforms.uFrom.value = (i * quad.instanceCount) / 2;
+    target.texture.generateMipmaps = i === slices - 1;
+    renderer.render(scene, camera);
+    renderer.autoClear = automatic;
+    renderer.setRenderTarget(previous);
+    await breathe();
+  }
   quad.dispose();
   material.dispose();
   return target;
@@ -169,9 +182,9 @@ vec4 towers(float az, float el, float cell, float tall, float seed) {
   float id = floor(az / cell);
   float f = fract(az / cell);
   float h = hash21(vec2(id, seed));
-  // The city stands behind the right shoulder, thinning out toward the south.
+  // The city stands inland, behind the houses, and once more small at the end of the coast.
   float at = id * cell;
-  float cluster = exp(-pow((at - 2.12) / 0.30, 2.0)) + 0.55 * exp(-pow((at - 1.55) / 0.16, 2.0)) + 0.30 * exp(-pow((at - 1.0) / 0.12, 2.0));
+  float cluster = exp(-pow((at + 0.35) / 0.36, 2.0)) + 0.6 * exp(-pow((at + 1.05) / 0.16, 2.0)) + 0.30 * exp(-pow((at - 0.55) / 0.2, 2.0));
   float height = tall * (0.16 + 0.84 * h * h) * (0.20 + 0.80 * cluster);
   float inset = 0.06 + 0.16 * hash21(vec2(id, seed + 4.0));
   float step2 = hash21(vec2(id, seed + 9.0)) > 0.6 && el > height * 0.8 ? 0.18 : 0.0;
@@ -190,7 +203,9 @@ void main() {
   float az = atan(dir.x, -dir.z);
   float lod = uFlip < 0.0 ? 2.0 : 0.0;
   vec4 b = textureLod(tBrush, vec2(az / PI + 0.13, pow(max(el, 0.0) / 0.9, 0.62)), lod);
+  // Every dab is either warm or cool, the way broken colour is laid down.
   float side = sunSide(dir);
+  side = mix(side, soft(side + (b.g - 0.5) * 0.9, 0.5, 0.16), 0.85 * smoothstep(0.02, 0.10, el));
   float painted = el + (b.g - 0.5) * 0.085 * smoothstep(0.0, 0.16, el);
   vec3 c = skyRamp(painted, side);
 
@@ -200,10 +215,10 @@ void main() {
   float bank = cut(d, 0.485);
   float heavy = cut(d, 0.575);
   float lit = b.b * (1.0 - 0.45 * smoothstep(0.15, 0.6, el)) + (side - 0.35) * 0.22;
-  vec3 shade = mix(mix(${glslColor('#43275f')}, ${glslColor('#8c3158')}, side), ${glslColor('#0b1431')}, uNight);
+  vec3 shade = mix(meetSides(${glslColor('#22308e')}, ${glslColor('#8e2b1e')}, side), ${glslColor('#0b1138')}, uNight);
   shade = mix(shade, skyRamp(el * 1.25 + 0.03, side) * 0.72, smoothstep(0.10, 0.32, el));
-  vec3 mid = mix(mix(${glslColor('#77376f')}, ${glslColor('#d2494f')}, side), ${glslColor('#152450')}, uNight);
-  vec3 hot = mix(mix(${glslColor('#d9606f')}, ${glslColor('#ff9a58')}, side), ${glslColor('#2c3f7a')}, uNight);
+  vec3 mid = mix(meetSides(${glslColor('#3550bc')}, ${glslColor('#e2551b')}, side), ${glslColor('#17225f')}, uNight) * (1.0 - 1.6 * uNight * (1.0 - uNight));
+  vec3 hot = mix(meetSides(${glslColor('#e8742c')}, ${glslColor('#ffb640')}, side * side), ${glslColor('#33489c')}, uNight) * (1.0 - 1.6 * uNight * (1.0 - uNight));
   vec3 cloud = mix(shade, mid, cut(lit, 0.44) * (1.0 - 0.72 * smoothstep(0.13, 0.34, el)));
   cloud = mix(cloud, hot, cut(lit, 0.60) * (1.0 - 0.95 * smoothstep(0.08, 0.24, el)));
   float veil = mix(0.92, 0.38, smoothstep(0.12, 0.55, el));
@@ -219,13 +234,13 @@ void main() {
   if (el < 0.24) {
     vec3 air = skyRamp(0.05, side);
     float wob = (b.g - 0.5) * 0.004;
-    // Cebu's spine of mountains fills the right-hand side; the sun has just gone behind it.
-    float land = smoothstep(-0.16, 0.42, az) * (1.0 - smoothstep(2.55, 3.05, az));
-    float foot = smoothstep(-0.16, 0.10, az) * (1.0 - smoothstep(2.80, 3.05, az));
-    float far1 = 0.012 * foot + (0.055 + 0.150 * pow(ridge(az, 2.6, 3.0), 1.4)) * land;
-    float far2 = 0.006 * foot + (0.022 + 0.085 * ridge(az, 4.3, 9.0)) * smoothstep(-0.10, 0.62, az) * (1.0 - smoothstep(2.6, 3.1, az));
-    vec3 m1 = mix(mix(air, ${glslColor('#5c2f72')}, 0.68), ${glslColor('#15244f')}, uNight * 0.85);
-    vec3 m2 = mix(mix(air, ${glslColor('#33205a')}, 0.84), ${glslColor('#0c1738')}, uNight * 0.92);
+    // Hills inland, from the west round to the north; the sun has just gone down beyond their southern foot.
+    float land = smoothstep(-2.25, -1.55, az) * (1.0 - smoothstep(0.35, 1.0, az));
+    float foot = smoothstep(-2.42, -2.1, az) * (1.0 - smoothstep(0.7, 1.15, az));
+    float far1 = 0.010 * foot + (0.030 + 0.120 * pow(ridge(az, 2.6, 3.0), 1.4)) * land;
+    float far2 = 0.005 * foot + (0.012 + 0.060 * ridge(az, 4.3, 9.0)) * land;
+    vec3 m1 = mix(mix(air, ${glslColor('#3a2f7c')}, 0.70), ${glslColor('#141f55')}, uNight * 0.85);
+    vec3 m2 = mix(mix(air, ${glslColor('#231f5a')}, 0.86), ${glslColor('#0b133c')}, uNight * 0.92);
     float back = step(0.0001, foot);
     c = mix(c, m1, cut(far1 - el + wob, 0.0) * back);
     float near2 = cut(far2 - el + wob, 0.0) * back;
@@ -235,30 +250,27 @@ void main() {
     vec2 hc = hash22(floor(hg));
     float climb = el / max(far2, 0.004);
     float house = smoothstep(0.24, 0.08, length(fract(hg) - 0.25 - 0.5 * hc)) * step(0.60 + 0.36 * climb, hash21(floor(hg) + 3.0));
-    c += mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.86, 0.62), step(0.7, hc.y)) * house * near2 * (0.25 + 1.15 * uNight);
-    // Trees and rooftops along the edge of the reclaimed land.
-    float trees = (0.0035 + 0.0125 * ridge(az, 34.0, 41.0)) * smoothstep(-0.12, 0.40, az) * (1.0 - smoothstep(2.5, 2.9, az));
-    c = mix(c, mix(${glslColor('#2a1c42')}, ${glslColor('#070d22')}, uNight * 0.9), cut(trees - el + wob * 0.6, 0.0) * back);
-    // A low island across the channel to the north-east, where the bridge goes.
-    float isle = 0.0035 + 0.011 * ridge(az, 5.0, 21.0) * smoothstep(-3.0, -2.7, az) * (1.0 - smoothstep(-2.05, -1.7, az));
-    float onIsle = cut(isle - el + wob * 0.5, 0.0) * step(az, -1.6);
-    c = mix(c, mix(mix(air, ${glslColor('#5a3a78')}, 0.55), ${glslColor('#101c42')}, uNight * 0.85), onIsle);
-    if (az > 0.7) {
-      float town = smoothstep(0.75, 1.3, az) * (1.0 - smoothstep(2.62, 2.9, az));
-      vec4 t1 = towers(az, el, 0.0125, 0.078 * town, 1.0);
-      vec4 t2 = towers(az + 0.004, el, 0.0086, 0.034 * town, 6.0);
-      vec3 wall1 = mix(mix(air, ${glslColor('#3d2558')}, 0.78), ${glslColor('#0b1533')}, uNight * 0.9);
-      vec3 wall2 = mix(mix(air, ${glslColor('#2b1c48')}, 0.88), ${glslColor('#080f27')}, uNight * 0.9);
+    c += mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.86, 0.62), step(0.7, hc.y)) * house * near2 * uLamps;
+    // Low land on the far side of the water.
+    float isleAt = smoothstep(0.75, 1.1, az) * (1.0 - smoothstep(2.35, 2.75, az));
+    float isle = (0.0045 + 0.012 * ridge(az, 5.0, 21.0)) * isleAt;
+    float onIsle = cut(isle - el + wob * 0.5, 0.0) * step(0.001, isleAt);
+    c = mix(c, mix(mix(air, ${glslColor('#2c2f7e')}, 0.62), ${glslColor('#0f1848')}, uNight * 0.85), onIsle);
+    if (az > -1.6 && az < 1.0) {
+      float town = smoothstep(-1.5, -1.1, az) * (1.0 - smoothstep(0.7, 0.95, az));
+      vec4 t1 = towers(az, el, 0.0165, 0.110 * town, 1.0);
+      vec4 t2 = towers(az + 0.004, el, 0.0112, 0.050 * town, 6.0);
+      vec3 wall1 = mix(mix(air, ${glslColor('#2b2a6e')}, 0.80), ${glslColor('#0c1642')}, uNight * 0.9);
+      vec3 wall2 = mix(mix(air, ${glslColor('#1d1c52')}, 0.90), ${glslColor('#080f30')}, uNight * 0.9);
       c = mix(c, wall1, t1.x);
-      c += t1.y * mix(vec3(1.0, 0.55, 0.22), vec3(0.75, 0.85, 1.0), step(0.78, t1.z)) * (0.55 + 0.6 * uNight);
+      c += t1.y * mix(vec3(1.0, 0.55, 0.22), vec3(0.75, 0.85, 1.0), step(0.78, t1.z)) * 1.1 * uLamps;
       c = mix(c, wall2, t2.x);
-      c += t2.y * mix(vec3(1.0, 0.60, 0.26), vec3(1.0, 0.85, 0.6), t2.z) * (0.7 + 0.7 * uNight);
+      c += t2.y * mix(vec3(1.0, 0.60, 0.26), vec3(1.0, 0.85, 0.6), t2.z) * 1.3 * uLamps;
     }
-    // Lamps on the waterline: the island, and the shore of Talisay ahead.
+    // Lamps along the island's waterline.
     float bead = fract(az * 170.0);
-    float where = max(smoothstep(-2.95, -2.75, az) * (1.0 - smoothstep(-1.95, -1.7, az)) * 0.7, smoothstep(-0.50, -0.30, az) * (1.0 - smoothstep(0.35, 0.7, az)) * uNight);
     float shore = smoothstep(0.34, 0.12, length(vec2(bead - 0.5, (el - 0.0030) * 170.0))) * step(0.36, hash11(floor(az * 170.0)));
-    c += vec3(1.0, 0.55, 0.22) * 1.6 * shore * where;
+    c += vec3(1.0, 0.55, 0.22) * 1.6 * shore * isleAt * uLamps;
   }
   c *= uDim;
   gColor = vec4(c, 1.0);

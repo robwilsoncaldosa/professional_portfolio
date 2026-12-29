@@ -68,7 +68,9 @@ function resample(vertices: Point[], count = POINTS): Contour {
 const oriented = (contour: Point[], clockwise: boolean) =>
   signedArea(contour) > 0 === clockwise ? contour : [...contour].reverse();
 
-const byArea = (a: Contour, b: Contour) => Math.abs(signedArea(b)) - Math.abs(signedArea(a));
+/** Rounded, so that two equal circles keep their order on every machine. */
+const size = (contour: Contour) => Math.round(Math.abs(signedArea(contour)) * 1e6);
+const byArea = (a: Contour, b: Contour) => size(b) - size(a);
 
 /** Builds a glyph from raw outlines (any vertex count, any winding). */
 export function glyph(outers: Point[][], holes: Point[][] = []): Glyph {
@@ -117,6 +119,9 @@ const plusVertices = (cx: number, cy: number, arm: number, half: number): Point[
 
 export const PLUS = glyph([plusVertices(0, 0, 0.95, 0.3)]);
 
+/** The two dots of a clock: where After Hours begins and ends. */
+export const DOTS = glyph([circle(0, -0.45, 0.24), circle(0, 0.45, 0.24)]);
+
 /** Coding: </> */
 export const CODE = glyph([
   [[-0.42, -0.66], [-0.26, -0.5], [-0.68, 0], [-0.26, 0.5], [-0.42, 0.66], [-1, 0]],
@@ -135,21 +140,22 @@ export const GAMEPAD = glyph(
   [plusVertices(-0.5, -0.06, 0.22, 0.075), circle(0.42, -0.16, 0.095, 32), circle(0.62, 0.04, 0.095, 32)]
 );
 
-/** Riding: a motorcycle in profile, wheels as rings. */
-export const MOTORCYCLE = glyph(
+/** Riding: a maxi-scooter in profile, with its windscreen, step-through floor and wheels as rings. */
+export const SCOOTER = glyph(
   [
-    circle(-0.6, 0.4, 0.36),
-    circle(0.62, 0.4, 0.36),
+    circle(-0.64, 0.5, 0.29),
+    circle(0.7, 0.5, 0.29),
     chaikin(
       [
-        [-0.6, 0.36], [-0.94, -0.08], [-0.62, -0.14], [-0.2, -0.14], [0.0, -0.36], [0.32, -0.32], [0.38, -0.62],
-        [0.68, -0.68], [0.68, -0.56], [0.52, -0.52], [0.7, 0.36], [0.56, 0.42], [0.3, 0.18], [0.0, 0.26],
-        [-0.3, 0.2], [-0.5, 0.42],
+        [-1.08, -0.24], [-0.62, -0.36], [-0.2, -0.27], [-0.06, -0.12], [-0.02, 0.22], [0.25, 0.22], [0.31, -0.1],
+        [0.2, -0.4], [0.02, -0.46], [0.02, -0.59], [0.24, -0.6], [0.27, -0.94], [0.37, -0.95], [0.7, -0.44],
+        [1.02, -0.08], [0.94, 0.08], [0.64, 0.14], [0.42, 0.48], [0.3, 0.56], [-0.3, 0.56], [-0.42, 0.24], [-0.72, 0.13],
+        [-1.0, 0.22], [-1.02, 0.0],
       ],
       1
     ),
   ],
-  [circle(-0.6, 0.4, 0.17, 40), circle(0.62, 0.4, 0.17, 40)]
+  [circle(-0.64, 0.5, 0.13, 40), circle(0.7, 0.5, 0.13, 40)]
 );
 
 /** Fitness: chin over the bar. One outline from the bar down to the feet, with a gap inside each bent arm. */
@@ -167,7 +173,7 @@ export const PULL_UP = glyph(
 );
 
 /** Intro + personal marks: coding → gaming → riding → fitness → "+" */
-export const PERSONAL_SYMBOLS: Glyph[] = [CODE, GAMEPAD, MOTORCYCLE, PULL_UP, PLUS];
+export const PERSONAL_SYMBOLS: Glyph[] = [CODE, GAMEPAD, SCOOTER, PULL_UP, PLUS];
 
 // ── Blending ───────────────────────────────────────────────────────
 

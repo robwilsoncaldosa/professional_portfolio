@@ -1,4 +1,4 @@
-/** One image with every employer's logo, so the pin wall needs a single texture. */
+/** One image with every employer's logo, so that they arrive together. */
 export const LOGO_SHEET = { src: "/logos/wall.webp", width: 2048, height: 1155 } as const;
 
 export interface LogoCell {

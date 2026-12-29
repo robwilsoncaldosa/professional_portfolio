@@ -4,8 +4,8 @@ const f = (value: number) => value.toFixed(4);
 
 /**
  * Signed distance field of an ordinary man of 1.63 m and 70 kg in a T-shirt,
- * shorts and trainers, and of the bar he is working on. Every part lives in
- * the space of its own bone: x outwards, y along the bone, z to its front.
+ * shorts and trainers, of the bar he is working on, and of his bed. Every
+ * part lives in the space of its own bone: x outwards, y along the bone, z to its front.
  * The torso and head are symmetric in their own space; limbs come in pairs.
  */
 export const BODY = /* glsl */ `
@@ -15,12 +15,18 @@ uniform vec3 uHand[2], uHandDir[2], uHandBack[2];
 uniform vec3 uHipJoint[2], uThigh[2], uThighFront[2], uKnee[2], uShank[2], uShankFront[2];
 uniform vec3 uAnkle[2], uToe[2], uSole[2];
 uniform vec3 uHead, uHeadUp, uHeadFront;
-/** x fitness 0..1, y closed hands, z how far the shirt has ridden up, w roundness of the back */
+/** x fitness, 1 is fit and more is a dream, y closed hands, z how far the shirt has ridden up, w roundness of the back */
 uniform vec4 uBuild;
-/** x height, y half width, z present, w height of the step he sits on */
+/** A box around all of him: middle and half its size */
+uniform vec3 uBoundAt, uBoundHalf;
+/** x height, y half width, z 0 none, 1 on posts, 2 in a doorway, w the bed is there */
 uniform vec4 uBar;
+/** His place in the room: x, z, sine and cosine of his heading. The bar hangs over the origin of the room. */
+uniform vec4 uRoom;
+/** Middle of the bed in the room, cosine and sine of its turn */
+uniform vec4 uBed;
 
-const int SHIRT = 1, SLEEVE = 2, ARM = 3, HAND = 4, SEAT = 5, SHORTS = 6, LEG = 7, SHOE = 8, HEAD = 9, HAIR = 10, IRON = 11, STEP = 12, GROUND = 15;
+const int SHIRT = 1, SLEEVE = 2, ARM = 3, HAND = 4, SEAT = 5, SHORTS = 6, LEG = 7, SHOE = 8, HEAD = 9, HAIR = 10, IRON = 11, BED = 12, GROUND = 15;
 const float SLEEVE_END = 0.16;
 const float SHORTS_END = 0.275;
 
@@ -74,14 +80,14 @@ vec3 headSpace(vec3 p) {
 float hemLine(float x) { return -0.085 + uBuild.z + 0.4 * x * x; }
 
 float sdShirt(vec3 q) {
-  float soft = 1.0 - uBuild.x;
+  float soft = 1.0 - uBuild.x, more = max(-soft, 0.0);
   // The belly carries the cloth, which then falls straight down from its widest point.
   vec3 b = vec3(q.x, q.y - clamp(q.y, -0.12, 0.07), q.z - 0.02 - 0.036 * soft);
   float d = ell(b, vec3(0.153 + 0.02 * soft, 0.18, 0.11 + 0.042 * soft));
-  d = smin(d, ell(q - vec3(0.0, 0.285, -0.004), vec3(0.156, 0.19, 0.114)), 0.08);
+  d = smin(d, ell(q - vec3(0.0, 0.285, -0.004), vec3(0.156 + 0.016 * more, 0.19, 0.114 + 0.012 * more)), 0.08);
   d = smin(d, ell(q - vec3(0.068, 0.315, 0.066), vec3(0.085, 0.075, 0.036)), 0.08);
   // Shoulders, and their slope up to the neck.
-  d = smin(d, slab(q, vec3(0.0, 0.42, -0.012), vec3(0.13, 0.41, -0.01), 0.08, 0.066, 0.95), 0.05);
+  d = smin(d, slab(q, vec3(0.0, 0.42, -0.012), vec3(0.13 + 0.022 * more, 0.41, -0.01), 0.08, 0.066, 0.95), 0.05);
   d = smin(d, seg(q, vec3(0.028, 0.485, -0.018), vec3(0.14, 0.44, -0.012), 0.048, 0.044, 0.0), 0.04);
   return smax(d, hemLine(q.x) - q.y, 0.008);
 }
@@ -106,16 +112,18 @@ vec3 handSpace(vec3 p, int i, float out_) {
   vec3 v = p - uHand[i];
   return vec3(dot(v, cross(uHandDir[i], uHandBack[i])) * out_, dot(v, uHandDir[i]), dot(v, uHandBack[i]));
 }
+float sdFist(vec3 h) {
+  float d = box(h - vec3(0.0, -0.032, 0.022), vec3(0.04, 0.042, 0.017), 0.014);
+  float x = h.x - (clamp(floor(h.x / 0.021 + 1.0), -1.0, 2.0) - 0.5) * 0.021;
+  d = smin(d, length(vec2(length(h.yz) - 0.027, x)) - 0.0112, 0.006);
+  return smin(d, seg(h, vec3(0.036, -0.045, 0.006), vec3(0.044, -0.01, -0.024), 0.014, 0.011, 0.0), 0.01);
+}
 float sdHand(vec3 h) {
-  if (uBuild.y > 0.5) {
-    float d = box(h - vec3(0.0, -0.032, 0.022), vec3(0.04, 0.042, 0.017), 0.014);
-    float x = h.x - (clamp(floor(h.x / 0.021 + 1.0), -1.0, 2.0) - 0.5) * 0.021;
-    d = smin(d, length(vec2(length(h.yz) - 0.027, x)) - 0.0112, 0.006);
-    return smin(d, seg(h, vec3(0.036, -0.045, 0.006), vec3(0.044, -0.01, -0.024), 0.014, 0.011, 0.0), 0.01);
-  }
+  if (uBuild.y > 0.99) return sdFist(h);
   float d = slab(h, vec3(0.0, -0.05, 0.0), vec3(0.0, 0.018, 0.0), 0.03, 0.04, 0.42);
   d = smin(d, slab(h - vec3(0.0, 0.0, -0.004), vec3(0.0, 0.02, 0.0), vec3(0.0, 0.082, -0.006), 0.036, 0.025, 0.36), 0.012);
-  return smin(d, seg(h, vec3(0.026, -0.03, -0.004), vec3(0.05, 0.022, -0.012), 0.013, 0.01, 0.0), 0.012);
+  d = smin(d, seg(h, vec3(0.026, -0.03, -0.004), vec3(0.05, 0.022, -0.012), 0.013, 0.01, 0.0), 0.012);
+  return uBuild.y > 0.01 ? mix(d, sdFist(h), uBuild.y) : d;
 }
 float sdShorts(vec3 t) {
   float d = seg(t, vec3(0.0, 0.02, -0.006), vec3(0.0, 0.32, 0.0), 0.094, 0.097, 0.0);
@@ -166,20 +174,55 @@ float sdNeck(vec3 p) {
   return seg(p, base, uHead - uHeadUp * 0.05 - uHeadFront * 0.024, 0.065, 0.059, 0.0);
 }
 
+vec3 roomSpace(vec3 p) {
+  return vec3(p.x * uRoom.w + p.z * uRoom.z + uRoom.x, p.y, p.z * uRoom.w - p.x * uRoom.z + uRoom.y);
+}
+/** Bed space: x to the foot end, y up from the floor, z to one long side. */
+vec3 bedSpace(vec3 r) {
+  vec2 v = r.xz - uBed.xy;
+  return vec3(v.x * uBed.z - v.y * uBed.w, r.y, v.x * uBed.w + v.y * uBed.z);
+}
+
 float sdIron(vec3 p) {
   float x = abs(p.x);
   float d = max(length(vec2(p.y - uBar.x, p.z)) - 0.0165, x - uBar.y);
+  // Between two door jambs it only has a rubber foot at each end.
+  if (uBar.z > 1.5) return min(d, max(length(vec2(p.y - uBar.x, p.z)) - 0.03, abs(x - uBar.y + 0.02) - 0.02));
   float post = max(length(vec2(x - uBar.y, p.z)) - 0.027, max(p.y - uBar.x - 0.05, -p.y));
   return min(d, min(post, box(vec3(x - uBar.y, p.y - 0.01, p.z), vec3(0.09, 0.05, 0.09), 0.012)));
 }
-float sdStep(vec3 p) { return box(p - vec3(0.0, uBar.w * 0.5, -0.22), vec3(0.62, uBar.w * 0.5, 0.2), 0.012); }
+/** His phone, face down. */
+float sdPhone(vec3 v) { return box(v - vec3(0.7, 0.425, 0.27), vec3(0.075, 0.007, 0.038), 0.006); }
+float sdBlanket(vec3 v) {
+  float fold = 0.008 * sin(v.x * 31.0 + 5.0 * v.z) + 0.006 * sin(v.x * 13.0 - 9.0 * v.z);
+  float d = ell(v - vec3(-0.12, 0.425, 0.03), vec3(0.5, 0.075, 0.4));
+  // It hangs down over the long sides.
+  vec3 side = vec3(v.x + 0.14, v.y - 0.32, abs(v.z) - 0.437);
+  return (smin(d, box(side, vec3(0.4 + 0.12 * (v.y - 0.3), 0.125, 0.012), 0.012), 0.05) - fold) * 0.8;
+}
+float sdPillow(vec3 v) {
+  vec3 q = v - vec3(-0.69, 0.475, -0.02);
+  return box(q, vec3(0.19, 0.05 - 0.5 * q.x * q.x - 0.12 * q.z * q.z, 0.31), 0.04) * 0.8;
+}
+float sdBed(vec3 v) {
+  float near = box(v - vec3(0.0, 0.28, 0.0), vec3(1.0, 0.3, 0.5), 0.0);
+  if (near > 0.12) return near;
+  float d = box(v - vec3(0.0, 0.32, 0.0), vec3(0.95, 0.1, 0.43), 0.045);
+  d = min(d, box(v - vec3(0.0, 0.18, 0.0), vec3(0.93, 0.035, 0.41), 0.008));
+  d = min(d, box(vec3(abs(v.x) - 0.87, v.y - 0.075, abs(v.z) - 0.36), vec3(0.028, 0.08, 0.028), 0.006));
+  return min(min(d, sdBlanket(v)), min(sdPillow(v), sdPhone(v)));
+}
 float sdThings(vec3 p) {
-  float d = uBar.z > 0.5 ? sdIron(p) : 1e3;
-  return uBar.w > 0.0 ? min(d, sdStep(p)) : d;
+  vec3 r = roomSpace(p);
+  float d = uBar.z > 0.5 ? sdIron(r) : 1e3;
+  return uBar.w > 0.5 ? min(d, sdBed(bedSpace(r))) : d;
 }
 
 float map(vec3 p) {
   float d = sdThings(p);
+  // Far from him the box is all a ray needs to know. Any closer, and the box itself would throw a soft shadow.
+  float whole = length(max(abs(p - uBoundAt) - uBoundHalf, 0.0));
+  if (whole > 0.34) return min(d, whole);
   vec3 q = torsoSpace(p);
   q.x = abs(q.x);
   float b = length(q - vec3(0.0, clamp(q.y, -0.04, 0.42), 0.0)) - 0.24;
@@ -241,8 +284,9 @@ float identify(vec3 p) {
     d = sdShoe(shoeSpace(p, i, out_));
     if (d < best.x) best = vec2(d, side + float(SHOE));
   }
-  if (uBar.z > 0.5) { d = sdIron(p); if (d < best.x) best = vec2(d, float(IRON)); }
-  if (uBar.w > 0.0) { d = sdStep(p); if (d < best.x) best = vec2(d, float(STEP)); }
+  vec3 r = roomSpace(p);
+  if (uBar.z > 0.5) { d = sdIron(r); if (d < best.x) best = vec2(d, float(IRON)); }
+  if (uBar.w > 0.5) { d = sdBed(bedSpace(r)); if (d < best.x) best = vec2(d, float(BED)); }
   return best.y;
 }
 `;

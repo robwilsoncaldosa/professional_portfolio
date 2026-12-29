@@ -21,7 +21,7 @@ const EDUCATION = [
 
 export default function Proof() {
   return (
-    <section id="certificates" data-surface className="on-paper shell relative pb-24 pt-24 lg:pb-36 lg:pt-36" aria-labelledby="certificates-title">
+    <section id="certificates" data-surface className="on-paper shell relative pb-24 pt-4 lg:pb-32" aria-labelledby="certificates-title">
       <SectionHead id="certificates-title" title="Certified, awarded, still studying.">
         Next is the Google Cloud Associate Cloud Engineer exam. Open any certificate below to read it.
       </SectionHead>

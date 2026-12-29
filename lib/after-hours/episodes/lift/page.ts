@@ -22,47 +22,51 @@ const GUTTER = 0.013;
 /** Where the gutters between the three wide panels meet the slanted one, and the right edge. */
 const RUNGS = { top: [1, 1, 0.695, 0.66], middle: [0.695, 0.66, 0.325, 0.365], low: [0.325, 0.365, 0, 0] } as const;
 
+const heightAt = (sheet: Sheet, v: number) => mix(sheet.bottom, sheet.top, v);
+/** Where the slanted gutter is at this height, 0..1 from the bottom. */
+const gutterAt = (sheet: Sheet, v: number) => mix(sheet.left, sheet.right, mix(sheet.split[1], sheet.split[0], v));
+
 /**
  * Corners of a slot, clockwise from the top left, of which only the part
  * from `from` to `to` shows: downwards for the tall one, left to right for
  * the others.
  */
 export function placePanel(out: Quad, sheet: Sheet, slot: Slot, from: number, to: number) {
-  const { left, right, top, bottom, split } = sheet;
+  const { left, right } = sheet;
   const [tl, tr, br, bl] = out;
-  const x = (u: number) => mix(left, right, u);
-  const y = (v: number) => mix(bottom, top, v);
-  const edge = (v: number) => mix(split[1], split[0], v);
   if (slot === 'tall') {
     const upper = 1 - from;
     const lower = 1 - to;
-    tl.set(left, y(upper));
-    tr.set(x(edge(upper)) - GUTTER / 2, y(upper));
-    br.set(x(edge(lower)) - GUTTER / 2, y(lower));
-    bl.set(left, y(lower));
+    tl.set(left, heightAt(sheet, upper));
+    tr.set(gutterAt(sheet, upper) - GUTTER / 2, heightAt(sheet, upper));
+    br.set(gutterAt(sheet, lower) - GUTTER / 2, heightAt(sheet, lower));
+    bl.set(left, heightAt(sheet, lower));
     return;
   }
-  const [tlv, trv, brv, blv] = RUNGS[slot];
+  const rung = RUNGS[slot];
   const above = slot === 'top' ? 0 : GUTTER / 2;
   const below = slot === 'low' ? 0 : GUTTER / 2;
-  const start = [x(edge(tlv)) + GUTTER / 2, y(tlv) - above] as const;
-  const foot = [x(edge(blv)) + GUTTER / 2, y(blv) + below] as const;
-  const upper = (t: number, corner: Quad[number]) => corner.set(mix(start[0], right, t), mix(start[1], y(trv) - above, t));
-  const lower = (t: number, corner: Quad[number]) => corner.set(mix(foot[0], right, t), mix(foot[1], y(brv) + below, t));
-  upper(from, tl);
-  upper(to, tr);
-  lower(to, br);
-  lower(from, bl);
+  const startX = gutterAt(sheet, rung[0]) + GUTTER / 2;
+  const startY = heightAt(sheet, rung[0]) - above;
+  const endY = heightAt(sheet, rung[1]) - above;
+  const footX = gutterAt(sheet, rung[3]) + GUTTER / 2;
+  const footY = heightAt(sheet, rung[3]) + below;
+  const toeY = heightAt(sheet, rung[2]) + below;
+  tl.set(mix(startX, right, from), mix(startY, endY, from));
+  tr.set(mix(startX, right, to), mix(startY, endY, to));
+  br.set(mix(footX, right, to), mix(footY, toeY, to));
+  bl.set(mix(footX, right, from), mix(footY, toeY, from));
 }
 
-/** Lets a panel grow until it is the page. `keepLeft`: on wide pages it leaves the words alone until it is all of it. */
-export function growPanel(quad: Quad, aspect: number, grown: number, keepLeft: boolean) {
+/** Lets a panel grow until it is the page. Its edge never crosses the words: that side, left or on narrow pages the top, only joins in at the very end. */
+export function growPanel(quad: Quad, aspect: number, grown: number) {
   if (grown <= 0) return;
   const g = clamp01(grown);
-  const x = aspect / 2 + 0.01;
-  const corners = [[-x, 0.51], [x, 0.51], [x, -0.51], [-x, -0.51]] as const;
-  quad.forEach((corner, i) => {
-    const still = keepLeft && g < 1 && i % 3 === 0;
-    corner.set(still ? corner.x : mix(corner.x, corners[i][0], g), mix(corner.y, corners[i][1], g));
-  });
+  for (let i = 0; i < 4; i++) {
+    const corner = quad[i];
+    const onLeft = i % 3 === 0;
+    const x = (aspect / 2 + 0.01) * (onLeft ? -1 : 1);
+    const waits = g < 1 && (aspect < 1 ? i < 2 : onLeft);
+    corner.set(waits && aspect >= 1 ? corner.x : mix(corner.x, x, g), waits && aspect < 1 ? corner.y : mix(corner.y, i < 2 ? 0.51 : -0.51, g));
+  }
 }

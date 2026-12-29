@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { smooth } from './math';
 
 type V3 = readonly [x: number, y: number, z: number];
 type Pair<T> = T | readonly [left: T, right: T];
@@ -39,6 +40,8 @@ export interface StanceShape {
 export type Stance = readonly number[];
 
 const HIP = 0, LEAN = 3, ROLL = 4, TURN = 5, CURL = 6, NOD = 7, LOOK = 8, SHRUG = 9, FIST = 10, PLANT = 11, STRAIN = 12, HANDS = 13, ELBOWS = 19, ANKLES = 25, KNEES = 31, TOES = 37;
+/** Numbers in a stance. */
+export const SIZE = 39;
 
 const isPair = <T>(value: Pair<T>): value is readonly [T, T] => Array.isArray(value) && (value.length === 2);
 const points = (value: Pair<V3>): number[] => (isPair<V3>(value) ? [...value[0], ...value[1]] : [...value, -value[0], value[1], value[2]]);
@@ -49,6 +52,19 @@ export function stance(shape: StanceShape): Stance {
 }
 
 export const between = (a: Stance, b: Stance, t: number): Stance => (t <= 0 ? a : t >= 1 ? b : a.map((value, i) => value + (b[i] - value) * t));
+
+/** The same stance with its hands closed that far. */
+export const gripping = (s: Stance, fist: number): Stance => s.map((value, i) => (i === FIST ? fist : value));
+
+/** The same stance, that many metres higher. */
+export const raised = (s: Stance, y: number): Stance => s.map((value, i) => ([HIP + 1, HANDS + 1, HANDS + 4, ANKLES + 1, ANKLES + 4].includes(i) ? value + y : value));
+
+/** Moves the body that many metres back; the hands stay where they are. */
+export function setBack(s: number[], z: number) {
+  s[HIP + 2] -= z;
+  s[ANKLES + 2] -= z;
+  s[ANKLES + 5] -= z;
+}
 
 /** Everything the shader needs to know about the body. */
 export interface Pose {
@@ -80,6 +96,9 @@ export interface Pose {
   fist: number;
   strain: number;
   curl: number;
+  /** A box around all of him: its middle, and half its size. */
+  boundAt: Vector3;
+  boundHalf: Vector3;
 }
 
 const pair = (): [Vector3, Vector3] => [new Vector3(), new Vector3()];
@@ -92,6 +111,7 @@ export const createPose = (): Pose => ({
   ankle: pair(), toe: pair(), sole: pair(),
   head: new Vector3(), headUp: new Vector3(), headFront: new Vector3(),
   fist: 0, strain: 0, curl: 0,
+  boundAt: new Vector3(), boundHalf: new Vector3(),
 });
 
 // A man of 1.63 m.
@@ -113,13 +133,20 @@ const pole = new Vector3();
 const goal = new Vector3();
 const heading = new Vector3();
 const across = new Vector3();
+const shut = new Vector3();
+const shutBack = new Vector3();
 const from = (s: Stance, at: number, out: Vector3) => out.set(s[at], s[at + 1], s[at + 2]);
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
 
+const SLACK = 0.03;
 /** Two bones from `root` towards `goal`, bending towards `pole`. */
 function bend(root: Vector3, a: number, b: number, first: Vector3, firstFront: Vector3, joint: Vector3, second: Vector3, secondFront: Vector3) {
   chain.subVectors(goal, root);
-  const reach = Math.min(Math.max(chain.length(), Math.abs(a - b) + 0.01), (a + b) * 0.9995);
+  // A joint would snap in the moment its limb goes straight. So the last bit is never quite reached: a few millimetres.
+  const slack = (a + b) * SLACK;
+  const wanted = Math.max(chain.length(), Math.abs(a - b) + 0.01);
+  const beyond = wanted - (a + b - slack);
+  const reach = beyond > 0 ? a + b - slack * Math.exp(-beyond / slack) : wanted;
   chain.normalize();
   pole.addScaledVector(chain, -pole.dot(chain)).normalize();
   const along = (reach * reach + a * a - b * b) / (2 * reach);
@@ -132,7 +159,16 @@ function bend(root: Vector3, a: number, b: number, first: Vector3, firstFront: V
   secondFront.copy(pole).addScaledVector(second, -pole.dot(second)).normalize();
 }
 
-/** @param fitness 0 on the first day, 1 half a year later: he carries his shoulders further back */
+/** No part of him is thicker than this around his joints, shoes and belly included. */
+const GIRTH = 0.24;
+const least = new Vector3();
+const most = new Vector3();
+const enclose = (joint: Vector3) => {
+  least.min(joint);
+  most.max(joint);
+};
+
+/** @param fitness 0 today, 1 fit, above that only in dreams: broader, with the shoulders further back */
 export function solve(pose: Pose, s: Stance, fitness: number) {
   const { hip, torsoUp: up, torsoFront: front, torsoSide: side, head, headUp, headFront } = pose;
   const turn = rad(s[TURN]);
@@ -152,12 +188,14 @@ export function solve(pose: Pose, s: Stance, fitness: number) {
   pose.fist = s[FIST];
   pose.strain = s[STRAIN];
   const plant = s[PLANT];
+  // The wrist only turns with the bar while he really has hold of it.
+  const grip = smooth(pose.fist, 0.7, 1);
   const forward = curve(SHOULDER, curl) + 0.024 * (1 - fitness) * (1 - shrug) - 0.012;
 
   for (let i = 0; i < 2; i++) {
     const outward = i === 0 ? 1 : -1;
     const shoulder = pose.shoulder[i];
-    shoulder.copy(hip).addScaledVector(up, SHOULDER + shrug * 0.065).addScaledVector(side, outward * (0.166 - 0.02 * shrug)).addScaledVector(front, forward);
+    shoulder.copy(hip).addScaledVector(up, SHOULDER + shrug * 0.065).addScaledVector(side, outward * (0.166 - 0.02 * shrug + 0.022 * Math.max(0, fitness - 1))).addScaledVector(front, forward);
     from(s, HANDS + 3 * i, goal);
     from(s, ELBOWS + 3 * i, pole);
     bend(shoulder, UPPER_ARM, FOREARM + PALM * (1 - plant), pose.upper[i], pose.upperFront[i], pose.elbow[i], pose.fore[i], pose.foreFront[i]);
@@ -166,15 +204,17 @@ export function solve(pose: Pose, s: Stance, fitness: number) {
     const fore = pose.fore[i];
     const dir = pose.handDir[i];
     const back = pose.handBack[i];
-    if (pose.fist > 0.5) {
-      dir.copy(fore).addScaledVector(BAR, -fore.x).normalize();
-      back.crossVectors(dir, BAR);
-    } else {
-      dir.copy(fore).multiplyScalar(1 - plant).addScaledVector(heading, plant).normalize();
-      const raised = Math.max(0, fore.y);
-      back.copy(side).multiplyScalar(outward * (1 - plant) * (1 - raised)).addScaledVector(front, -raised * (1 - plant)).addScaledVector(UP, plant);
-      back.addScaledVector(dir, -back.dot(dir)).normalize();
+    dir.copy(fore).multiplyScalar(1 - plant).addScaledVector(heading, plant).normalize();
+    // Lifting an arm turns its back from the side to behind him, just as fast as the arm itself goes up.
+    const high = fore.y > 0 ? 1 / (1 + Math.sqrt(Math.max(0, 1 - fore.y * fore.y))) : 0.5 + 0.5 * fore.y;
+    back.copy(side).multiplyScalar(outward * (1 - plant) * (1 - high)).addScaledVector(front, -high * (1 - plant)).addScaledVector(UP, plant);
+    if (grip > 0) {
+      // Around a bar the wrist turns with it.
+      shut.copy(fore).addScaledVector(BAR, -fore.x).normalize();
+      dir.lerp(shut, grip).normalize();
+      back.lerp(shutBack.crossVectors(shut, BAR), grip);
     }
+    back.addScaledVector(dir, -back.dot(dir)).normalize();
 
     const joint = pose.hipJoint[i];
     joint.copy(hip).addScaledVector(up, -0.04).addScaledVector(side, outward * 0.088);
@@ -198,4 +238,16 @@ export function solve(pose: Pose, s: Stance, fitness: number) {
     .addScaledVector(front, curve(0.52, curl) + 0.012)
     .addScaledVector(headUp, 0.1)
     .addScaledVector(headFront, 0.018 + 0.012 * (1 - fitness));
+
+  least.copy(head).min(hip);
+  most.copy(head).max(hip);
+  for (let i = 0; i < 2; i++) {
+    enclose(pose.shoulder[i]);
+    enclose(pose.elbow[i]);
+    enclose(pose.hand[i]);
+    enclose(pose.knee[i]);
+    enclose(pose.ankle[i]);
+  }
+  pose.boundAt.addVectors(least, most).multiplyScalar(0.5);
+  pose.boundHalf.subVectors(most, least).multiplyScalar(0.5).addScalar(GIRTH);
 }

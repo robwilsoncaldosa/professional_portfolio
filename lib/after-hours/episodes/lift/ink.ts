@@ -1,5 +1,6 @@
 import { BODY } from './body.glsl';
 import { INKS } from './inks.glsl';
+import { ROOM } from './room.glsl';
 
 /**
  * The ink pass of one panel. Everything is cut from flat inks at full
@@ -16,17 +17,27 @@ uniform vec4 uPen;
 uniform vec4 uPanel;
 /** Page position, radius, presence */
 uniform vec4 uSun;
-/** x shift, y 0 roofs only or 1 with palms and wires (-1 for nothing), z drift of the clouds, w where it ends on the left */
+/** x shift, y 0 roofs only or 1 with palms and wires (-1 for nothing), z drift of the clouds, w where it ends on the left. In the room: zw the corner that stays black */
 uniform vec4 uTown;
 /** x strain, y smile */
 uniform vec2 uFace;
-/** x how much of the scene is inked in, y the brush stroke that becomes the bar, z how far that has worn off */
-uniform vec3 uDraw;
-/** Both ends of the bar on the page */
-uniform vec4 uStroke;
+/** x how far the page has flooded over the dark, y the bar is still steel, z how much of the street is drawn, w red sky */
+uniform vec4 uDawn;
+/** Page position (on the room's wall: metres), radius, 0 on that wall, 1 hanging into the panel or 2 on a pole */
+uniform vec4 uClock;
+/** Hour, minute and second hand */
+uniform vec3 uHands;
+/** The lamp behind the doorway */
+uniform vec3 uDoor;
+/** The shadow's joints on the wall: head, shoulders, hip, knee, elbow, both hands */
+uniform vec2 uShade[7];
+/** x lamp, y doorway, z radius of the two dots that are left without them */
+uniform vec3 uGlow;
+/** Where those dots are on the page */
+uniform vec4 uEyes;
 /** Feet hitting the ground: page position, age 0..1, amount */
 uniform vec4 uPuff;
-${BODY}
+${BODY}${ROOM}
 vec3 ray(vec2 uv) {
   vec2 s = uv * 2.0 - 1.0;
   return normalize(uCamZ * uLens.x + uCamX * (s.x * uLens.y - uLens.z) + uCamY * (s.y - uLens.w));
@@ -73,7 +84,6 @@ vec3 town(vec2 q, float k) {
     float pole = max(abs(p.x) - 0.0026, p.y - tall);
     pole = min(pole, max(abs(p.x) - 0.026, abs(p.y - tall + 0.02) - 0.0017));
     pole = min(pole, max(abs(p.x) - 0.019, abs(p.y - tall + 0.045) - 0.0015));
-    if (i == 0) pole = min(pole, max(abs(p.x - 0.0085) - 0.0052, abs(p.y - tall + 0.085) - 0.0125));
     thin = max(thin, aak(-pole, k));
   }
   for (int i = 0; i < 4; i++) {
@@ -119,6 +129,13 @@ void main() {
   vec2 warp = (vec2(wob.g, wob2.g) - 0.5) * 0.0036 + (N(sp * 2.1 + uPen.w).rg - 0.5) * 0.0045 * uPen.z;
   vec2 uv = vUv + warp * vec2(1.0 / uLens.y, 1.0);
   float night = uPanel.x;
+  if (uDawn.x < 1.0) {
+    // The page comes over the dark in wide strokes, from the bar outwards.
+    float lane = floor(sp.y * 9.0 + 0.5), way = mod(lane, 2.0) * 2.0 - 1.0;
+    float bristle = N(vec2(sp.x * 0.25 + lane * 0.31, sp.y * 1.1)).b;
+    night = 1.0 - aa(uDawn.x * 2.75 - (sp.x / uLens.y * way + 0.5) - abs(lane) * 0.23 - (bristle - 0.4) * 0.45) * step(0.001, uDawn.x);
+  }
+  bool awake = uBar.z > 1.5;
   vec3 ground = mix(PAPER, INK, night);
   vec3 line = mix(INK, PAPER, night);
   vec3 col = ground;
@@ -126,13 +143,13 @@ void main() {
   vec3 rd = ray(uv);
   vec3 flatRay = normalize(vec3(rd.x, 0.0, rd.z));
   float horizon = rd.y / max(dot(rd, flatRay), 1e-3);
-  float draw = uDraw.x;
+  float draw = uDawn.z;
 
   // Sun: a flat disc that dissolves into dots towards the horizon, crossed by thin clouds.
   vec2 sd = sp - uSun.xy;
   float sr = length(sd);
   float sun = 0.0;
-  if (uSun.w > 0.0 && sr < uSun.z * 1.1 && horizon > 0.0) {
+  if (uSun.w > 0.0) {
     sun = aa(uSun.z - sr + (wob.g - 0.5) * 0.012) * aa(uSun.w * 1.3 - (sd.y / uSun.z * 0.5 + 0.5) - (N(vec2(sp.x * 0.45 + 0.2, sp.y * 0.8)).b - 0.5) * 0.5 - 0.12);
     float fade = smoothstep(-0.25, -0.98, sd.y / uSun.z);
     vec2 cell = mat2(0.7071, -0.7071, 0.7071, 0.7071) * sd / 0.0115;
@@ -145,7 +162,17 @@ void main() {
       sun *= 1.0 - aa(e + (wob.g - 0.5) * 0.006);
     }
   }
+  if (uDawn.x < 1.0) sun *= 1.0 - night;
   col = mix(col, RED, sun);
+  if (uDawn.w > 0.0) {
+    // When it all goes better than it should, the red runs over the whole sky and leaves the sun white.
+    float reach_ = uSun.z * 0.98 + 2.3 * uDawn.w * uDawn.w - sr;
+    float field = aa(reach_ + (N(vec2(sp.x * 0.25, sp.y * 1.1)).b - 0.5) * 0.3 * smoothstep(0.0, 0.3, uDawn.w));
+    float pale = sun * aa(uSun.z * 1.3 * smoothstep(0.12, 0.5, uDawn.w) - sr + (wob.g - 0.5) * 0.012);
+    field *= step(0.0, horizon);
+    col = mix(col, mix(RED, PAPER, pale), max(field, sun));
+    sun = max(sun, field);
+  }
 
   float ahead = dot(rd, uCamZ);
   vec2 tq = vec2(dot(rd, uCamX) / ahead + uTown.x, horizon);
@@ -160,6 +187,15 @@ void main() {
     col = mix(col, PAPER, houses.z * houses.x);
     // By night only their outline is left.
     col = mix(col, PAPER, houses.x * (1.0 - houses.x) * 4.0 * night * step(sun, 0.5));
+  }
+  if (!awake) {
+    // It is always the same time.
+    vec2 q = sp - uClock.xy;
+    float seen = uClock.w > 1.5 ? draw : 1.0;
+    if (uClock.w < 1.5) col = mix(col, line, aak(0.0011 - abs(q.x), uRes.y) * step(uClock.z, q.y));
+    vec3 face = clockFace(q, uClock.z, uRes.y, uHands);
+    col = mix(col, INK, aak(uClock.z * 1.14 - length(q), uRes.y) * step(0.5, seen));
+    col = mix(mix(col, PAPER, face.x * step(0.5, seen)), INK, max(face.y, face.z) * step(0.5, seen));
   }
 
   // Upsample the G-buffer from texels of the same form only, so edges never bleed.
@@ -203,6 +239,7 @@ void main() {
   vec3 floorCol = mix(mix(PAPER, INK, max(dark, crack)), mix(INK, PAPER, lit * (1.0 - crack)), night);
   float inked = aa(draw * 5.0 - length(fp.xz) - (fn.b - 0.5) * 1.2);
   col = mix(col, floorCol, step(horizon, 0.0) * mix(inked, 1.0, step(0.999, draw)));
+  if (awake && !body0) col = room(rd, sh);
 
   // What jumps up when he lands.
   if (uPuff.w > 0.0) {
@@ -219,158 +256,172 @@ void main() {
     }
   }
 
-  // The first mark on the page: one loaded brush, left to right. It is the bar.
-  if (uDraw.y > 0.0 && uDraw.z < 1.0) {
-    vec2 dir = uStroke.zw - uStroke.xy;
-    float len = length(dir);
-    dir /= len;
-    vec2 sq = vec2(dot(sp - uStroke.xy, dir), dot(sp - uStroke.xy, vec2(-dir.y, dir.x)));
-    float s01 = sq.x / len;
-    float hair = N(vec2(sq.x * 0.2 + 0.1, sq.y * 1.3 + 0.4)).b;
-    float width = 0.024 * (0.86 + 0.2 * sin(s01 * 4.4 + 0.9) + 0.3 * smoothstep(0.16, 0.02, s01)) * sqrt(clamp((s01 + 0.03 + (hair - 0.5) * 0.05) * 26.0, 0.0, 1.0));
-    float dry = smoothstep(0.22, 1.05, s01) * 0.42 + abs(sq.y) / 0.024 * 0.12 + uDraw.z * 0.8;
-    float brush = aa(width - abs(sq.y + 0.008 * sin(s01 * 3.0)) - 0.001) * aa(hair - 0.24 - dry) * aa(uDraw.y * 1.16 - s01 - (hair - 0.35) * 0.3);
-    col = mix(col, INK, brush);
-  }
   if (uPanel.z > 0.0) col = mix(col, line, rain(sp, 1.0));
 
   // ---------------------------------------------------------------- him
   float solid = body0 ? 1.0 : 0.0;
-  float out_ = side == 0 ? 1.0 : -1.0;
-  vec3 origin = uHip, axis = uTorsoUp;
-  float bend = 2.2, weight = 0.0;
-  // Bent over, the shirt rides up on his lap instead of hanging down between his thighs.
-  float ridden = 0.1 * smoothstep(0.1, 0.7, dot(uThigh[0] + uThigh[1], uTorsoFront) * 0.5);
-  if (id == SHIRT) {
-    vec3 q = torsoSpace(p);
-    if (q.y < hemLine(q.x) + ridden) id = SEAT;
+  float key = dot(a.xyz, uLight), rim = 0.0;
+  bool soft = false;
+  vec3 body3 = INK;
+  if (body0) {
+    float out_ = side == 0 ? 1.0 : -1.0;
+    vec3 origin = uHip, axis = uTorsoUp;
+    float bend = 2.2, weight = 0.0;
+    // Bent over, the shirt rides up on his lap instead of hanging down between his thighs.
+    float ridden = 0.1 * smoothstep(0.1, 0.7, dot(uThigh[0] + uThigh[1], uTorsoFront) * 0.5);
+    if (id == SHIRT) {
+      vec3 q = torsoSpace(p);
+      if (q.y < hemLine(q.x) + ridden) id = SEAT;
+    }
+    bool skin = id == ARM || id == HAND || id == LEG || id == HEAD;
+    if (id == SLEEVE) { origin = uShoulder[side]; axis = uUpper[side]; }
+    else if (id == ARM) { origin = uElbow[side]; axis = dot(p - origin, uFore[side]) > 0.0 ? uFore[side] : uUpper[side]; }
+    else if (id == HAND) { origin = uHand[side]; axis = uHandDir[side]; }
+    else if (id == SHORTS) { origin = uHipJoint[side]; axis = uThigh[side]; }
+    else if (id == LEG) { origin = uKnee[side]; axis = dot(p - origin, uShank[side]) > 0.0 ? uShank[side] : uThigh[side]; }
+    else if (id == SHOE) { origin = uAnkle[side]; axis = normalize(uToe[side] + 0.3 * uSole[side]); }
+    else if (id == HEAD) { origin = uHead; axis = normalize(uHeadUp + uHeadFront * 0.5); }
+    else if (id == HAIR) { origin = uHead; axis = normalize(uHeadFront - uHeadUp * 0.3); }
+    else if (id == IRON) { origin = vec3(0.0); axis = p.y > uBar.x - 0.035 ? vec3(uRoom.w, 0.0, uRoom.z) : vec3(0.0, 1.0, 0.0); bend = 0.0; }
+    else if (id == BED) { origin = vec3(0.0); axis = normalize(vec3(0.16, 1.0, 0.0)); bend = 0.6; }
+    float u = dot(p - origin, axis);
+
+    float tone = smoothstep(-0.05, 0.8, key) * smoothstep(0.1, 0.55, b.y);
+    tone *= mix(0.45, 1.0, smoothstep(0.2, 0.75, b.z));
+    vec3 rimDir = normalize(uCamX * 0.78 + vec3(0.0, 0.42, 0.0) + uCamZ * 0.42);
+    rim = smoothstep(0.5, 0.8, dot(a.xyz, rimDir)) * smoothstep(0.3, 0.6, b.z) * mix(0.55, 1.0, night);
+
+    vec3 base = PAPER;
+    // Lines a hand would add: seams, folds, the face.
+    float drawn = 0.0, wiped = 0.0;
+    if (id == SHIRT) {
+      vec3 q = torsoSpace(p);
+      float ahead_ = dot(a.xyz, uTorsoFront), m = abs(q.x), up_ = q.y + 0.01 * sin(q.x * 40.0);
+      float stretch = uBuild.z * 12.0;
+      // Soft cloth: the front stays light, so chest and belly never read as cut muscle.
+      weight = -0.1 - 0.22 * smoothstep(0.2, 0.7, ahead_);
+      drawn = aak(0.0028 - abs(q.y - hemLine(q.x) - ridden - 0.012), ppm);
+      float collar = length(vec2(q.x, (q.z - 0.004) * 1.05));
+      float open_ = step(0.35, q.y);
+      base = mix(base, SKIN, aak(0.082 - collar, ppm) * open_);
+      drawn = max(drawn, aak(0.0034 - abs(collar - 0.082), ppm) * open_);
+      if (ahead_ > -0.1) {
+        // The cloth pulls from the armpits, and across the belly.
+        drawn = max(drawn, stroke(vec2(q.x, up_), vec2(0.142, 0.345), vec2(0.07, 0.25 - 0.03 * stretch), 0.0062, ppm));
+        drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.14, 0.35), vec2(0.06, 0.29 - 0.05 * stretch), 0.0062, ppm));
+        drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.146, 0.29), vec2(0.095, 0.21), 0.0052, ppm));
+        drawn = max(drawn, stroke(vec2(q.x, up_), vec2(0.158, 0.05), vec2(0.075, 0.018), 0.0056, ppm));
+        drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.158, 0.07), vec2(0.09, 0.03), 0.0056, ppm));
+        drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.15, 0.0), vec2(0.06, -0.026), 0.005, ppm));
+      } else {
+        drawn = max(drawn, stroke(vec2(m, up_), vec2(0.13, 0.34), vec2(0.04, 0.27), 0.006, ppm));
+        drawn = max(drawn, stroke(vec2(q.x, up_), vec2(0.14, 0.06), vec2(0.03, 0.015), 0.006, ppm));
+        drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.13, 0.1), vec2(0.05, 0.03), 0.005, ppm));
+      }
+    } else if (id == SLEEVE) {
+      weight = -0.1;
+      drawn = aak(0.0028 - abs(u - SLEEVE_END + 0.014), ppm);
+    } else if (id == ARM || id == LEG) {
+      base = SKIN;
+      if (id == LEG && axis == uShank[side]) {
+        float sock = aak(u - 0.262, ppm);
+        base = mix(base, PAPER, sock);
+        drawn = aak(0.0026 - abs(u - 0.262), ppm);
+      }
+    } else if (id == HAND) {
+      base = SKIN;
+      vec3 h = handSpace(p, side, out_);
+      float gap = abs(h.x - floor(h.x / 0.021 + 0.5) * 0.021);
+      drawn = aak(0.0022 - gap, ppm) * step(abs(h.x), 0.034) * step(mix(0.024, -0.012, uBuild.y), h.y);
+    } else if (id == SEAT || id == SHORTS) {
+      weight = 0.56;
+      if (id == SHORTS) {
+        vec3 s = bone(p, origin, axis, uThighFront[side], out_);
+        // A stripe down the side says which way the leg points.
+        wiped = aak(0.0085 - abs(s.z + 0.004), ppm) * step(0.0, s.x);
+        wiped = max(wiped, aak(0.002 - abs(u - SHORTS_END + 0.02), ppm));
+      }
+    } else if (id == SHOE) {
+      vec3 s = shoeSpace(p, side, out_);
+      float sole = aak(0.023 - s.y, ppm);
+      weight = mix(0.58, -1.0, sole);
+      drawn = aak(0.0022 - abs(fract(s.z / 0.024) - 0.5) * 0.024, ppm) * step(s.y, 0.008) * step(0.45, -dot(a.xyz, uSole[side]));
+      wiped = aak(0.0026 - abs(fract((s.z - 0.02) / 0.022) - 0.5) * 0.022, ppm) * step(abs(s.x), 0.02) * step(0.02, s.z) * step(s.z, 0.09) * step(0.05, s.y);
+    } else if (id == HEAD) {
+      base = SKIN;
+      vec3 v = headSpace(p);
+      float mx = abs(v.x), grit = uFace.x, smile = uFace.y;
+      weight = -0.12 * smoothstep(0.0, 0.04, v.z);
+      if (v.z > 0.012 && v.y > -0.1) {
+        vec2 e = vec2(mx, v.y);
+        // From far away brows and lids would grow together into a mask.
+        float close_ = smoothstep(170.0, 330.0, ppm);
+        drawn = stroke(e, vec2(0.015, 0.031 - 0.011 * grit), vec2(0.052, 0.034 + 0.004 * grit), mix(0.0038, 0.0058, close_), ppm);
+        drawn = max(drawn, stroke(e, vec2(0.02, 0.012 - 0.004 * grit), vec2(0.048, 0.008 + 0.002 * grit), 0.004, ppm) * close_);
+        drawn = max(drawn, aak(0.0068 * (1.0 - smoothstep(0.3, 0.6, grit)) - length(e - vec2(0.033, 0.0065)), ppm));
+        drawn = max(drawn, stroke(vec2(-v.x * out_, v.y), vec2(-0.006, -0.036), vec2(0.014, -0.032), 0.0036, ppm));
+        float bow = -0.064 + smile * 9.0 * mx * mx - grit * 4.0 * mx * mx;
+        float wide_ = 0.021 + 0.005 * smile + 0.004 * grit;
+        drawn = max(drawn, aak(0.0021 + 0.0055 * grit * (1.0 - pow(mx / wide_, 2.0)) - abs(v.y - bow), ppm) * step(mx, wide_));
+        wiped = aak(0.0036 * (1.0 - pow(mx / (wide_ * 0.85), 2.0)) - abs(v.y - bow), ppm) * step(mx, wide_ * 0.85) * smoothstep(0.5, 0.8, grit);
+      }
+    } else if (id == HAIR) {
+      weight = 1.5;
+      vec3 h = headSpace(p);
+      // A few strands catch the light.
+      float strand = abs(fract((h.x + h.y * 0.35) / 0.021) - 0.5) * 0.021;
+      wiped = aak(0.0024 - strand, ppm) * step(0.5, N(vec2(h.x * 3.0, 0.4)).a) * smoothstep(0.55, 0.62, key) * step(0.045, h.y);
+    } else if (id == IRON) {
+      weight = awake ? 1.5 : mix(0.42, -0.25, night);
+    } else if (id == BED) {
+      vec3 v = bedSpace(roomSpace(p));
+      soft = sdPillow(v) < 0.004 || sdBlanket(v) < 0.004;
+      // Its top takes the light, its sides are left to the dark.
+      weight = soft ? mix(awake ? 1.2 : 0.3, -1.6, smoothstep(0.2, 0.28, a.y)) : mix(awake ? 0.75 : 0.3, -0.35, smoothstep(0.25, 0.7, a.y));
+      if (soft && v.x > -0.5) {
+        // Folds, one stroke each, on top and down the side.
+        float fold = (v.x + 0.3 * v.z + 0.035 * sin(v.z * 15.0 + v.x * 6.0)) * 7.0;
+        float crease = aak(0.0045 - abs(fract(fold) - 0.5) / 7.0, ppm) * aa(N(vec2(floor(fold) * 0.37, v.z * 0.5 + v.y * 0.7)).r - 0.44);
+        if (a.y > 0.3) drawn = crease;
+        else if (awake) wiped = crease;
+      }
+      float phone = sdPhone(v);
+      wiped = max(wiped, aak(0.012 - phone, ppm) * step(0.004, phone));
+      if (phone < 0.004) weight = 1.5;
+    }
+
+    float stripe = u / uPen.x + dot(a.xyz, axis) * bend;
+    float saw = abs(fract(stripe) - 0.5) * 2.0;
+    // Where strokes would fall closer than the pen is wide, the inker fills in.
+    float crowded = step(0.27, fwidth(stripe));
+    float patch_ = N(vec2(u, dot(p - origin, uCamX)) * 0.55 + float(id) * 0.13).r;
+    float feather = id == IRON ? 0.0 : mix(0.18, 0.95, smoothstep(0.36, 0.62, patch_));
+    float darkness = 1.0 - max(tone, rim * 0.96) + weight + uPen.z * 0.06;
+    // A white shirt stays white however he bends: only the edges that turn from the eye take ink.
+    if (id == SHIRT || id == SLEEVE) darkness = min(darkness, mix(id == SLEEVE ? 0.2 : awake ? 0.42 : 0.8, -0.12, smoothstep(0.3, 0.72, dot(a.xyz, -rd))));
+    float e = darkness - 0.5 - feather * (saw - 0.5) + (wob.g - 0.5) * 0.25;
+    // The strokes jump at the knee and the elbow; no gradient to go by there.
+    bool joint = (id == ARM && abs(dot(p - origin, uFore[side])) < 2.0 * mpp) || (id == LEG && abs(dot(p - origin, uShank[side])) < 2.0 * mpp);
+    float black = joint ? step(0.0, e) : mix(aa(e), aa(darkness - 0.5), crowded);
+    body3 = mix(base, skin ? SHADE : INK, black);
+    // On skin the first shadow is brown, and only the deepest one is ink. Never on the face: ink there reads as a beard.
+    float deep = id == HAND ? 0.62 : 0.5;
+    if (skin && id != HEAD) body3 = mix(body3, INK, joint ? step(deep, e) : mix(aa(e - deep), aa(darkness - 0.5 - deep), crowded));
+    body3 = mix(body3, PAPER, wiped);
+    body3 = mix(body3, INK, drawn);
+    if (id == IRON && uDawn.y > 0.0) {
+      // The bar as it was in the last scene, turning into ink.
+      float y = (p.y - uBar.x) / 0.0165;
+      float shade_ = 0.10 + 0.62 * pow(max(0.0, 1.0 - abs(y - 0.42) * 1.15), 2.0) + 0.10 * smoothstep(-0.4, -0.9, y);
+      vec3 steel = vec3(0.93, 0.95, 1.0) * shade_ * (0.55 + 0.45 * exp(-sp.x * sp.x * 2.2));
+      body3 = mix(body3, pow(steel, vec3(2.2)), step(wob.b, uDawn.y * 1.4 - 0.2) * night);
+    }
   }
-  bool skin = id == ARM || id == HAND || id == LEG || id == HEAD;
-  if (id == SLEEVE) { origin = uShoulder[side]; axis = uUpper[side]; }
-  else if (id == ARM) { origin = uElbow[side]; axis = dot(p - origin, uFore[side]) > 0.0 ? uFore[side] : uUpper[side]; }
-  else if (id == HAND) { origin = uHand[side]; axis = uHandDir[side]; }
-  else if (id == SHORTS) { origin = uHipJoint[side]; axis = uThigh[side]; }
-  else if (id == LEG) { origin = uKnee[side]; axis = dot(p - origin, uShank[side]) > 0.0 ? uShank[side] : uThigh[side]; }
-  else if (id == SHOE) { origin = uAnkle[side]; axis = normalize(uToe[side] + 0.3 * uSole[side]); }
-  else if (id == HEAD) { origin = uHead; axis = normalize(uHeadUp + uHeadFront * 0.5); }
-  else if (id == HAIR) { origin = uHead; axis = normalize(uHeadFront - uHeadUp * 0.3); }
-  else if (id == IRON) { origin = vec3(0.0); axis = p.y > uBar.x - 0.03 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0); bend = 0.0; }
-  else if (id == STEP) { origin = vec3(0.0); axis = normalize(vec3(0.2, 1.0, 0.0)); bend = 0.0; }
-  float u = dot(p - origin, axis);
-
-  float key = dot(a.xyz, uLight);
-  float tone = smoothstep(-0.05, 0.8, key) * smoothstep(0.1, 0.55, b.y);
-  tone *= mix(0.45, 1.0, smoothstep(0.2, 0.75, b.z));
-  vec3 rimDir = normalize(uCamX * 0.78 + vec3(0.0, 0.42, 0.0) + uCamZ * 0.42);
-  float rim = smoothstep(0.5, 0.8, dot(a.xyz, rimDir)) * smoothstep(0.3, 0.6, b.z) * mix(0.55, 1.0, night);
-
-  vec3 base = PAPER;
-  // Lines a hand would add: seams, folds, the face.
-  float drawn = 0.0, wiped = 0.0;
-  if (id == SHIRT) {
-    vec3 q = torsoSpace(p);
-    float ahead_ = dot(a.xyz, uTorsoFront), m = abs(q.x), up_ = q.y + 0.01 * sin(q.x * 40.0);
-    float stretch = uBuild.z * 12.0;
-    // Soft cloth: the front stays light, so chest and belly never read as cut muscle.
-    weight = -0.1 - 0.22 * smoothstep(0.2, 0.7, ahead_);
-    drawn = aak(0.0028 - abs(q.y - hemLine(q.x) - ridden - 0.012), ppm);
-    float collar = length(vec2(q.x, (q.z - 0.004) * 1.05));
-    float open_ = step(0.35, q.y);
-    base = mix(base, SKIN, aak(0.082 - collar, ppm) * open_);
-    drawn = max(drawn, aak(0.0034 - abs(collar - 0.082), ppm) * open_);
-    if (ahead_ > -0.1) {
-      // The cloth pulls from the armpits, and across the belly.
-      drawn = max(drawn, stroke(vec2(q.x, up_), vec2(0.142, 0.345), vec2(0.07, 0.25 - 0.03 * stretch), 0.0062, ppm));
-      drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.14, 0.35), vec2(0.06, 0.29 - 0.05 * stretch), 0.0062, ppm));
-      drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.146, 0.29), vec2(0.095, 0.21), 0.0052, ppm));
-      drawn = max(drawn, stroke(vec2(q.x, up_), vec2(0.158, 0.05), vec2(0.075, 0.018), 0.0056, ppm));
-      drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.158, 0.07), vec2(0.09, 0.03), 0.0056, ppm));
-      drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.15, 0.0), vec2(0.06, -0.026), 0.005, ppm));
-    } else {
-      drawn = max(drawn, stroke(vec2(m, up_), vec2(0.13, 0.34), vec2(0.04, 0.27), 0.006, ppm));
-      drawn = max(drawn, stroke(vec2(q.x, up_), vec2(0.14, 0.06), vec2(0.03, 0.015), 0.006, ppm));
-      drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.13, 0.1), vec2(0.05, 0.03), 0.005, ppm));
-    }
-  } else if (id == SLEEVE) {
-    weight = -0.1;
-    drawn = aak(0.0028 - abs(u - SLEEVE_END + 0.014), ppm);
-  } else if (id == ARM || id == LEG) {
-    base = SKIN;
-    if (id == LEG && axis == uShank[side]) {
-      float sock = aak(u - 0.262, ppm);
-      base = mix(base, PAPER, sock);
-      drawn = aak(0.0026 - abs(u - 0.262), ppm);
-    }
-  } else if (id == HAND) {
-    base = SKIN;
-    vec3 h = handSpace(p, side, out_);
-    float gap = abs(h.x - floor(h.x / 0.021 + 0.5) * 0.021);
-    drawn = aak(0.0022 - gap, ppm) * step(abs(h.x), 0.034) * step(uBuild.y > 0.5 ? -0.012 : 0.024, h.y);
-  } else if (id == SEAT || id == SHORTS) {
-    weight = 0.56;
-    if (id == SHORTS) {
-      vec3 s = bone(p, origin, axis, uThighFront[side], out_);
-      // A stripe down the side says which way the leg points.
-      wiped = aak(0.0085 - abs(s.z + 0.004), ppm) * step(0.0, s.x);
-      wiped = max(wiped, aak(0.002 - abs(u - SHORTS_END + 0.02), ppm));
-    }
-  } else if (id == SHOE) {
-    vec3 s = shoeSpace(p, side, out_);
-    float sole = aak(0.023 - s.y, ppm);
-    weight = mix(0.58, -1.0, sole);
-    drawn = aak(0.0022 - abs(fract(s.z / 0.024) - 0.5) * 0.024, ppm) * step(s.y, 0.008) * step(0.45, -dot(a.xyz, uSole[side]));
-    wiped = aak(0.0026 - abs(fract((s.z - 0.02) / 0.022) - 0.5) * 0.022, ppm) * step(abs(s.x), 0.02) * step(0.02, s.z) * step(s.z, 0.09) * step(0.05, s.y);
-  } else if (id == HEAD) {
-    base = SKIN;
-    vec3 v = headSpace(p);
-    float mx = abs(v.x), grit = uFace.x, smile = uFace.y;
-    weight = -0.12 * smoothstep(0.0, 0.04, v.z);
-    if (v.z > 0.012 && v.y > -0.1) {
-      vec2 e = vec2(mx, v.y);
-      drawn = stroke(e, vec2(0.015, 0.031 - 0.011 * grit), vec2(0.052, 0.034 + 0.004 * grit), 0.0058, ppm);
-      drawn = max(drawn, stroke(e, vec2(0.02, 0.012 - 0.004 * grit), vec2(0.048, 0.008 + 0.002 * grit), 0.004, ppm));
-      drawn = max(drawn, aak(0.0068 * (1.0 - smoothstep(0.3, 0.6, grit)) - length(e - vec2(0.033, 0.0065)), ppm));
-      drawn = max(drawn, stroke(vec2(-v.x * out_, v.y), vec2(-0.006, -0.036), vec2(0.014, -0.032), 0.0036, ppm));
-      float bow = -0.064 + smile * 9.0 * mx * mx - grit * 4.0 * mx * mx;
-      float wide_ = 0.021 + 0.005 * smile + 0.004 * grit;
-      drawn = max(drawn, aak(0.0021 + 0.0055 * grit * (1.0 - pow(mx / wide_, 2.0)) - abs(v.y - bow), ppm) * step(mx, wide_));
-      wiped = aak(0.0036 * (1.0 - pow(mx / (wide_ * 0.85), 2.0)) - abs(v.y - bow), ppm) * step(mx, wide_ * 0.85) * smoothstep(0.5, 0.8, grit);
-    }
-  } else if (id == HAIR) {
-    weight = 1.5;
-    vec3 h = headSpace(p);
-    // A few strands catch the light.
-    float strand = abs(fract((h.x + h.y * 0.35) / 0.021) - 0.5) * 0.021;
-    wiped = aak(0.0024 - strand, ppm) * step(0.5, N(vec2(h.x * 3.0, 0.4)).a) * smoothstep(0.55, 0.62, key) * step(0.045, h.y);
-  } else if (id == IRON) {
-    weight = mix(0.42, -0.25, night);
-  } else if (id == STEP) {
-    weight = -0.05;
-  }
-
-  float stripe = u / uPen.x + dot(a.xyz, axis) * bend;
-  float saw = abs(fract(stripe) - 0.5) * 2.0;
-  // Where strokes would fall closer than the pen is wide, the inker fills in.
-  float crowded = step(0.27, fwidth(stripe));
-  float patch_ = N(vec2(u, dot(p - origin, uCamX)) * 0.55 + float(id) * 0.13).r;
-  float feather = id == IRON ? 0.0 : mix(0.18, 0.95, smoothstep(0.36, 0.62, patch_));
-  float darkness = 1.0 - max(tone, rim * 0.96) + weight + uPen.z * 0.06;
-  // A white shirt stays white however he bends: only the edges that turn from the eye take ink.
-  if (id == SHIRT || id == SLEEVE) darkness = min(darkness, mix(id == SLEEVE ? 0.2 : 0.8, -0.12, smoothstep(0.3, 0.72, dot(a.xyz, -rd))));
-  float e = darkness - 0.5 - feather * (saw - 0.5) + (wob.g - 0.5) * 0.25;
-  // The strokes jump at the knee and the elbow; no gradient to go by there.
-  bool joint = (id == ARM && abs(dot(p - origin, uFore[side])) < 2.0 * mpp) || (id == LEG && abs(dot(p - origin, uShank[side])) < 2.0 * mpp);
-  float black = joint ? step(0.0, e) : mix(aa(e), aa(darkness - 0.5), crowded);
-  vec3 body3 = mix(base, skin ? SHADE : INK, black);
-  // On skin the first shadow is brown, and only the deepest one is ink. Never on the face: ink there reads as a beard.
-  float deep = id == HAND ? 0.62 : 0.5;
-  if (skin && id != HEAD) body3 = mix(body3, INK, joint ? step(deep, e) : mix(aa(e - deep), aa(darkness - 0.5 - deep), crowded));
-  body3 = mix(body3, PAPER, wiped);
-  body3 = mix(body3, INK, drawn);
 
   // Contours. Outside: angular distance to the form in front. Inside: how far the surface has turned away.
   float facing = max(dot(a.xyz, -rd), 0.0);
-  float inside = facing * facing * (id == IRON ? 0.012 : 0.03) / mpp;
+  // His chest when he sits, and the top of the blanket, are all turned away: there the line keeps to the very edge.
+  float inside = facing * facing * (id == IRON ? 0.012 : soft || (id == SHIRT && awake) ? 0.14 : 0.03) / mpp;
   float outside = b.x * uLens.x * uRes.y * 0.5;
   float shaded = smoothstep(0.35, -0.5, key);
   float pen = uPen.y * mix(0.55, 1.5, max(shaded, smoothstep(0.45, 0.7, wob2.r)));
@@ -380,28 +431,35 @@ void main() {
   float gutter = uPen.y * mix(0.1, 0.9, smoothstep(-0.7, 0.3, lee));
   gutter *= smoothstep(0.16, 0.24, length(p - uHead));
   if (!body0) gutter = uPen.y * mix(0.0, 1.05, night);
+  gutter *= 1.0 - uDawn.y;
   // Broad surfaces turn slowly, so sharpen by the real gradient or the edge greys out.
   // A sleeve seen along the arm is all edge, and would fill up.
   float turnedAway = pen * (id == IRON ? 0.55 : id == SLEEVE ? 0.4 : 0.8) - inside;
   // Flat faces turn away all at once, so they have no such line.
-  bool flat_ = id == STEP || (id == IRON && p.y < 0.08);
+  bool flat_ = (id == BED && !soft) || (id == IRON && p.y < 0.08);
   float inner = flat_ ? 0.0 : clamp(turnedAway / clamp(fwidth(turnedAway), 0.004, 1.0) + 0.5, 0.0, 1.0) * solid;
-  float outer = clamp(pen * 0.9 - outside + 0.5, 0.0, 1.0);
-  float halo = clamp(pen * 0.9 + gutter - outside + 0.5, 0.0, 1.0);
-  float rimLine = 1.0 - smoothstep(0.2, 0.6, rim) * night;
+  // Between two folds the distance hardly changes; without this the line there would be a grey cloud.
+  float steep = clamp(length(vec2(dFdx(outside), dFdy(outside))), 0.08, 1.0);
+  float outer = clamp((pen * 0.9 - outside) / steep + 0.5, 0.0, 1.0);
+  float halo = clamp((pen * 0.9 + gutter - outside) / steep + 0.5, 0.0, 1.0);
+  float rimLine = soft ? 1.0 : 1.0 - smoothstep(0.2, 0.6, rim) * night;
 
-  // Draw-in: contours run ahead of the blacks, down from the bar.
-  float away = max(uBar.x - p.y, 0.0) * 0.75 + (wob.r - 0.5) * 0.35;
-  float lineIn = aa(draw * 2.6 - away);
-  float fillIn = aa(draw * 2.4 - 0.35 - away);
-  vec3 onBody = mix(ground, body3, fillIn);
-  onBody = mix(onBody, INK, inner * rimLine * lineIn);
-  col = mix(col, onBody, solid * max(fillIn, lineIn));
-  float begun = step(0.001, draw);
-  col = mix(col, PAPER, halo * begun * (body0 ? fillIn : 1.0));
-  col = mix(col, INK, outer * begun * (body0 ? lineIn : 1.0));
-
+  // Without the lamp he is only a shape in front of the doorway.
+  if (awake) body3 = mix(INK, body3, uGlow.x);
+  col = mix(col, mix(body3, INK, inner * rimLine), solid);
+  col = mix(col, PAPER, halo * (awake ? uGlow.x : 1.0));
+  col = mix(col, INK, outer);
   if (uPanel.z > 0.0) col = mix(col, PAPER, rain(sp, 0.0));
+  if (awake) {
+    // The dark keeps the corner where the words are.
+    float corner = max(sp.x - uTown.z, sp.y - uTown.w) + (N(vec2(sp.x * 0.3, sp.y * 1.3)).b - 0.5) * 0.05;
+    col = mix(col, INK, aa(-corner));
+  }
+
+  if (uGlow.z > 0.0) {
+    vec2 q = abs(sp.x - uEyes.x) < abs(sp.x - uEyes.z) ? sp - uEyes.xy : sp - uEyes.zw;
+    col = mix(col, vec3(0.915), aak(uGlow.z - length(q), uRes.y));
+  }
 
   float alpha = 1.0;
   if (framed) {

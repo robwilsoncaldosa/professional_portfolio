@@ -1,350 +1,392 @@
-import { Color, PerspectiveCamera, Scene, Vector2, Vector3, type Material, type WebGLRenderTarget } from 'three';
+import { BufferGeometry, Color, Mesh, PerspectiveCamera, Scene, Vector3, type WebGLRenderTarget } from 'three';
 import type { EpisodeFactory, Frame } from '../types';
 import { createRideAudio, type RideSound } from './ride/audio';
-import { createBike } from './ride/bike';
-import { RoadPath, Spring, clamp, ease, fallBehind, mix, placeCamera } from './ride/motion';
+import { createBike, type Bike } from './ride/bike';
+import { SET_OFF, Spring, clamp, climb, ease, lampInView, mix, overBay, pastHelmet, placeCamera, wayAt } from './ride/motion';
 import { createPost } from './ride/post';
-import { createRider } from './ride/rider';
-import { LAMP_GAP, PARKED, STREET_LIGHTS, createUniforms } from './ride/shared';
+import { createRider, type Rider } from './ride/rider';
+import { LAMP_GAP, LAST, PARKED, PORT_END, PORT_GAP, PORT_LAMP, ROAD, UNDER } from './ride/route';
+import { createUniforms } from './ride/shared';
 import { createSky, paintBrushTexture } from './ride/sky';
-import { DIRECT_ONLY, createWorld } from './ride/world';
+import { DIRECT_ONLY, createWorld, type World } from './ride/world';
 
-const FAR_AWAY = 1e5;
-/** Cruising speed in m/s: about 48 km/h, which is what this road allows. */
-const CRUISE = 13.2;
-/** Scroll position where the brake comes off. */
-const SET_OFF = 0.135;
+/** Riding speed in m/s: about 36 km/h, which is plenty between houses and water. */
+const CRUISE = 10;
+/** What holding adds. */
+const MORE = 5.5;
+/** How much of the story he may ride ahead of the scroll. */
+const AHEAD = 0.10;
+/** Everything after this point in the entrance belongs to the engine. */
+const IGNITION = 0.30;
 
 const tone = (hex: string, k: number) => new Color(hex).multiplyScalar(k);
 const LIGHT = {
-  street: { key: tone('#ff8238', 2.4), low: tone('#2a2050', 0.95), mid: tone('#5f4a86', 1.0), top: tone('#b48aa8', 1.15) },
-  dusk: { key: tone('#ff8238', 2.7), low: tone('#38265e', 1.0), mid: tone('#7d5a9c', 1.15), top: tone('#e39aa6', 1.35) },
-  night: { key: tone('#5e6fc4', 0.45), low: tone('#0b1330', 1.0), mid: tone('#233868', 1.0), top: tone('#46629f', 1.1) },
+  dusk: { key: tone('#ff9428', 2.4), low: tone('#1f1c56', 1.0), mid: tone('#434a96', 1.05), top: tone('#8790cc', 1.15) },
+  night: { key: tone('#5e6fc4', 0.45), low: tone('#0b1038', 1.0), mid: tone('#22327e', 1.05), top: tone('#4860b8', 1.1) },
 };
 
 export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMotion }) => {
   const low = quality === 'low';
   const shared = createUniforms();
-  const brush = paintBrushTexture(renderer, low);
-  shared.tBrush.value = brush.texture;
   const post = createPost(shared, low);
   const scene = new Scene();
-  const camera = new PerspectiveCamera(40, 1, 0.08, 12000);
-  const bike = createBike(shared);
-  const rider = createRider(bike, bike.material);
-  const sky = createSky(shared);
-  const world = createWorld(shared, low, post.crisp, post.smeared);
-  scene.add(world.group, bike.root, sky.mesh);
-  scene.matrixWorldAutoUpdate = true;
+  const camera = new PerspectiveCamera(40, 1, 0.05, 12000);
+  const black = new Color(0);
+  const clear = new Color();
+  // Built piece by piece in `load`; nothing below runs before that is done.
+  let bike!: Bike;
+  let rider!: Rider;
+  let world!: World;
+  const rubbish: { dispose(): void }[] = [post, shared.tRamp.value];
 
-  const path = new RoadPath(shared.tPath.value.image.data as Float32Array<ArrayBuffer>);
-  const lateral = new Spring(0);
+  const lateral = new Spring(1.3);
   const lean = new Spring(0);
   const pitch = new Spring(0);
   const throttle = new Spring(0);
   const steering = new Spring(0);
+  /** Metres along the road. A spring, so speed never has a corner in it. */
+  const way = new Spring(PARKED);
+  /** The scroll position everything is drawn from: it follows the page, but never jerks. */
+  const place = new Spring(0);
+  let asked = 0;
+  /** How far he has ridden ahead of the scroll, and how fast on his own. */
+  let lead = 0;
+  let own = 0;
+  /** Speed over the ground as shown, always positive. */
   let speed = 0;
-  /** Metres ridden since the brake came off, and in all. */
-  let ridden = 0;
-  let distance = 0;
   let spin = 0;
-  let bayStart = FAR_AWAY;
-  let bayEnd = FAR_AWAY;
-  let before = 0;
   let first = true;
-  let place = 'Pasil';
   let sprayClock = 0;
-  /** Oncoming cars: metres ahead, lane, own speed. */
-  const traffic = [{ s: 150, lane: -5.5, v: 12 }, { s: 330, lane: -5.5, v: 12 }, { s: 480, lane: -5.5, v: 12 }];
-  let jeepWas = 1;
-  const drift = new Vector2();
+  let gust = 0;
+  let minutes = 0;
+  /** Oncoming: metres along the road, own speed. */
+  const traffic = [{ s: 150, v: 6, size: 1 }, { s: 236, v: 8, size: 1 }, { s: 318, v: 7, size: 1 }, { s: 430, v: 6.5, size: 1 }];
   const forward = new Vector3();
   const horizon = new Vector3();
-  const sound: RideSound = { speed: 0, gas: 0, running: 0, street: 1, away: 0, passes: 0, passSide: 0, passGain: 0 };
+  const sound: RideSound = { speed: 0, gas: 0, running: 0, port: 1, water: 0, gone: 0, visor: 0, under: 0, passes: 0, passGain: 0 };
 
-  /** Scroll sets the least he has ridden; from there the scooter rides by itself. */
-  const least = (p: number) => 42 * ease(SET_OFF, 0.235, p) + 70 * clamp((p - 0.225) / 0.08) + (reducedMotion ? Math.max(0, p - 0.28) * 900 : 0);
-
-  function ride(p: number, step: number) {
-    const from = ridden;
-    if (p < 0.32 && p < before) {
-      // Scrolling back brings the street back: what is left to undo shrinks with the scroll.
-      const back = clamp((p - SET_OFF) / Math.max(before - SET_OFF, 1e-4));
-      const extra = Math.min(ridden, 420) - least(before);
-      ridden = least(p) + Math.max(0, extra) * back;
-      before = p;
-      return ridden - Math.min(from, 420);
+  /** The scroll says where on the road he is; between scrolls he rides on by himself, up to a limit. */
+  function ride(p: number, gas: number, dt: number) {
+    const go = ease(SET_OFF, SET_OFF + 0.05, p);
+    const room = wayAt(p + AHEAD * go) - wayAt(p);
+    const goal = (CRUISE + gas * MORE) * go * clamp((room - lead) / 16);
+    own += (goal - own) * (1 - Math.exp(-dt * (goal < own ? 2.2 : 1.3)));
+    lead = clamp(lead + own * dt, 0, room);
+    if (first || reducedMotion) {
+      way.settle(wayAt(p));
+      return 0;
     }
-    before = p;
-    ridden = p <= SET_OFF ? 0 : Math.max(ridden + step, least(p));
-    return ridden - from;
+    const before = way.value;
+    way.step(wayAt(p) + lead, 6.5, 1, dt);
+    return way.value - before;
   }
 
-  /** Talisay waits behind the horizon until the scroll calls it, and ends ahead when the visitor turns back. */
-  function layBay(p: number, moved: number) {
-    bayStart -= moved;
-    bayEnd -= moved;
-    if (p > 0.66) {
-      if (bayEnd < FAR_AWAY / 2 && bayEnd < 60) bayStart = FAR_AWAY;
-      bayEnd = FAR_AWAY;
-      bayStart = Math.min(bayStart, mix(620, -40, clamp((p - 0.66) / 0.10)), p > 0.78 ? -160 : FAR_AWAY);
-    } else if (bayStart > 0) {
-      bayStart = bayEnd = FAR_AWAY;
-    } else {
-      bayEnd = Math.min(bayEnd, mix(620, -60, clamp((0.66 - p) / 0.10)));
-      if (bayEnd < -200) bayStart = bayEnd = FAR_AWAY;
-    }
-    if (bayStart < -4000 && bayStart > -FAR_AWAY) bayStart = -4000;
-    shared.uBay.value.set(bayStart, bayEnd);
-  }
-
-  /** Oncoming cars keep their own pace and come round again far ahead. */
   function drive(p: number, dt: number) {
-    const flowing = p > 0.27 && p < 0.93;
-    traffic.forEach((t, i) => {
-      const was = t.s;
-      t.s -= (speed + t.v) * dt;
-      if (was > 0 && t.s <= 0 && flowing && t.s > -30) {
+    const s = way.value;
+    for (let i = 0; i < traffic.length; i++) {
+      const t = traffic[i];
+      const before = t.s - s;
+      t.s -= t.v * dt;
+      if (t.s < s - 34 - 44 * overBay(p) || t.s < PORT_END + 6 || t.s > s + 270) {
+        t.s = s + 112 + 31 * i;
+        t.size = 0;
+      }
+      if (reducedMotion) t.s = s + 26 + i * 44;
+      if (before > 0 && t.s <= s && !first) {
         sound.passes += 1;
-        sound.passSide = -1;
         sound.passGain = 0.42;
       }
-      if (t.s < -110) t.s = 420 + 70 * i + 60 * Math.sin(distance * 0.37);
-      const mesh = world.cars[i];
-      const s = reducedMotion ? 46 + i * 120 : t.s;
-      mesh.visible = flowing && s > ridden * -1 + PARKED + 24 && s < 600;
-      if (mesh.visible) mesh.rotation.y = Math.PI - path.at(s, t.lane, 0, mesh.position);
-    });
-    // The jeepney keeps its own slower pace in the outer lane while the scroll passes it.
-    const jeepS = mix(46, -30, clamp((p - 0.47) / 0.19)) + (reducedMotion ? 0 : Math.sin(shared.uTime.value * 0.5) * 0.5);
-    world.jeep.visible = p > 0.44 && p < 0.68;
-    if (jeepS <= 0 && jeepWas > 0 && !first) {
-      sound.passes += 1;
-      sound.passSide = 1;
-      sound.passGain = 0.34;
+      // New ones grow in far away, and nobody drives into the port.
+      t.size = Math.min(1, t.size + dt * 1.6);
+      const size = t.size * ease(PORT_END + 8, PORT_END + 22, t.s) * (1 - ease(LAST + 90, LAST + 130, t.s));
+      const mesh = world.others[i];
+      mesh.visible = size > 0.01;
+      if (!mesh.visible) continue;
+      mesh.scale.setScalar(size);
+      mesh.rotation.y = Math.PI - ROAD.at(t.s, -1.42, 0, mesh.position);
     }
-    jeepWas = jeepS;
-    world.jeep.rotation.y = -path.at(jeepS, 5.5, 0, world.jeep.position);
   }
 
-  function light(p: number) {
-    const inside = 1 - ease(PARKED - 16, PARKED + 6, ridden);
-    const night = ease(0.63, 0.86, p);
-    shared.uInside.value = inside;
+  function light(p: number, enter: number, leave: number) {
+    const night = ease(0.34, 0.92, p);
     shared.uNight.value = night;
-    const blend = (key: keyof typeof LIGHT.dusk, target: Color) =>
-      target.copy(LIGHT.dusk[key]).lerp(LIGHT.night[key], night).lerp(LIGHT.street[key], inside);
-    blend('key', shared.uKey.value);
-    blend('low', shared.uShadeLow.value);
-    blend('mid', shared.uShadeMid.value);
-    blend('top', shared.uShadeTop.value);
-    shared.uSun.value.set(0.84, mix(0.16, 0.05, night), -0.54).normalize();
-    shared.uDim.value = Math.pow(1 - 0.86 * ease(0.90, 0.995, p), 1.7);
-    // Ignition: two quick blinks, then steady.
-    const on = p < 0.030 ? 0 : p < 0.036 ? 0.7 : p < 0.042 ? 0.08 : ease(0.042, 0.056, p);
-    shared.uHead.value = on;
-    shared.uDash.value = ease(0.018, 0.030, p);
-    shared.uTail.value = ease(0.024, 0.034, p) * mix(1, 1.5, ease(0.9, 1, p));
+    shared.uKey.value.copy(LIGHT.dusk.key).lerp(LIGHT.night.key, night);
+    shared.uShadeLow.value.copy(LIGHT.dusk.low).lerp(LIGHT.night.low, night);
+    shared.uShadeMid.value.copy(LIGHT.dusk.mid).lerp(LIGHT.night.mid, night);
+    shared.uShadeTop.value.copy(LIGHT.dusk.top).lerp(LIGHT.night.top, night);
+    shared.uSun.value.set(-0.57, mix(0.17, 0.05, night), 0.82).normalize();
+    shared.uLine.value = mix(-4, 12, ease(0, 0.3, night)) + 70 * ease(0.25, 0.85, night);
+    shared.uLamps.value = 0.30 + 0.70 * ease(0.08, 0.36, p);
+    // Out of the black behind the headlight, and back into black round the crossbar.
+    const dusk = ease(IGNITION + 0.08, 0.86, enter);
+    shared.uDim.value = Math.min(dusk * dusk, Math.pow(1 - ease(0.10, 0.88, leave), 1.6)) * mix(1, 0.8, climb(p));
+    shared.uHead.value = ease(0.13, 0.18, enter);
+    // The screens go out early on the way to the bar, so that nothing outshines it.
+    shared.uDash.value = ease(IGNITION, IGNITION + 0.08, enter) * (1 - ease(0.16, 0.46, leave));
+    shared.uTail.value = ease(IGNITION, IGNITION + 0.12, enter);
+    shared.uBar.value = ease(0.30, 0.90, leave);
   }
 
   function update(frame: Frame) {
-    const p = clamp(frame.progress);
     const dt = reducedMotion ? 0 : frame.dt;
-    const go = ease(SET_OFF, 0.24, p);
+    // Somebody took a short cut through the page: start from there, do not fly there.
+    if (Math.abs(frame.progress - asked) > 0.2) first = true;
+    asked = frame.progress;
+    if (first || reducedMotion) place.settle(asked);
+    else place.step(asked, 6.5, 1, dt);
+    const p = clamp(place.value);
+    const { enter, leave } = frame;
     throttle.step(frame.pointer.down && !reducedMotion ? 1 : 0, frame.pointer.down ? 3.2 : 4.4, 1, dt);
+    const go = ease(SET_OFF, SET_OFF + 0.05, p);
     const gas = clamp(throttle.value) * go;
-    const push = reducedMotion ? 0 : clamp(frame.velocity * 2, -1.4, 1.4) + Math.sin(frame.time * 0.23) * 0.7;
-    const goal = go * (CRUISE + push + gas * 6.2);
+    // He is still rolling while the picture closes in on the bar.
+    const moved = ride(p + 0.04 * leave, gas, dt);
+    light(p, enter, leave);
+
     const previous = speed;
-    speed += (goal - speed) * (1 - Math.exp(-dt * (goal < speed ? 1.5 : 1.15)));
-    if (reducedMotion || first) speed = go * CRUISE;
-    // Scrolled back to the store: brakes on.
-    if (go < 0.02) speed *= Math.exp(-dt * 9);
+    // Fast scrolling carries him along faster than anyone should ride; the machine behaves as if it were 65.
+    const pace = 18 * Math.tanh(Math.abs(way.speed) / 18);
+    speed += (pace - speed) * (1 - Math.exp(-dt * 6));
+    if (reducedMotion) speed = go * CRUISE;
     const accel = dt > 0 ? (speed - previous) / dt : 0;
 
-    if (first) before = p;
-    const moved = ride(p, first ? 0 : speed * dt * 1.15);
-    distance += moved;
-    shared.uPasil.value = Math.max(PARKED - ridden, -FAR_AWAY);
-    layBay(p, first ? 0 : moved);
-    path.update(distance, { pasil: shared.uPasil.value, bayStart, bayEnd });
-    shared.tPath.value.needsUpdate = true;
-    light(p);
-
-    // Lane: the middle of the street, then the inner lane past the jeepney, then right; the pointer nudges it.
-    const open = 1 - ease(-40, -4, shared.uPasil.value);
-    const lane = mix(0.95 - 0.45 * go, mix(1.9, 5.0, ease(0.625, 0.69, p) * (frame.aspect < 1 ? 1 - ease(0.72, 0.80, p) : 1)), open);
-    const goalX = lane + frame.pointer.x * mix(0.55 * go, 1.7, open);
+    // The right-hand lane beside the wall; the pointer moves him within it.
+    const goalX = mix(1.3, 1.25, go) + frame.pointer.x * 0.85 * go;
     let sideways = 0;
     if (reducedMotion || first) lateral.settle(goalX);
-    else sideways = lateral.step(goalX, 2.5, 0.82, dt);
-    const head = path.at(0, lateral.value, 0, bike.root.position);
-    const curve = path.curvature();
-    const corner = speed * speed * curve;
-    const goalLean = clamp(Math.atan((corner * 1.25 + sideways * 0.85) / 9.81) + frame.pointer.x * 0.13 * go, -0.55, 0.55);
+    else sideways = lateral.step(goalX, 2.6, 0.82, dt);
+    const s = way.value;
+    const head = ROAD.at(s, lateral.value, 0, bike.root.position);
+    const bend = ROAD.bend(s);
+    const corner = Math.min(speed, 13) ** 2 * bend;
+    const goalLean = clamp(Math.atan((corner * 1.3 + sideways * 0.85) / 9.81) + frame.pointer.x * 0.10 * go, -0.5, 0.5);
     if (reducedMotion || first) lean.settle(goalLean);
-    else lean.step(goalLean, 7.5, 0.72, dt);
-    const parked = 1 - go;
-    const goalSteer = curve * 5 * go - lean.speed * 0.05 + frame.pointer.x * 0.30 * parked - 0.16 * parked;
+    else lean.step(goalLean, 7, 0.75, dt);
+    const parked = 1 - clamp(speed / 2.5);
+    const goalSteer = clamp(bend * 5 * (1 - parked), -0.3, 0.3) - lean.speed * 0.05 + (frame.pointer.x * 0.26 - 0.14) * parked;
     if (reducedMotion || first) steering.settle(goalSteer);
     else steering.step(goalSteer, 9, 0.9, dt);
     // Weight goes back under power and dives forward when the throttle shuts.
-    pitch.step(clamp(accel * 0.0075, -0.045, 0.04), 8.5, 0.42, dt);
-    const bump = reducedMotion ? 0 : (Math.sin(distance * 1.9) * 0.0035 + Math.sin(distance * 0.63 + 1) * 0.005) * clamp(speed / 16);
+    pitch.step(clamp(accel * 0.0065, -0.045, 0.04), 8.5, 0.42, dt);
+    const bump = reducedMotion ? 0 : (Math.sin(s * 1.9) * 0.0035 + Math.sin(s * 0.63 + 1) * 0.005) * clamp(speed / 12);
+    // The engine shakes the parked machine when it catches.
+    const cough = reducedMotion ? 0 : Math.sin(enter * 190) * 0.010 * ease(IGNITION, IGNITION + 0.03, enter) * (1 - ease(IGNITION + 0.05, IGNITION + 0.20, enter));
 
-    const slip = Math.atan2(lateral.speed, Math.max(speed, 6)) * go;
+    const slip = clamp(Math.atan2(lateral.speed, Math.max(speed, 6)), -0.3, 0.3) * (1 - parked);
     const face = head + slip;
-    bike.root.rotation.set(0, -face, 0.055 * parked - lean.value, 'YXZ');
+    bike.root.rotation.set(0, -face, 0.055 * parked - lean.value + cough, 'YXZ');
     bike.chassis.rotation.x = pitch.value;
     bike.chassis.position.y = bump - Math.abs(pitch.value) * 0.12;
     bike.steer.rotation.y = -steering.value;
     // Above walking pace the spokes would strobe; past that they turn at a rate the eye can read.
-    spin += Math.min(speed / 0.235, 14) * dt;
+    spin += Math.sign(moved) * Math.min(Math.abs(moved) / 0.235, 14 * dt);
     bike.frontWheel.rotation.x = -spin;
     bike.rearWheel.rotation.x = -spin;
+    bike.clear(ease(0.12, 0.80, leave), frame.aspect);
+
+    // A hand to the chin, the bar snaps shut, the hand goes back to the grip.
+    const visor = ease(0.062, 0.076, p);
     rider.pose({
       lean: lean.value,
-      tuck: 0.07 + gas * 0.16 - pitch.value * 0.9 + (reducedMotion ? 0 : Math.sin(frame.time * 1.3) * 0.006),
-      look: clamp(steering.value * 0.9 + curve * 14 * go + frame.pointer.x * 0.25, -0.6, 0.6),
-      footDown: 1 - ease(SET_OFF + 0.005, 0.180, p),
+      tuck: 0.06 + gas * 0.14 - pitch.value * 0.9 + (reducedMotion ? 0 : Math.sin(frame.time * 1.3) * 0.006),
+      look: clamp(steering.value * 0.9 + bend * 10 * go + frame.pointer.x * 0.25 + 0.42 * (1 - ease(0.08, 0.13, p)), -0.6, 0.6),
+      footDown: reducedMotion ? 1 - go : Math.min(parked, 1 - ease(0.4, 2.0, own)),
+      visor,
+      reach: ease(0.030, 0.050, p) * (1 - ease(0.080, 0.105, p)),
     });
-    bike.material.uniforms.uSignal.value = p > 0.075 && p < 0.16 && (reducedMotion || frame.time % 0.8 < 0.42) ? 1 : 0;
+    bike.root.updateMatrixWorld(true);
+    rider.body.visible = !pastHelmet(p);
+    bike.material.uniforms.uSignal.value = p > 0.085 && p < 0.17 && (reducedMotion || frame.time % 0.8 < 0.42) ? 1 : 0;
 
-    drift.x = (drift.x + Math.sin(head) * moved) % 40000;
-    drift.y = (drift.y - Math.cos(head) * moved) % 40000;
-    shared.uDrift.value.copy(drift);
-    shared.uS.value = distance;
     shared.uTime.value = reducedMotion ? 4 : frame.time;
     shared.uSpeed.value = speed / CRUISE;
     shared.uBike.value.set(bike.root.position.x, bike.root.position.z, Math.sin(face), Math.cos(face));
 
-    // Lamps alternate sides and swing their light over the bike; in the street the nearest warm bulb does it.
-    const inside = shared.uInside.value;
-    let lampX: number;
-    let lampY = 8;
-    let along: number;
-    let near: number;
-    if (inside > 0.5) {
-      const u = ridden - PARKED;
-      // Parked, it is the bulb across the street that finds his face; the store lights him from behind.
-      const [x, y, at, power] = u < -PARKED + 4 ? ([-2.4, 2.9, -32.6, 0.95] as const) : STREET_LIGHTS.reduce((best, l) => (l[3] / (4 + (l[2] - u) ** 2) > best[3] / (4 + (best[2] - u) ** 2) ? l : best));
-      lampX = x - lateral.value;
-      lampY = y - 0.8;
-      along = at - u;
-      near = ((power * 1.5) / (1 + (lampX * lampX + along * along) * 0.1)) * ease(0.5, 0.8, inside);
-    } else {
-      const id = Math.round(distance / LAMP_GAP);
-      const right = Math.abs(id % 2) === 0;
-      along = LAMP_GAP * id - distance;
-      lampX = (right ? 5.9 : -5.9) - lateral.value;
-      near = Math.exp(-(along * along) / 52) * go * mix(0.55, 1.25, shared.uNight.value) * (1 - ease(0.2, 0.5, inside)) * (right ? 1 : 0.65);
-    }
-    const lampLength = Math.hypot(lampX, lampY, along);
+    // The nearest lamp swings its light over him.
+    const inPort = s < PORT_END;
+    const gap = inPort ? PORT_GAP : LAMP_GAP;
+    const along = (Math.round(s / gap - 0.5) + 0.5) * gap - s;
+    const lampX = (inPort ? PORT_LAMP.lat : -2.05) - lateral.value;
+    const lampY = (inPort ? PORT_LAMP.y : 5.5) - 0.9;
+    const reach = Math.hypot(lampX, lampY, along);
     shared.uLamp.value.set(
-      (Math.cos(head) * lampX + Math.sin(head) * along) / lampLength,
-      lampY / lampLength,
-      (Math.sin(head) * lampX - Math.cos(head) * along) / lampLength,
-      near
+      (Math.cos(head) * lampX + Math.sin(head) * along) / reach,
+      lampY / reach,
+      (Math.sin(head) * lampX - Math.cos(head) * along) / reach,
+      shared.uLamps.value * (inPort ? 62 : 26) / (22 + reach * reach)
     );
 
-    const rush = clamp((speed - 14.5) / 6) * 0.55 + gas * 0.45;
+    const rush = clamp((speed - 11) / 6) * 0.5 + gas * 0.5 * clamp(speed / 8);
     shared.uRush.value = rush;
-    world.streaks.uniforms.uStretch.value = 0.25 + speed * 0.035 + rush * 4.2;
-    world.wind.uniforms.uWind.value = (clamp((speed - 11) / 18) + rush * 0.40) * (1 - ease(0.84, 0.92, p));
-    world.beacon.uniforms.uBeacon.value = ease(0.88, 0.96, p);
-    world.wind.uniforms.uGust.value = distance;
-    world.spray.uniforms.uSpray.value = clamp((speed - 3) / 13) * 0.75 + rush * 0.5;
+    gust += Math.max(0, moved);
+    const calm = 1 - ease(0.02, 0.2, climb(p));
+    world.beads.uniforms.uStretch.value = rush * 1.6 * calm;
+    world.wind.uniforms.uWind.value = (clamp((speed - 9) / 14) + rush * 0.4) * calm * go;
+    world.wind.uniforms.uGust.value = gust;
+    world.spray.uniforms.uSpray.value = clamp((speed - 3) / 12) * 0.7 + rush * 0.5;
     sprayClock += dt * (1.1 + speed * 0.05);
     world.spray.uniforms.uSprayClock.value = sprayClock;
-
     drive(p, dt);
-    const streetHead = path.at(shared.uPasil.value, 0, 0, world.street.position);
-    world.street.visible = shared.uPasil.value > -260;
-    world.street.rotation.y = -streetHead;
-    for (const mesh of world.coast) mesh.visible = ridden > 1 && p < 0.86;
-    for (const mesh of world.bay) mesh.visible = bayStart < 700;
-    // The bridge stays with the start of the ride and sinks slowly into the haze.
-    world.span.visible = p < 0.80;
-    world.span.position.set(-430, 62, 760 + Math.min(ridden * 0.35, 900));
-    world.span.rotation.y = 0.16;
 
-    const cameraS = placeCamera(camera, path, frame, { p, lateral: lateral.value, rush, sway: go, still: reducedMotion, pasil: shared.uPasil.value });
-    post.words(0.62 * (1 - ease(0.27, 0.34, p)), frame.aspect < 1);
-    shared.uCamS.value = cameraS;
+    placeCamera(camera, frame, { p, s, lateral: lateral.value, rush, sway: go, still: reducedMotion, bike });
+    world.lights(shared.uTime.value, camera.position.x, camera.position.z);
     shared.uEye.value.copy(camera.position);
+    post.words(0.62 * (1 - ease(0.27, 0.34, p)) * ease(0.6, 1, enter), frame.aspect < 1);
+
+    // The lamp looks straight into the lens at first; it lets go as the camera leaves its beam.
+    const lamp = lampInView(camera, bike.root);
+    const settle = ease(0.06, 0.28, enter);
+    post.flare(lamp.x, lamp.y, mix(0.30 + 0.05 * ease(0, 0.14, enter), 0.05, settle), enter < 1 || p < 0.2 ? mix(1, 0.7 * lamp.straight ** 26, settle) : 0);
+
+    minutes = 4 + Math.floor(p * 33);
+    shared.uClock.value = 1800 + minutes;
 
     sound.speed = speed;
     sound.gas = gas;
-    sound.running = p > 0.030 ? 1 : 0;
-    sound.street = clamp((shared.uPasil.value + 30) / 60);
-    sound.away = clamp(fallBehind(p) / 80);
-    place = shared.uPasil.value > -12 ? 'Pasil' : bayStart < 0 && bayEnd > 0 ? 'Talisay' : 'SRP';
+    sound.running = enter > IGNITION ? 1 : 0;
+    sound.port = 1 - ease(PORT_END - 14, PORT_END + 50, s);
+    sound.water = ease(PORT_END - 40, PORT_END + 20, s);
+    sound.gone = ease(0.1, 0.9, leave);
+    sound.visor = visor;
+    sound.under = ease(UNDER - 20, UNDER - 8, s) * (1 - ease(UNDER + 12, UNDER + 26, s));
     first = false;
   }
 
+  /** The first picture: parked in the port, the lamp not yet found. */
+  const START: Frame = { time: 0, dt: 0, progress: 0, velocity: 0, enter: 0, leave: 0, next: null, pointer: { x: 0, y: 0, down: false }, width: 16, height: 10, aspect: 1.6 };
+
   let gone = false;
+  /** Remembers what has to be thrown away; if the page has moved on already, that is now. */
+  const keep = <T extends { dispose(): void }>(thing: T) => {
+    if (gone) thing.dispose();
+    else rubbish.push(thing);
+    return thing;
+  };
+  /** Gives the page its next frame before going on. */
+  const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 6));
+  /** Waits until the graphics card has done what it was given, so slow first draws never pile up. */
+  async function settled() {
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    for (let i = 0; i < 60 && fence && !gone; i++) {
+      await breathe();
+      if (gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) break;
+    }
+    gl.deleteSync(fence);
+    await new Promise<void>((resolve) => setTimeout(resolve, 40));
+  }
+
+  /** Draws into a corner of one pixel: shaders and buffers reach the graphics card without costing a frame. */
+  function touch(draw: () => void) {
+    const previous = renderer.getRenderTarget();
+    const automatic = renderer.autoClear;
+    renderer.getClearColor(clear);
+    const alpha = renderer.getClearAlpha();
+    draw();
+    renderer.autoClear = automatic;
+    renderer.setClearColor(clear, alpha);
+    renderer.setRenderTarget(previous);
+  }
+
+  function draw(target: WebGLRenderTarget | null) {
+    renderer.autoClear = true;
+    renderer.setClearColor(black, 0);
+    camera.getWorldDirection(forward);
+
+    shared.uFlip.value = -1;
+    shared.uResolution.value.set(post.mirror.width, post.mirror.height);
+    camera.layers.set(0);
+    horizon.set(camera.position.x + forward.x * 1e4, 0, camera.position.z + forward.z * 1e4).project(camera);
+    post.limitMirror(horizon.y * 0.5 + 0.5);
+    renderer.setRenderTarget(post.mirror);
+    renderer.render(scene, camera);
+    post.smear(renderer);
+
+    shared.uFlip.value = 1;
+    shared.uResolution.value.set(post.scene.width, post.scene.height);
+    camera.layers.enable(DIRECT_ONLY);
+    renderer.setRenderTarget(post.scene);
+    renderer.render(scene, camera);
+
+    renderer.autoClear = false;
+    post.finish(renderer, target);
+  }
+
   return {
-    /** Lets the driver build the shaders in the background instead of stalling the first frame. */
+    /** Builds, compiles and uploads in slices of a few milliseconds, so the scene before this one never stutters. */
     async load() {
-      const previous = renderer.getRenderTarget();
-      renderer.setRenderTarget(post.scene);
-      const materials = [...renderer.compile(scene, camera)];
-      renderer.setRenderTarget(previous);
-      const building = (m: Material) => {
-        const { currentProgram } = renderer.properties.get(m) as { currentProgram?: { isReady(): boolean } };
-        return currentProgram !== undefined && !currentProgram.isReady();
-      };
-      while (!gone && materials.some(building)) await new Promise((resolve) => setTimeout(resolve, 20));
+      const brush = keep(await paintBrushTexture(renderer, low, breathe));
+      shared.tBrush.value = brush.texture;
+      bike = keep(await createBike(shared, breathe));
+      await breathe();
+      rider = keep(createRider(bike, bike.material));
+      const sky = keep(createSky(shared));
+      await breathe();
+      world = keep(await createWorld(shared, low, post.crisp, post.smeared, breathe));
+      scene.add(world.group, bike.root, sky.mesh);
+      if (gone) return;
+
+      update(START);
+      const meshes: Mesh[] = [];
+      scene.traverse((node) => {
+        if (node instanceof Mesh) meshes.push(node);
+      });
+      camera.layers.enable(DIRECT_ONLY);
+      // One material at a time; the driver links them in the background.
+      const seen = new Set<unknown>();
+      const linking: Promise<unknown>[] = [];
+      const spare = new BufferGeometry();
+      for (const mesh of [...meshes, ...post.materials.map((material) => new Mesh(spare, material))]) {
+        if (gone) return;
+        if (seen.has(mesh.material)) continue;
+        seen.add(mesh.material);
+        touch(() => {
+          renderer.setRenderTarget(post.scene);
+          linking.push(renderer.compileAsync(mesh, camera, scene));
+        });
+        await breathe();
+      }
+      await Promise.all(linking);
+      // Then every model once, alone. The first of each material makes the card build a pipeline: those get time.
+      const built = new Set<unknown>();
+      const shown = meshes.map((mesh) => mesh.visible);
+      meshes.forEach((mesh) => (mesh.visible = false));
+      for (let i = 0; i < meshes.length; i++) {
+        if (gone) return;
+        meshes[i].visible = true;
+        touch(() => {
+          renderer.setRenderTarget(post.scene);
+          renderer.render(scene, camera);
+        });
+        meshes[i].visible = false;
+        if (!built.has(meshes[i].material)) await settled();
+        else if (i % 3 === 2) await breathe();
+        built.add(meshes[i].material);
+      }
+      meshes.forEach((mesh, i) => (mesh.visible = shown[i]));
+      if (gone) return;
+      touch(() => draw(post.smearTarget));
+      await settled();
+      first = true;
     },
     resize(width, height) {
       post.resize(width, height);
     },
     update,
     render(target: WebGLRenderTarget | null) {
-      const previousClear = renderer.getClearColor(new Color());
-      const previousAlpha = renderer.getClearAlpha();
-      const previousAuto = renderer.autoClear;
-      renderer.autoClear = true;
-      renderer.setClearColor(0x000000, 0);
-      camera.getWorldDirection(forward);
-
-      shared.uFlip.value = -1;
-      shared.uResolution.value.set(post.mirror.width, post.mirror.height);
-      camera.layers.set(0);
-      horizon.set(camera.position.x + forward.x * 1e4, 0, camera.position.z + forward.z * 1e4).project(camera);
-      post.limitMirror(horizon.y * 0.5 + 0.5);
-      renderer.setRenderTarget(post.mirror);
-      renderer.render(scene, camera);
-      post.smear(renderer);
-
-      shared.uFlip.value = 1;
-      shared.uResolution.value.set(post.scene.width, post.scene.height);
-      camera.layers.enable(DIRECT_ONLY);
-      renderer.setRenderTarget(post.scene);
-      renderer.render(scene, camera);
-
-      renderer.autoClear = false;
-      post.finish(renderer, target);
-      renderer.autoClear = previousAuto;
-      renderer.setClearColor(previousClear, previousAlpha);
+      const automatic = renderer.autoClear;
+      renderer.getClearColor(clear);
+      const alpha = renderer.getClearAlpha();
+      draw(target);
+      renderer.autoClear = automatic;
+      renderer.setClearColor(clear, alpha);
     },
     audio: (context, out) => createRideAudio(context, out, () => sound),
-    readout() {
-      return {
-        speed: `${Math.round(Math.min(70, speed * 3.6))} km/h`,
-        place,
-      };
-    },
+    readout: () => ({ speed: `${Math.round(speed * 3.6)} km/h`, time: `18:${String(minutes).padStart(2, '0')}` }),
     dispose() {
       gone = true;
-      brush.dispose();
-      shared.tRamp.value.dispose();
-      shared.tPath.value.dispose();
-      post.dispose();
-      rider.dispose();
-      bike.dispose();
-      sky.dispose();
-      world.dispose();
+      rubbish.forEach((thing) => thing.dispose());
     },
   };
 };

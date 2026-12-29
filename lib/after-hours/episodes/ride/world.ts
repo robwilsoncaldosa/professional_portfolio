@@ -3,19 +3,25 @@ import {
   BufferAttribute,
   BufferGeometry,
   CustomBlending,
+  DynamicDrawUsage,
   Group,
+  InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
   OneFactor,
   OneMinusSrcAlphaFactor,
+  ShapeUtils,
+  Vector2,
+  Vector3,
   type Material,
-  type Object3D,
   type Texture,
 } from 'three';
-import { AIR, COMMON, LAMP_GAP, PROJECT, ROAD_HALF, STREET_GLOW, STREET_HALF, STREET_LENGTH, alongRoad, celMaterial, glslColor, rawMaterial, type Uniforms } from './shared';
-import { Builder, Kind } from './mesh';
-import { BULB_SPAN, SPAN, bangka, bridge, bulbs, car, fisher, jeepney, lampPost, palm, stall, stiltHouses } from './props';
-import { buildStreet } from './street';
+import { buildBridge, buildDecks, buildPylons, buildWall, buildWires } from './bay';
+import { boat, car, fisher, motorbike, palm, tricycle } from './props';
+import { buildApron, buildMarket, worker } from './port';
+import { APRON, COAST, HALF, HOUSES_END, LAMP_GAP, LAST, PORT_END, PORT_GAP, PORT_LAMP, RAMP_NORTH, RAMP_SOUTH, ROAD, SEA, mapPoint } from './route';
+import { AIR, COMMON, LAMPLIGHT, PROJECT, celMaterial, driven, f, glslColor, placed, rawMaterial, type Uniforms } from './shared';
+import { BEHIND, HOUSES, build, chance, post, potted, rack } from './town';
 
 /** Objects on this layer are left out of the mirrored pass. */
 export const DIRECT_ONLY = 1;
@@ -29,55 +35,32 @@ const paintOver = {
   blendDst: OneMinusSrcAlphaFactor,
 } as const;
 
-/** Distances along the road, dense near the bike and sparse in the haze. */
-function roadStations(low: boolean) {
-  const s: number[] = [];
-  const k = low ? 1.7 : 1;
-  for (let x = -168; x < -24; x += 6 * k) s.push(x);
-  for (let x = -24; x < 60; x += 1.0 * k) s.push(x);
-  for (let x = 60; x < 220; x += 4 * k) s.push(x);
-  for (let x = 220; x <= 850; x += 14 * k) s.push(x);
-  return s;
+/** One copy of a model: where it stands, which way it looks, and the colours it brings. */
+interface Copy {
+  s: number;
+  lat: number;
+  y?: number;
+  /** Extra turn, clockwise from above. */
+  turn?: number;
+  scale?: number;
+  seed: number;
+  a?: string;
+  b?: string;
+  /** World position, for things that do not belong to the street. */
+  at?: readonly [number, number];
 }
 
-type Tint = readonly [number, number, number];
+const rgb = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return [n >> 16, (n >> 8) & 255, n & 255].map((v) => ((v / 255 + 0.055) / 1.055) ** 2.4);
+};
 
-/** Sweep a cross-section of [lateral, height] pairs along the road, from the road outwards. */
-function ribbon(profile: readonly (readonly [number, number])[], stations: readonly number[], tint: Tint | readonly Tint[]) {
-  const position: number[] = [];
-  const normal: number[] = [];
-  const color: number[] = [];
-  const mat: number[] = [];
-  const index: number[] = [];
-  for (let i = 0; i < profile.length - 1; i++) {
-    const [x0, y0] = profile[i];
-    const [x1, y1] = profile[i + 1];
-    const l = Math.hypot(x1 - x0, y1 - y0) || 1;
-    const flip = x1 < x0 ? -1 : 1;
-    const n = [((y0 - y1) / l) * flip, ((x1 - x0) / l) * flip, 0];
-    const shade = (Array.isArray(tint[0]) ? tint[Math.min(i, tint.length - 1)] : tint) as Tint;
-    const start = position.length / 3;
-    stations.forEach((s, k) => {
-      position.push(x0, y0, s, x1, y1, s);
-      for (let j = 0; j < 2; j++) {
-        normal.push(...n);
-        color.push(...shade);
-        mat.push(0.2 + i * 0.07, 0.3, 1, 1);
-      }
-      if (k > 0) {
-        const a = start + k * 2;
-        index.push(a - 2, a - 1, a, a - 1, a + 1, a);
-      }
-    });
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
-  g.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3));
-  g.setAttribute('aTint', new BufferAttribute(new Float32Array(color), 3));
-  g.setAttribute('aMat', new BufferAttribute(new Float32Array(mat), 4));
-  g.setIndex(index);
-  return g;
-}
+
+const WALLS = ['#c78a2c', '#a5432a', '#3d7d4a', '#2c62ac', '#cbb98e', '#8d8894', '#7e3a28', '#d9a640', '#4c86b0', '#b9642c'];
+const TIMBER = ['#6b4a34', '#8a5a38', '#3f6a8c', '#5b4038', '#8c7a5c', '#47725a', '#9a4a2c'];
+const SHIRTS = ['#d23f2c', '#2f6cc0', '#e8b432', '#e6e2ea', '#3f8a52', '#e8742a', '#38406e', '#8c1f2c'];
+const HULLS = ['#e9e6ec', '#2f72b8', '#e0a02a', '#c23c2a', '#2f8f6a', '#e9e6ec'];
+const pick = (list: readonly string[], n: number) => list[Math.floor(chance(n) * list.length)];
 
 const instanced = (geometry: BufferGeometry, count: number) => {
   const g = new InstancedBufferGeometry();
@@ -104,29 +87,82 @@ const quadStrip = (segments: number, count: number) => {
   return g;
 };
 
-/** A clump of grass: nine blades. */
-function tuft() {
-  const b = new Builder();
-  for (let i = 0; i < 9; i++) {
-    const a = i * 2.4;
-    const h = 0.34 + 0.22 * Math.sin(i * 5.3);
-    const x = Math.cos(a) * 0.10;
-    const u = Math.sin(a) * 0.10;
-    b.quad([x * 2.6, h, u * 2.6], [x * 2.6, h, u * 2.6], [x - Math.sin(a) * 0.035, 0, u + Math.cos(a) * 0.035], [x + Math.sin(a) * 0.035, 0, u - Math.cos(a) * 0.035], { color: i % 2 ? '#4a5a3c' : '#38472f', kind: Kind.cloth });
+/** The ground he rides on. Rows are stations along the way, columns run from the houses to the water. */
+function ground(low: boolean) {
+  const position: number[] = [];
+  const road: number[] = [];
+  const index: number[] = [];
+  const step = low ? 3 : 1.5;
+  const rows = Math.round((LAST + 170 - APRON.from) / step);
+  const columns = 5;
+  for (let i = 0; i <= rows; i++) {
+    const s = APRON.from + i * step;
+    const port = s < PORT_END;
+    const left = port ? APRON.left : -4.25;
+    const right = port ? 7.6 : HALF + 0.1;
+    for (let c = 0; c <= columns; c++) {
+      const lat = c === 0 ? left : -3.4 + ((right + 3.4) * (c - 1)) / (columns - 1);
+      position.push(...ROAD.spot(s, lat, 0));
+      road.push(lat, s);
+      if (i > 0 && c > 0) {
+        const a = i * (columns + 1) + c;
+        const b = a - columns - 1;
+        index.push(b - 1, b, a - 1, b, a, a - 1);
+      }
+    }
   }
-  return b.build();
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
+  g.setAttribute('aRoad', new BufferAttribute(new Float32Array(road), 2));
+  g.setIndex(index);
+  return g;
+}
+
+/** Everything on the landward side, down to the far hills. */
+function land() {
+  const outline: Vector2[] = [];
+  for (let s = APRON.from; s <= LAST + 170; s += 4) {
+    const [x, , z] = ROAD.spot(s, s < PORT_END ? APRON.left + 2 : -4);
+    outline.push(new Vector2(x, z));
+  }
+  const [endX] = ROAD.spot(LAST + 170);
+  const [startX] = ROAD.spot(APRON.from, APRON.left);
+  outline.push(new Vector2(endX + 700, 900), new Vector2(endX + 1500, -1500), new Vector2(startX - 60, -1500), new Vector2(startX - 20, -140));
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(outline.flatMap((p) => [p.x, -0.03, p.y])), 3));
+  g.setIndex(ShapeUtils.triangulateShape(outline, []).flat());
+  return g;
+}
+
+/** Water around the eye, dense near it, out to the horizon. */
+function disc() {
+  const position: number[] = [];
+  const index: number[] = [];
+  [0, 8, 20, 50, 120, 300, 900, 3000, 9000].forEach((r, i) => {
+    for (let j = 0; j <= 48; j++) {
+      const a = (j / 48) * Math.PI * 2;
+      position.push(Math.cos(a) * r, 0, Math.sin(a) * r);
+      if (i > 0 && j > 0) {
+        const p = i * 49 + j;
+        index.push(p - 50, p - 49, p - 1, p - 49, p, p - 1);
+      }
+    }
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
+  g.setIndex(index);
+  return g;
 }
 
 const ROAD_VERTEX = /* glsl */ `
 ${COMMON}
 ${PROJECT}
+in vec2 aRoad;
 out vec2 vRoad;
 out vec3 vWorld;
 void main() {
-  vRoad = position.xz;
-  // The street ends at the quay; nothing is paved beyond it.
-  if (position.z < uPasil - ${(STREET_LENGTH - 1).toFixed(1)}) vRoad.x = 0.0;
-  vWorld = roadPos(position.z, vRoad.x, 0.0);
+  vRoad = aRoad;
+  vWorld = position;
   gl_Position = project(vWorld);
 }
 `;
@@ -134,7 +170,7 @@ void main() {
 const ROAD_FRAGMENT = /* glsl */ `
 ${COMMON}
 ${AIR}
-${STREET_GLOW}
+${LAMPLIGHT}
 in vec2 vRoad;
 in vec3 vWorld;
 uniform sampler2D tCrisp, tSmear;
@@ -143,60 +179,45 @@ layout(location = 1) out vec4 gInfo;
 void main() {
   float lat = vRoad.x;
   float s = vRoad.y;
-  float sa = s + uS;
   vec3 toEye = uEye - vWorld;
   float far = length(toEye);
   vec3 V = toEye / far;
   vec2 uv = gl_FragCoord.xy / uResolution;
 
-  // Dragged brushwork along the direction of travel.
-  float drag = texture(tBrush, vec2(sa * 0.0105, lat * 0.115 + 0.2)).g;
-  float fine = texture(tBrush, vec2(sa * 0.034 + 0.4, lat * 0.36)).g;
-  float pools = texture(tBrush, vec2(sa * 0.0062 + 0.31, lat * 0.034 + 0.45)).r;
-  float street = 1.0 - smoothstep(-0.15, 0.15, s - uPasil + (fine - 0.5) * 0.7);
-  // Hand-poured concrete in the street: rounder marks, no direction of travel.
-  float trowel = street > 0.0 ? valueNoise(vec2(lat, sa) * 1.1) * 0.6 + valueNoise(vec2(lat, sa) * 3.7) * 0.4 : 0.5;
-  float grain = mix((drag - 0.5) * 0.65 + (fine - 0.5) * 0.35, (trowel - 0.5) * 0.42, street);
+  // Dragged brushwork along the direction of travel, rounder marks on the port's concrete.
+  float port = 1.0 - smoothstep(-0.4, 0.4, s - ${f(PORT_END)});
+  float drag = texture(tBrush, vec2(s * 0.0105, lat * 0.115 + 0.2)).g;
+  float fine = texture(tBrush, vec2(s * 0.034 + 0.4, lat * 0.36)).g;
+  float pools = texture(tBrush, vec2(s * 0.0062 + 0.31, lat * 0.034 + 0.45)).r;
+  float trowel = valueNoise(vec2(lat, s) * 1.1) * 0.6 + valueNoise(vec2(lat, s) * 3.7) * 0.4;
+  float grain = (trowel - 0.5) * mix(0.30, 0.42, port) + (drag - 0.5) * 0.08 * (1.0 - port);
   vec3 ambient = mix(uShadeMid, uShadeTop, 0.35);
-  vec3 stone = mix(${glslColor('#1f2439')}, ${glslColor('#2a314b')}, cut(grain, 0.02));
-  stone = mix(stone, ${glslColor('#161a2b')}, cut(-grain, 0.13));
-  float edge = abs(lat);
-  // Slabs with a joint every few metres and a drain along each wall.
-  float joint = min(abs(mod(s - uPasil, 4.2) - 2.1), abs(lat - 0.4));
-  vec3 slab = mix(${glslColor('#33303c')}, ${glslColor('#3d3a46')}, soft(grain, 0.02, 0.05));
-  slab *= 1.0 - 0.55 * (1.0 - smoothstep(0.012, 0.026, joint));
-  slab *= mix(1.0, 0.55, soft(edge, ${(STREET_HALF - 0.42).toFixed(2)}, 0.03) * (1.0 - soft(edge, ${(STREET_HALF - 0.16).toFixed(2)}, 0.03)));
-  stone = mix(stone, slab, street);
-  stone *= mix(1.0, 0.74, soft(edge, 7.45, 0.06) * (1.0 - street));
+  vec3 stone = mix(${glslColor('#2b2d3c')}, ${glslColor('#34374a')}, soft(grain, 0.02, 0.03));
+  stone = mix(stone, ${glslColor('#232534')}, soft(-grain, 0.10, 0.03));
+  // Old repairs, square cut, and a drain along the houses.
+  vec2 cell = floor(vec2((lat + 9.0) / 2.6, s / 7.0));
+  float patched = step(0.80, hash21(cell)) * step(0.12, fract(s / 7.0)) * step(fract(s / 7.0), 0.75);
+  stone = mix(stone, ${glslColor('#23212f')}, patched * 0.8);
+  stone *= mix(1.0, 0.45, soft(-lat, 3.02, 0.03) * (1.0 - soft(-lat, 3.28, 0.03)));
+  stone = mix(stone, ${glslColor('#5b5664')} * (0.9 + grain), soft(-lat, 3.28, 0.03));
+  float joint = min(abs(mod(s, 6.4) - 3.2), abs(mod(lat + 60.0, 5.2) - 2.6));
+  vec3 slab = mix(${glslColor('#35333f')}, ${glslColor('#454250')}, soft(grain, 0.02, 0.05));
+  slab *= 1.0 - 0.55 * (1.0 - smoothstep(0.018, 0.034, joint));
+  stone = mix(stone, slab, port);
 
-  // Lane paint, worn by tyres.
+  // A worn line down the middle, a yellow edge along the quay.
   float px = fwidth(lat) + 0.004;
-  float wear = 0.55 + 0.45 * cut(fine + drag * 0.5, 0.62);
-  // Two lanes each way: solid edges, a double line in the middle, dashes between lanes.
-  float side = 1.0 - smoothstep(0.06, 0.06 + px, abs(edge - 7.2));
-  float middle = 1.0 - smoothstep(0.05, 0.05 + px, abs(edge - 0.13));
-  float dash = (1.0 - smoothstep(0.06, 0.06 + px, abs(edge - 3.66))) * cut(0.5 - abs(fract(sa / 9.0) - 0.5) - 0.30, 0.0);
-  float paint = max(max(side, middle), dash) * wear * (1.0 - street) * smoothstep(9.0, 14.0, s - uPasil);
-  vec3 body = mix(stone, mix(${glslColor('#b9b2c4')}, ${glslColor('#d0a050')}, middle), paint * 0.85);
-  vec3 lit = ambient * mix(1.0, 0.80, street);
+  float wear = cut(fine + drag * 0.5, 0.58);
+  float middle = (1.0 - smoothstep(0.05, 0.05 + px, abs(lat))) * step(0.45, fract(s / 6.0)) * (1.0 - port);
+  float edge = (1.0 - smoothstep(0.09, 0.09 + px, abs(lat - 6.4))) * port;
+  float paint = max(middle, edge) * (0.35 + 0.65 * wear);
+  vec3 body = mix(stone, mix(${glslColor('#c9c3cf')}, ${glslColor('#d9a02c')}, port), paint * 0.8);
 
-  // Lamp pools: two flat rings with ragged edges, from alternating sides.
-  float lampAt = sa / ${LAMP_GAP.toFixed(1)};
-  float lampId = floor(lampAt + 0.5);
-  float gap = abs(lampAt - lampId) * ${LAMP_GAP.toFixed(1)};
-  float lampSide = mod(lampId, 2.0) < 0.5 ? 1.0 : -1.0;
-  float ring = 1.0 - length(vec2(gap / 8.2, (lat - lampSide * 5.4) / 5.6)) + grain * 0.05;
-  float lampLight = (0.35 * soft(ring, 0.16, 0.09) + 0.5 * soft(ring, 0.52, 0.11)) * (1.0 - street) * smoothstep(8.0, 16.0, s - uPasil);
-  lit += ${glslColor('#ffb566')} * lampLight * mix(0.8, 3.4, uNight);
-  if (street > 0.0) {
-    float glow = streetGlow(vec3(lat, 0.0, s - uPasil), vec3(0.0, 1.0, 0.0)) + grain * 0.12;
-    float pool = 0.30 * soft(glow, 0.14, 0.05) + 0.55 * soft(glow, 0.30, 0.05) + 0.75 * soft(glow, 0.52, 0.06);
-    lit += ${glslColor('#ffb566')} * 2.3 * pool * street;
-    lampLight = max(lampLight, pool * 0.6 * street);
-  }
-  // Stalls throw their light over the shoulder.
-  float feast = bayAt(s) * soft(1.0 - (lat + 8.0) / 5.5 + grain * 0.1, 0.45, 0.16) * smoothstep(0.72, 0.3, abs(fract(sa / 17.0) - 0.5) * 2.0);
-  lit += ${glslColor('#ffb566')} * 1.5 * feast;
+  float glow = lampGlow(vec3(lat, 0.0, s)) + grain * 0.16 * uLamps;
+  float pool = 0.30 * soft(glow, 0.14, 0.04) + 0.55 * soft(glow, 0.27, 0.05) + 0.75 * soft(glow, 0.42, 0.06);
+  // Doors and shop fronts throw their own light over the sill.
+  float door = step(-3.6, lat) * soft(1.0 - (lat + 4.0) / 3.2 + grain * 0.3, 0.45, 0.10) * step(0.45, hash11(floor(s / 5.7) + 3.0)) * soft(1.0 - abs(fract(s / 5.7) - 0.5) * 2.0, 0.42, 0.10) * (1.0 - port) * step(s, ${f(HOUSES_END)});
+  vec3 lit = ambient + SODIUM * (2.5 * pool + 1.6 * door * uLamps);
 
   // Headlight on the ground ahead of the bike.
   vec2 q = vWorld.xz - uBike.xy;
@@ -205,27 +226,26 @@ void main() {
   float spread = 0.36 + 0.17 * max(along, 0.0);
   float beam = smoothstep(0.55, 1.35, along) * exp(-max(along - 1.0, 0.0) * 0.10) * exp(-across * across / (spread * spread) * 1.7);
   beam = (0.35 * soft(beam + grain * 0.07, 0.16, 0.08) + 0.65 * soft(beam + grain * 0.10, 0.48, 0.12)) * uHead;
-  lit += ${glslColor('#dce8ff')} * beam * mix(mix(1.6, 4.6, uNight), 3.0, street) * (1.0 - 0.6 * paint);
+  lit += ${glslColor('#fff0d6')} * beam * mix(1.6, 4.2, uNight) * (1.0 - 0.6 * paint);
   float glowBack = exp(-pow((along + 1.6) / 0.9, 2.0) - pow(across / 0.55, 2.0)) * uTail;
   lit += vec3(1.0, 0.03, 0.03) * 4.0 * soft(glowBack + grain * 0.2, 0.35, 0.18);
 
   // Lit patches lose their brush contrast, otherwise the strokes read as fur.
-  body = mix(body, mix(${glslColor('#262c44')}, ${glslColor('#3a3742')}, street), clamp(lampLight * 1.3 + beam, 0.0, 1.0) * 0.72 * (1.0 - paint));
+  body = mix(body, ${glslColor('#383440')}, clamp(pool * 0.8 + beam, 0.0, 1.0) * 0.7 * (1.0 - paint));
   vec3 color = body * lit;
 
   // Wet film: the mirrored world, crisp in puddles, dragged into streaks elsewhere.
-  float puddle = soft(pools + grain * 0.16, 0.54, 0.02) * (1.0 - 0.25 * street);
+  float puddle = soft(pools + grain * 0.16 + 0.05 * port, 0.54, 0.02);
   float strands = valueNoise(vec2(uv.x * uResolution.x / uResolution.y * 74.0, uv.y * 3.1)) * 0.6 + valueNoise(vec2(uv.x * uResolution.x / uResolution.y * 210.0, uv.y * 7.0 + 9.0)) * 0.4;
-  float ripple = (fine - 0.5) * 0.006 + (strands - 0.5) * 0.008;
+  float ripple = (trowel - 0.5) * 0.006 + (strands - 0.5) * 0.008;
   vec3 smear = texture(tSmear, vec2(uv.x + ripple * 1.2, uv.y)).rgb;
-  // Dull sky sinks into the asphalt; lamps, sun and LEDs keep their punch.
   float glare = max(smear.r, max(smear.g, smear.b));
   float hot = smoothstep(0.35, 1.2, glare);
-  smear *= mix(0.34, 1.25, hot) * mix(1.0, 0.55 + 0.90 * soft(strands, 0.5, 0.12), 0.25 + 0.75 * hot);
-  vec3 crisp = texture(tCrisp, vec2(uv.x + ripple * 0.18, uv.y + (drag - 0.5) * 0.006)).rgb;
+  smear *= mix(0.30, 1.25, hot) * mix(1.0, 0.55 + 0.90 * soft(strands, 0.5, 0.12), hot);
+  vec3 crisp = texture(tCrisp, vec2(uv.x + ripple * 0.18, uv.y + (trowel - 0.5) * 0.006)).rgb;
   float graze = pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0);
-  float film = mix(0.30, 0.88, graze) * mix(0.86, 1.0, puddle);
-  film *= mix(1.0, 0.80, street);
+  // The port is hosed down all day; the street only shines where water stands.
+  float film = mix(0.30, 0.88, graze) * mix(mix(0.55, 0.92, port), 1.0, puddle);
   vec3 wet = mix(smear, crisp * 0.55, puddle * 0.62);
   color = color * (1.0 - film * 0.45) + wet * film * (1.0 - paint * 0.35);
 
@@ -233,7 +253,7 @@ void main() {
   float under = exp(-pow(along / 0.86, 4.0) - pow(across / 0.24, 2.0));
   color *= 1.0 - 0.82 * soft(under + grain * 0.1, 0.42, 0.16);
 
-  color = mix(color, haze(-V), 1.0 - exp(-far * 0.0024));
+  color = mix(color, haze(-V), 1.0 - exp(-far * 0.0016));
   gColor = vec4(color * uDim, 1.0);
   gInfo = vec4(0.5, 0.5, 0.02, 0.0);
 }
@@ -244,7 +264,7 @@ ${COMMON}
 ${PROJECT}
 out vec3 vWorld;
 void main() {
-  vWorld = vec3(uEye.x + position.x, uSea, uEye.z + position.z);
+  vWorld = vec3(uEye.x + position.x, SEA, uEye.z + position.z);
   gl_Position = project(vWorld);
 }
 `;
@@ -253,77 +273,88 @@ const SEA_FRAGMENT = /* glsl */ `
 ${COMMON}
 ${AIR}
 in vec3 vWorld;
+uniform sampler2D tCrisp, tSmear;
 layout(location = 0) out vec4 gColor;
 layout(location = 1) out vec4 gInfo;
-// Where lamps stand behind the water: the island to the north-east and, later, Talisay's shore ahead.
-float shoreLights(float at) {
-  float island = smoothstep(-2.95, -2.75, at) * (1.0 - smoothstep(-1.95, -1.6, at));
-  float shore = smoothstep(-0.50, -0.30, at) * (1.0 - smoothstep(0.25, 0.6, at)) * uNight;
-  return max(island * 0.8, shore);
-}
 void main() {
   vec3 toEye = uEye - vWorld;
   float far = length(toEye);
   vec3 V = toEye / far;
-  vec2 w = vWorld.xz + uDrift;
+  vec2 w = vWorld.xz;
+  vec2 uv = gl_FragCoord.xy / uResolution;
   float flow = uTime * 0.22;
   // Swell built from the same dabs as the clouds, three sizes, coarse ones surviving distance.
   float a = texture(tBrush, vec2(w.x * 0.0031 + flow * 0.004, w.y * 0.0125 + flow * 0.010)).g;
   float b = texture(tBrush, vec2(w.y * 0.0118 - flow * 0.012, w.x * 0.0470 + flow * 0.02)).g;
   float c = texture(tBrush, vec2(w.x * 0.0400 + flow * 0.03, w.y * 0.1550)).g;
   float swell = (a - 0.5) * 0.5 + (b - 0.5) * 0.6 * exp(-far * 0.004) + (c - 0.5) * 0.5 * exp(-far * 0.016);
-  vec3 dir = -V;
-  float side = sunSide(dir);
-  float e = abs(dir.y);
-  float tilt = max(e * 1.1 + 0.05 + swell * 0.34, 0.0);
-  vec3 sky = skyRamp(tilt, side);
-  vec3 deep = mix(${glslColor('#17336e')}, ${glslColor('#050b1e')}, uNight);
-  // The sun is behind the mountains, so the bay takes the pink of the sky above it, cut with its own blue.
-  float warm = clamp(0.62 + swell * 1.7 + side * 0.4 + uNight, 0.0, 1.0);
-  sky = mix(${glslColor('#4a6cb4')} * (0.66 + swell * 1.3), sky * mix(${glslColor('#ffe0e6')} * 1.25, vec3(1.0), uNight), warm);
-  float fres = mix(0.24, 0.86, pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0));
-  vec3 color = mix(deep, sky * 0.78, fres);
-  color = mix(color, deep * 1.15, cut(-swell, 0.105) * 0.62);
-  color = mix(color, sky * 1.2, cut(swell, 0.17) * 0.45);
+  // What stands behind the water lies on it, broken into flat dabs that close up toward the horizon.
+  float open2 = 1.0 / (1.0 + far * 0.018);
+  vec2 shove = vec2(swell * 0.030, -abs(swell) * 0.10) * (0.12 + open2);
+  vec3 crisp = texture(tCrisp, uv + shove).rgb;
+  vec3 smear = texture(tSmear, uv + vec2(shove.x * 0.6, 0.0)).rgb;
+  float glare = max(smear.r, max(smear.g, smear.b));
+  vec3 seen = mix(crisp, smear, 0.34);
+  // Lamps run down the water as long broken strokes.
+  float dash = soft(texture(tBrush, vec2(uv.x * 3.0 + 0.2, log(far) * 0.9 - flow * 0.05)).g + swell * 0.8, 0.52, 0.05);
+  seen += smear * smoothstep(0.30, 1.1, glare) * mix(0.25, 1.25, dash);
+  vec3 deep = mix(${glslColor('#1c2f8c')}, ${glslColor('#0a1140')}, uNight);
+  float fres = mix(0.34, 0.90, pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0));
+  vec3 color = mix(deep, seen * 0.86, fres);
+  color = mix(color, deep * 0.9, cut(-swell, 0.105) * 0.55);
+  color = mix(color, seen * 1.18, cut(swell, 0.17) * 0.45);
   // Broken path of light under the afterglow.
-  float az = dot(normalize(dir.xz), normalize(uSun.xz));
-  float path = smoothstep(0.955, 0.9995, az);
-  float chop = cut(swell + path * 0.30, 0.235);
-  color += uKey * chop * path * 0.60 * (1.0 - 0.8 * uNight);
-  // City lamps dragged down the water, broken into dashes that open up toward the viewer.
-  float at = atan(dir.x, -dir.z);
-  float lane = at * 330.0 + (b - 0.5) * 1.3 * exp(-far * 0.003);
-  float col = floor(lane);
-  float beads = valueNoise(vec2(col * 7.13, log(far) * 34.0 - flow * 1.6));
-  float thin = 1.0 - smoothstep(0.20, 0.50, abs(fract(lane) - 0.5));
-  float lampCol = step(0.60, hash11(col)) * thin * shoreLights(at);
-  float reach = exp(-e * (16.0 + 40.0 * hash11(col + 3.0)));
-  color += mix(vec3(1.0, 0.50, 0.20), vec3(0.85, 0.8, 0.95), step(0.86, hash11(col + 9.0))) * lampCol * reach * soft(beads + reach * 0.35, 0.62, 0.08) * mix(0.35, 0.95, uNight);
-  color = mix(color, mix(${glslColor('#6f6fb0')} * 0.8, skyRamp(0.03, side) * 0.78, warm), 1.0 - exp(-far * 0.0011));
+  float az = dot(normalize(V.xz), -normalize(uSun.xz));
+  float path = smoothstep(0.90, 0.9995, az);
+  color += uKey * cut(swell + path * 0.30, 0.235) * path * 0.50 * (1.0 - uNight);
+  color = mix(color, skyRamp(0.03, sunSide(-V)) * 0.7, 1.0 - exp(-far * 0.00045));
   gColor = vec4(color * uDim, 1.0);
   gInfo = vec4(0.5, 0.5, 0.01, 0.0);
+}
+`;
+
+const LAND_VERTEX = /* glsl */ `
+${COMMON}
+${PROJECT}
+out vec3 vWorld;
+void main() {
+  vWorld = position;
+  gl_Position = project(vWorld);
+}
+`;
+
+const LAND_FRAGMENT = /* glsl */ `
+${COMMON}
+${AIR}
+in vec3 vWorld;
+layout(location = 0) out vec4 gColor;
+layout(location = 1) out vec4 gInfo;
+void main() {
+  vec3 toEye = uEye - vWorld;
+  float far = length(toEye);
+  vec2 w = vWorld.xz;
+  float t = (texture(tBrush, w * vec2(0.011, 0.021)).g - 0.5) * 0.6 + (texture(tBrush, w.yx * vec2(0.060, 0.110)).g - 0.5) * 0.6 * exp(-far * 0.02);
+  vec3 c = mix(${glslColor('#2f3a2c')}, ${glslColor('#454a30')}, cut(t, 0.03));
+  c = mix(c, ${glslColor('#3d3330')}, cut(-t, 0.06));
+  c *= mix(uShadeMid, uShadeTop, 0.45);
+  c = mix(c, haze(-toEye / far), 1.0 - exp(-far * 0.0022));
+  gColor = vec4(c * uDim, 1.0);
+  gInfo = vec4(0.5, 0.5, 0.03, 0.0);
 }
 `;
 
 const CABLE_VERTEX = /* glsl */ `
 ${COMMON}
 ${PROJECT}
+in vec3 aFrom, aTo;
 out vec3 vWorld;
-out vec2 vCable;
+out float vAlong;
 void main() {
-  // Two fans per tower, drawn as single lines: at this distance the near and far planes fall together.
-  int id = gl_InstanceID;
-  float dir = (id & 1) == 0 ? 1.0 : -1.0;
-  float tower = (id & 2) == 0 ? ${(-SPAN).toFixed(1)} : ${SPAN.toFixed(1)};
-  float i = float(id >> 2);
-  vec3 A = (modelMatrix * vec4(tower + dir * (12.0 + i * 7.6), 0.0, 0.0, 1.0)).xyz;
-  vec3 B = (modelMatrix * vec4(tower + dir * 0.6, 43.0 + i * 1.65, 0.0, 1.0)).xyz;
-  vec3 p = mix(A, B, position.x);
+  vec3 p = mix(aFrom, aTo, position.x);
   vec3 toEye = uEye * vec3(1.0, uFlip, 1.0) - p;
-  vec3 wide = normalize(cross(B - A, toEye));
-  p += wide * position.y * length(toEye) * 0.00052;
+  p += normalize(cross(aTo - aFrom, toEye)) * position.y * length(toEye) * 0.00052;
   vWorld = p;
-  vCable = vec2(position.x, position.y);
+  vAlong = position.x;
   gl_Position = project(p);
 }
 `;
@@ -332,57 +363,56 @@ const CABLE_FRAGMENT = /* glsl */ `
 ${COMMON}
 ${AIR}
 in vec3 vWorld;
-in vec2 vCable;
+in float vAlong;
 layout(location = 0) out vec4 gColor;
 layout(location = 1) out vec4 gInfo;
 void main() {
-  vec3 toEye = uEye * vec3(1.0, uFlip, 1.0) - vWorld;
-  float far = length(toEye);
-  vec3 c = mix(uShadeLow, uShadeMid, 0.35) * 0.62;
-  c += ${glslColor('#ffcf96')} * (exp(-vCable.x * 5.0) * 0.30 + 0.20 * smoothstep(0.7, 1.0, vCable.x)) * mix(0.5, 1.0, uNight);
-  c = mix(c, haze(normalize(vWorld - uEye)), 1.0 - exp(-far * 0.00055));
+  float far = length(uEye - vWorld);
+  vec3 c = mix(uShadeLow, uShadeMid, 0.4) * 0.6;
+  c += ${glslColor('#ffd08a')} * (exp(-vAlong * 5.0) * 0.40 + 0.25 * smoothstep(0.7, 1.0, vAlong)) * uLamps;
+  c = mix(c, haze(normalize(vWorld - uEye)), 1.0 - exp(-far * 0.00040));
   gColor = vec4(c * uDim, 1.0);
   gInfo = vec4(0.5, 0.5, 0.0, 0.0);
 }
 `;
 
-const STREAK_VERTEX = /* glsl */ `
+/** Points of light: lamps, and the headlights moving on the bridge. They never get smaller than a pixel or two. */
+const BEAD_VERTEX = /* glsl */ `
 ${COMMON}
 ${PROJECT}
 uniform float uStretch;
+in vec4 aBead;
+in vec3 aGlow;
 out vec2 vLocal;
-out float vLevel;
+out vec3 vTone;
 void main() {
-  // Lamp heads smear along the road as speed rises, like light in a long exposure.
-  float base = floor((uS + uCamS) / ${LAMP_GAP.toFixed(1)});
-  float lampId = base + float(gl_InstanceID);
-  float s = lampId * ${LAMP_GAP.toFixed(1)} - uS;
-  float lampLat = (mod(lampId, 2.0) < 0.5 ? 1.0 : -1.0) * 6.05;
-  if (s < uPasil + 12.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  float half2 = 0.35 + uStretch;
-  float at = s + mix(-half2, half2, position.x);
-  vec3 p = roadPos(at, lampLat, 8.90);
-  vec3 q = roadPos(at + 0.5, lampLat, 8.90);
-  vec3 toEye = uEye * vec3(1.0, uFlip, 1.0) - p;
-  float far = length(toEye);
-  vec3 wide = normalize(cross(q - p, toEye));
-  p += wide * position.y * max(0.17, far * 0.0016);
+  vec3 eye = uEye * vec3(1.0, uFlip, 1.0);
+  float far = length(eye - aBead.xyz);
+  vec4 clip = project(aBead.xyz);
+  float size = max(aBead.w / far, 0.0021);
   vLocal = vec2(position.x * 2.0 - 1.0, position.y);
-  vLevel = smoothstep(1.5, 8.0, far) * exp(-far * 0.0022);
-  gl_Position = project(p);
+  // Speed drags the near ones out along the way he rides.
+  vec4 tip = project(aBead.xyz + vec3(uBike.z, 0.0, -uBike.w) * uStretch * smoothstep(90.0, 10.0, far));
+  vec2 pull = tip.w > 0.1 && clip.w > 0.1 ? (tip.xy / tip.w - clip.xy / clip.w) * vec2(uResolution.x / uResolution.y, 1.0) : vec2(0.0);
+  float l = length(pull);
+  vec2 dir = l > 1e-4 ? pull / l : vec2(1.0, 0.0);
+  vec2 off = dir * vLocal.x * (size + min(l, 0.35)) + vec2(-dir.y, dir.x) * vLocal.y * size;
+  clip.xy += off * vec2(uResolution.y / uResolution.x, 1.0) * clip.w;
+  vTone = aGlow * exp(-far * 0.0006) * smoothstep(1.0, 5.0, far);
+  gl_Position = clip;
 }
 `;
 
-const STREAK_FRAGMENT = /* glsl */ `
+const BEAD_FRAGMENT = /* glsl */ `
 ${COMMON}
 in vec2 vLocal;
-in float vLevel;
+in vec3 vTone;
 layout(location = 0) out vec4 gColor;
 layout(location = 1) out vec4 gInfo;
 void main() {
-  float body = 1.0 - smoothstep(0.35, 1.0, length(vec2(pow(abs(vLocal.x), 3.0), vLocal.y)));
-  vec3 c = mix(${glslColor('#ffae55')}, ${glslColor('#fff0d0')}, body) * body * 5.0 * vLevel * mix(0.75, 1.15, uNight) * uDim;
-  gColor = vec4(c, body * 0.7 * uDim);
+  float body = 1.0 - smoothstep(0.30, 1.0, length(vLocal));
+  float on = uLamps * uDim * body;
+  gColor = vec4(vTone * on, on * 0.7);
   gInfo = vec4(0.0);
 }
 `;
@@ -422,53 +452,8 @@ void main() {
   float dust = valueNoise(q * vec2(1.4, 2.6) + vec2(-uTime * 0.12, uTime * 0.05)) * 0.6 + valueNoise(q * vec2(4.2, 7.0) + vec2(-uTime * 0.2, 3.0)) * 0.4;
   float core = 1.0 - abs(vLocal.y) / (0.10 + vLocal.x * 1.25);
   float shape = smoothstep(0.0, 0.42, core) * (0.45 + 0.35 * soft(core, 0.50, 0.07) + 0.30 * soft(dust, 0.52, 0.14));
-  float a = shape * pow(max(1.0 - vLocal.x, 0.0), 2.2) * vFade * uHead * mix(mix(0.02, 0.07, uNight), 0.045, uInside) * uDim;
+  float a = shape * pow(max(1.0 - vLocal.x, 0.0), 2.2) * vFade * uHead * mix(0.022, 0.07, uNight) * uDim;
   gColor = vec4(${glslColor('#cfe0ff')} * a, 0.0);
-  gInfo = vec4(0.0);
-}
-`;
-
-const BEACON_VERTEX = /* glsl */ `
-${COMMON}
-${PROJECT}
-out vec2 vLocal;
-out float vNear;
-void main() {
-  // Instance 0 is the lamp itself, instance 1 its smear on the wet deck.
-  vec3 p = vec3(uBike.x - uBike.z * 1.0, 0.82, uBike.y + uBike.w * 1.0);
-  float far = length(uEye - p);
-  vec4 clip = project(p);
-  vec2 size = vec2(max(0.16 / far, 0.0085));
-  vec2 local = vec2(position.x * 2.0 - 1.0, position.y);
-  if (gl_InstanceID == 1) {
-    clip = project(vec3(p.x, 0.0, p.z));
-    size = vec2(max(0.10 / far, 0.0050), 0.075);
-    clip.y -= size.y * 0.95 * clip.w;
-  }
-  clip.xy += local * size * vec2(uResolution.y / uResolution.x, 1.0) * clip.w;
-  vLocal = local;
-  vNear = float(gl_InstanceID);
-  gl_Position = far < 9.0 ? vec4(2.0, 2.0, 2.0, 1.0) : clip;
-}
-`;
-
-const BEACON_FRAGMENT = /* glsl */ `
-${COMMON}
-uniform float uBeacon;
-in vec2 vLocal;
-in float vNear;
-layout(location = 0) out vec4 gColor;
-layout(location = 1) out vec4 gInfo;
-void main() {
-  float d = length(vLocal);
-  float a;
-  if (vNear < 0.5) {
-    a = 1.0 - smoothstep(0.35, 0.95, d);
-  } else {
-    float broken = valueNoise(vec2(3.0, vLocal.y * 9.0 + uS * 0.6));
-    a = (1.0 - smoothstep(0.1, 1.0, abs(vLocal.x))) * smoothstep(-1.0, 0.7, vLocal.y) * smoothstep(1.0, 0.8, vLocal.y) * (0.25 + 0.75 * smoothstep(0.35, 0.6, broken)) * 0.34;
-  }
-  gColor = vec4(vec3(1.0, 0.05, 0.035) * a * 6.5 * uBeacon, a * uBeacon * 0.5);
   gInfo = vec4(0.0);
 }
 `;
@@ -485,23 +470,23 @@ void main() {
   vec2 r2 = hash22(vec2(id * 2.9, 11.0));
   float span = 90.0;
   // Strokes drift backwards a little faster than the road.
-  float s = mod(r.x * span - uS * (0.35 + 0.5 * r2.x) - uGust * 1.4, span) - 22.0;
-  float len = mix(1.6, 6.5, r2.y) * (0.5 + 1.3 * uWind);
-  float lat = mix(-10.0, 9.5, r.y);
+  float s = mod(r.x * span - uGust * (1.75 + 0.5 * r2.x), span) - 22.0;
+  float len = mix(0.8, 2.6, r2.y) * (0.5 + 1.3 * uWind);
+  float lat = mix(-3.4, 9.5, r.y);
   float y = 0.25 + 2.7 * r2.x * r2.x;
   // Keep the bike's own volume clear.
-  if (abs(lat - uBike.x) < 1.1 && y < 2.1) lat += lat > uBike.x ? 1.7 : -1.7;
-  if (s < uPasil) lat = clamp(lat, -2.4, 2.4);
-  vec3 p = roadPos(s + (position.x - 0.5) * len, lat, y);
-  vec3 q = roadPos(s + (position.x - 0.5) * len + 0.4, lat, y);
+  if (abs(lat) < 1.1 && y < 2.1) lat += lat > 0.0 ? 1.7 : -1.7;
+  vec3 ahead = vec3(uBike.z, 0.0, -uBike.w);
+  vec3 p = vec3(uBike.x, y, uBike.y) + vec3(uBike.w, 0.0, uBike.z) * lat + ahead * (s + (position.x - 0.5) * len);
+  vec3 q = p + ahead * 0.4;
   vec3 toEye = uEye - p;
   float far = length(toEye);
   vec3 wide = normalize(cross(q - p, toEye));
   float taper = sin(position.x * PI);
-  p += wide * position.y * taper * (0.007 + 0.0011 * far) * (0.5 + r.x) * (0.8 + uRush);
+  p += wide * position.y * taper * (0.003 + 0.0008 * far) * (0.5 + r.x) * (0.8 + uRush);
   vLocal = vec2(position.x, position.y);
   float show = step(hash11(id * 3.3), 0.15 + 0.85 * uWind);
-  vAlpha = show * smoothstep(0.12, 0.6, uWind) * smoothstep(1.6, 5.0, far) * (1.0 - smoothstep(35.0, 70.0, far));
+  vAlpha = show * smoothstep(0.12, 0.6, uWind) * smoothstep(4.0, 9.0, far) * (1.0 - smoothstep(30.0, 60.0, far));
   gl_Position = project(p);
 }
 `;
@@ -513,8 +498,8 @@ in float vAlpha;
 layout(location = 0) out vec4 gColor;
 layout(location = 1) out vec4 gInfo;
 void main() {
-  float a = vAlpha * (1.0 - smoothstep(0.5, 1.0, abs(vLocal.y))) * 0.55 * uDim;
-  vec3 c = mix(${glslColor('#ffe1c4')}, ${glslColor('#b8cdfb')}, uNight) * 0.9;
+  float a = vAlpha * (1.0 - smoothstep(0.5, 1.0, abs(vLocal.y))) * 0.32 * uDim;
+  vec3 c = mix(${glslColor('#ffd9a8')}, ${glslColor('#b8cdfb')}, uNight) * 0.9;
   gColor = vec4(c * a, a);
   gInfo = vec4(0.0);
 }
@@ -593,280 +578,225 @@ void main() {
 }
 `;
 
-const lampPlace = /* glsl */ `
-  float lampId = floor((uS + uCamS) / ${LAMP_GAP.toFixed(1)}) + float(gl_InstanceID);
-  s = lampId * ${LAMP_GAP.toFixed(1)} - uS;
-  float lampSide = mod(lampId, 2.0) < 0.5 ? 1.0 : -1.0;
-  pool = p.y > 6.0 ? 0.35 : 0.9 * exp(-pow(p.y / 3.0, 2.0)) * uNight;
-  p.x = lampSide * (p.x + 8.62);
-  n.x *= lampSide;
-  if (s < uPasil + 12.0) s = 1e6;
-`;
 
-/** Low wall between the road and the sea. It ends where the beach begins. */
-const wallPlace = /* glsl */ `
-  s = p.z;
-  p.z = 0.0;
-  p.y = mix(p.y, -2.6, max(1.0 - smoothstep(4.0, 5.0, s - uPasil), bayAt(s)));
-  pool = 0.55 * exp(-pow((abs(fract((s + uS) / ${(LAMP_GAP * 2).toFixed(1)}) - 0.5) * 2.0 ) * 3.0, 2.0)) * uNight;
-`;
+const SODIUM = rgb('#ffa94a').map((v) => v * 4.6);
+const COOL = rgb('#e8f1ff').map((v) => v * 4.2);
 
-const beachPlace = /* glsl */ `
-  s = p.z;
-  p.z = 0.0;
-  float shore = texture(tBrush, vec2((s + uS) * 0.006, 0.3 + p.x * 0.01)).g;
-  if (p.x < -10.0) p.x -= shore * 5.0;
-  p.y = mix(-4.0, p.y, bayAt(s));
-  pool = 0.8 * smoothstep(1.0, 0.25, abs(fract((s + uS) / 17.0) - 0.5) * 2.0) * smoothstep(-21.0, -13.0, p.x);
-`;
+/** Moving lights on the bridge and the coast road. */
+const LANES = 90;
 
-/** Reclaimed land on the right: a kerb and grass, then flat ground carried sideways so bends never fold it. */
-const LAND_VERTEX = /* glsl */ `
-${COMMON}
-${PROJECT}
-out vec3 vWorld;
-out float vOff;
-void main() {
-  float s = clamp(position.z, -168.0, 840.0);
-  vec3 p = roadPos(s, ${ROAD_HALF.toFixed(1)}, 0.0);
-  p += vec3(position.x, position.x > 0.0 ? 0.10 : 0.0, -(position.z - s));
-  vWorld = p;
-  vOff = position.x;
-  gl_Position = project(p);
-}
-`;
-
-const LAND_FRAGMENT = /* glsl */ `
-${COMMON}
-${AIR}
-in vec3 vWorld;
-in float vOff;
-layout(location = 0) out vec4 gColor;
-layout(location = 1) out vec4 gInfo;
-void main() {
-  vec3 toEye = uEye - vWorld;
-  float far = length(toEye);
-  vec2 w = vWorld.xz + uDrift;
-  float a = texture(tBrush, w * vec2(0.011, 0.021)).g - 0.5;
-  float b = texture(tBrush, w.yx * vec2(0.060, 0.110)).g - 0.5;
-  float t = a * 0.6 + b * 0.6 * exp(-far * 0.02);
-  vec3 c = mix(${glslColor('#2c3a30')}, ${glslColor('#3d4a34')}, cut(t, 0.03));
-  c = mix(c, ${glslColor('#1e2830')}, cut(-t, 0.10));
-  // Bare earth near the kerb and worn paths across the fill.
-  c = mix(c, ${glslColor('#4a3f42')}, max(1.0 - smoothstep(0.5, 1.1, vOff + b), cut(a, 0.24)));
-  vec3 light = mix(uShadeMid, uShadeTop, 0.45) + uKey * 0.14;
-  c *= light;
-  c = mix(c, haze(-toEye / far), 1.0 - exp(-far * 0.0030));
-  gColor = vec4(c * uDim, 1.0);
-  gInfo = vec4(0.5, 0.5, 0.03, 0.0);
-}
-`;
-
-const tuftPlace = /* glsl */ `
-  float tuftId = floor((uS + uCamS) / 1.7) + float(gl_InstanceID) - 4.0;
-  float r1 = hash11(tuftId * 1.93);
-  float r2 = hash11(tuftId * 2.71 + 3.0);
-  s = (tuftId + r2) * 1.7 - uS;
-  float turn = r1 * 6.2832;
-  p *= 0.45 + 0.75 * r2 * r2;
-  p.xz = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * p.xz;
-  p.x += p.y * 0.10 * sin(uTime * 2.6 + tuftId * 1.7) + 8.7 + 6.5 * r1 * r1;
-  p.y += 0.08;
-  if (s < uPasil + 3.0) s = 1e6;
-`;
-
-const palmPlace = /* glsl */ `
-  float palmId = floor((uS + uCamS) / 11.0) + float(gl_InstanceID);
-  float r1 = hash11(palmId * 1.37);
-  float r2 = hash11(palmId * 2.11 + 5.0);
-  s = (palmId + r1 * 0.8) * 11.0 - uS;
-  float turn = r2 * 6.2832;
-  float size = 0.82 + 0.45 * r1;
-  p *= size;
-  p.xz = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * p.xz;
-  n.xz = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * n.xz;
-  float bend2 = max(p.y - 2.0, 0.0);
-  p.x += sin(uTime * 0.9 + palmId) * 0.012 * bend2;
-  // Groves on the land side with long gaps for the mountains; on the beach a few lean toward the water.
-  float grove = valueNoise(vec2(palmId * 0.21, 3.0));
-  float beach = step(uBay.x + 14.0, s) * step(s, uBay.y - 14.0) * step(0.62, hash11(palmId * 4.7));
-  p.x = beach > 0.5 ? p.x - 0.10 * bend2 - 18.0 - 3.0 * r2 : p.x + 12.0 + 9.0 * r2;
-  if (beach < 0.5 && grove < 0.50 || s < uPasil + 16.0) s = 1e6;
-  pool = 0.0;
-`;
-
-const spinTo = /* glsl */ `
-  mat2 spin = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
-  p.xz = spin * p.xz;
-  n.xz = spin * n.xz;
-`;
-
-const bangkaPlace = /* glsl */ `
-  float boatId = floor((uS + uCamS) / 46.0) + float(gl_InstanceID);
-  float b1 = hash11(boatId * 3.17);
-  float b2 = hash11(boatId * 1.71 + 2.0);
-  s = (boatId + b1 * 0.7) * 46.0 - uS;
-  if (aTint.r > 0.6 && aMat.w < 1.5) dye = mix(vec3(1.0), b1 < 0.33 ? vec3(0.25, 0.55, 0.72) : b1 < 0.6 ? vec3(0.95, 0.62, 0.12) : vec3(1.0), 0.85);
-  float turn = 0.5 + b2 * 2.4;
-  float roll = sin(uTime * 0.8 + boatId * 2.0) * 0.045;
-  p.xy = mat2(cos(roll), sin(roll), -sin(roll), cos(roll)) * p.xy;
-  ${spinTo}
-  p.y += uSea + 0.10 + sin(uTime * 0.7 + boatId) * 0.09;
-  p.x -= 21.0 + 46.0 * b2;
-  pool = 0.55 * exp(-dot(position.xz, position.xz) * 0.12);
-  if (s < uPasil + 10.0) s = 1e6;
-`;
-
-const stiltPlace = /* glsl */ `
-  float homeId = floor((uS + uCamS) / 104.0) + float(gl_InstanceID);
-  float h1 = hash11(homeId * 2.37 + 1.0);
-  s = (homeId + 0.3 * h1) * 104.0 - uS;
-  float turn = (h1 - 0.5) * 0.5;
-  ${spinTo}
-  p.y += uSea;
-  p.x -= 36.0 + 20.0 * h1;
-  pool = 0.35 * smoothstep(2.6, 0.0, p.y - uSea);
-  if (s < uPasil + 20.0 || s > uBay.x - 30.0) s = 1e6;
-`;
-
-const fisherPlace = /* glsl */ `
-  float manId = floor((uS + uCamS) / 34.0) + float(gl_InstanceID);
-  float m1 = hash11(manId * 5.13);
-  s = (manId + 0.8 * m1) * 34.0 - uS;
-  if (aTint.r > aTint.b * 2.0 && aTint.g < 0.1) dye = m1 < 0.5 ? vec3(0.35, 1.8, 3.4) : vec3(1.1, 3.4, 2.4);
-  p.x -= 8.62;
-  pool = 0.3 * uNight;
-  if (hash11(manId * 1.9) < 0.30 || s < uPasil + 14.0 || s > uBay.x - 12.0) s = 1e6;
-`;
-
-const stallPlace = /* glsl */ `
-  float stallId = floor((uS + uCamS) / 17.0) + float(gl_InstanceID);
-  s = (stallId + 0.5) * 17.0 - uS;
-  p.x -= 9.4;
-  pool = 1.15 * exp(-dot(position - vec3(-2.2, 2.1, 0.0), position - vec3(-2.2, 2.1, 0.0)) * 0.055);
-  if (s < uBay.x + 26.0 || s > uBay.y - 26.0 || hash11(stallId * 3.1) < 0.18) s = 1e6;
-`;
-
-const bulbPlace = /* glsl */ `
-  float bulbId = floor((uS + uCamS) / ${BULB_SPAN.toFixed(1)}) + float(gl_InstanceID);
-  s = bulbId * ${BULB_SPAN.toFixed(1)} - uS;
-  // Hung along the road's own curve, so each span meets the next.
-  s -= p.z;
-  p.z = 0.0;
-  p.x -= 8.95;
-  pool = 0.4;
-  if (s < uBay.x + 22.0 || s > uBay.y - 22.0) s = 1e6;
-`;
-
-export function createWorld(shared: Uniforms, low: boolean, crisp: Texture, smeared: Texture) {
+export async function createWorld(shared: Uniforms, low: boolean, crisp: Texture, smeared: Texture, breathe: () => Promise<void>) {
   const group = new Group();
   const geometries = new Set<BufferGeometry>();
   const materials = new Set<Material>();
-  const stations = roadStations(low);
 
-  const place = (geometry: BufferGeometry, material: Material, options: { direct?: boolean; order?: number; parent?: Object3D } = {}) => {
+  const place = (geometry: BufferGeometry, material: Material, options: { direct?: boolean; order?: number } = {}) => {
     geometries.add(geometry);
     materials.add(material);
     const mesh = new Mesh(geometry, material);
     mesh.frustumCulled = false;
     mesh.renderOrder = options.order ?? 0;
     if (options.direct) mesh.layers.set(DIRECT_ONLY);
-    (options.parent ?? group).add(mesh);
+    group.add(mesh);
     return mesh;
   };
 
-  const road = rawMaterial(shared, {
-    vertexShader: ROAD_VERTEX,
-    fragmentShader: ROAD_FRAGMENT,
-    uniforms: { tCrisp: { value: crisp }, tSmear: { value: smeared } },
-  });
-  place(ribbon([[-ROAD_HALF, 0], [0, 0], [ROAD_HALF, 0]], stations, [0, 0, 0]), road, { direct: true, order: 3 });
-
-  const sea = rawMaterial(shared, { vertexShader: SEA_VERTEX, fragmentShader: SEA_FRAGMENT });
-  const disc = new BufferGeometry();
-  const ringPosition: number[] = [];
-  const ringIndex: number[] = [];
-  const radii = [0, 8, 20, 50, 120, 300, 900, 3000, 9000];
-  radii.forEach((r, i) => {
-    for (let j = 0; j <= 48; j++) {
-      const a = (j / 48) * Math.PI * 2;
-      ringPosition.push(Math.cos(a) * r, 0, Math.sin(a) * r);
-      if (i > 0 && j > 0) {
-        const p = i * 49 + j;
-        ringIndex.push(p - 50, p - 49, p - 1, p - 49, p, p - 1);
-      }
+  /** Puts every copy of a model in its place. */
+  const stand = (model: BufferGeometry, material: Material, copies: readonly Copy[], options: { direct?: boolean } = {}) => {
+    const g = instanced(model, copies.length);
+    const spot: number[] = [];
+    const info: number[] = [];
+    const dyeA: number[] = [];
+    const dyeB: number[] = [];
+    for (const c of copies) {
+      const [x, y, z] = c.at ? [c.at[0], c.y ?? 0, c.at[1]] : ROAD.spot(c.s, c.lat, c.y ?? 0);
+      spot.push(x, y, z, (c.at ? 0 : ROAD.heading(c.s)) + (c.turn ?? 0));
+      info.push(c.s, c.lat, c.scale ?? 1, c.seed);
+      dyeA.push(...rgb(c.a ?? '#8d8894'));
+      dyeB.push(...rgb(c.b ?? '#8d8894'));
     }
+    g.setAttribute('aSpot', new InstancedBufferAttribute(new Float32Array(spot), 4));
+    g.setAttribute('aInfo', new InstancedBufferAttribute(new Float32Array(info), 4));
+    g.setAttribute('aDyeA', new InstancedBufferAttribute(new Float32Array(dyeA), 3));
+    g.setAttribute('aDyeB', new InstancedBufferAttribute(new Float32Array(dyeB), 3));
+    return place(g, material, options);
+  };
+
+  const mirrors = () => ({ tCrisp: { value: crisp }, tSmear: { value: smeared } });
+  place(ground(low), rawMaterial(shared, { vertexShader: ROAD_VERTEX, fragmentShader: ROAD_FRAGMENT, uniforms: mirrors() }), { direct: true, order: 3 });
+  place(land(), rawMaterial(shared, { vertexShader: LAND_VERTEX, fragmentShader: LAND_FRAGMENT }), { direct: true, order: 4 });
+  place(disc(), rawMaterial(shared, { vertexShader: SEA_VERTEX, fragmentShader: SEA_FRAGMENT, uniforms: mirrors() }), { direct: true, order: 4 });
+
+  await breathe();
+
+  // The bridge.
+  const bridge = buildBridge();
+  const stone = celMaterial(shared, { ink: 0.8, haze: 0.0006 });
+  place(bridge.geometry, stone);
+  if (bridge.road) place(bridge.road, stone);
+  place(buildDecks(low), celMaterial(shared, { ink: 0.8, haze: 0.0006, deck: true }));
+  await breathe();
+  const pylons = buildPylons();
+  place(pylons.geometry, celMaterial(shared, { ink: 0.35, haze: 0.0004 }));
+  const cables = quadStrip(4, pylons.cables.length / 6);
+  const ends = pylons.cables;
+  const pairs = ends.length / 6;
+  cables.setAttribute('aFrom', new InstancedBufferAttribute(Float32Array.from({ length: pairs * 3 }, (_, i) => ends[Math.floor(i / 3) * 6 + (i % 3)]), 3));
+  cables.setAttribute('aTo', new InstancedBufferAttribute(Float32Array.from({ length: pairs * 3 }, (_, i) => ends[Math.floor(i / 3) * 6 + 3 + (i % 3)]), 3));
+  place(cables, rawMaterial(shared, { vertexShader: CABLE_VERTEX, fragmentShader: CABLE_FRAGMENT }));
+
+  await breathe();
+
+  // The port, and what lies along the whole way.
+  const along = celMaterial(shared, { ink: 0.7, haze: 0.0016, place: true });
+  place(buildMarket(), along);
+  await breathe();
+  place(buildApron(), along);
+  await breathe();
+  place(buildWall(), along);
+  place(buildWires(), celMaterial(shared, { ink: 0, haze: 0.0016, place: true }), { direct: low });
+
+  // Houses, shoulder to shoulder from the port to the far end of the second cove.
+  const town = celMaterial(shared, { ink: 0.7, haze: 0.0016, place: true, vertexShader: placed() });
+  const rows: Copy[][] = HOUSES.map(() => []);
+  let s = PORT_END + 1.5;
+  let last = -1;
+  for (let n = 0; s < HOUSES_END + 40; n++) {
+    let kind = Math.floor(chance(n + 0.3) * HOUSES.length);
+    if (kind === last) kind = (kind + 3) % HOUSES.length;
+    last = kind;
+    const { width } = HOUSES[kind];
+    rows[kind].push({ s: s + width / 2, lat: -4.35 - 0.5 * chance(n * 3.1), seed: chance(n * 5.7), a: pick(WALLS, n * 1.7 + 1), b: pick(chance(n * 2.2) < 0.5 ? WALLS : TIMBER, n * 2.9 + 2) });
+    s += width + 0.12 + 0.6 * chance(n * 7.7) ** 3;
+  }
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].length) stand(build(HOUSES[i].build), town, rows[i]);
+    if (i % 3 === 2) await breathe();
+  }
+  await breathe();
+
+  const crowd: Copy[][] = BEHIND.map(() => []);
+  const put = (copy: Copy) => crowd[Math.floor(chance(copy.seed * 91) * BEHIND.length)].push({ ...copy, a: pick(WALLS, copy.seed * 37), b: pick(WALLS, copy.seed * 53 + 4) });
+  for (let r = 0, n = 0; r < (low ? 1 : 2); r++) for (let u = PORT_END + 4; u < HOUSES_END + 70; u += 8.6, n++) {
+    // On the inside of a bend there is less room for the rows behind.
+    if (ROAD.bend(u) < -0.004 && (n % 2 || r)) continue;
+    put({ s: u + 3 * chance(n), lat: -15.5 - r * 10 - 2 * chance(n + 0.5), seed: chance(n * 1.3 + r), turn: (chance(n * 4.4) - 0.5) * 0.3, scale: 0.9 + 0.35 * chance(n * 6.1) });
+  }
+  for (let i = 0; i < 17; i++) put({ s: APRON.from - 4 + i * 8.4, lat: APRON.left - 5 - 3 * chance(i * 3.3), seed: chance(i * 2.7 + 40), scale: 0.9 + 0.4 * chance(i * 9.1) });
+  for (let i = 0; i < 26; i++) put({ s: HOUSES_END + 50 + i * 9, lat: -22 - 16 * chance(i * 5.3), seed: chance(i * 3.9 + 70), turn: chance(i) - 0.5 });
+  crowd.forEach((copies, i) => stand(build(BEHIND[i]), town, copies));
+
+  const posts: Copy[] = [];
+  const lights: number[] = [];
+  const glows: number[] = [];
+  const light = (at: readonly number[], size: number, tone: readonly number[]) => {
+    lights.push(at[0], at[1], at[2], size);
+    glows.push(...tone);
+  };
+  for (let k = Math.ceil(PORT_END / LAMP_GAP - 0.5); (k + 0.5) * LAMP_GAP < LAST + 80; k++) {
+    posts.push({ s: (k + 0.5) * LAMP_GAP, lat: -3.4, seed: 0 });
+    light(ROAD.spot((k + 0.5) * LAMP_GAP, -2.05, 5.5), 0.17, SODIUM);
+  }
+  for (let i = -2; i < 3; i++) if ((i + 0.5) * PORT_GAP < 72) for (const side of [-0.95, 0.95]) light(ROAD.spot((i + 0.5) * PORT_GAP, PORT_LAMP.lat + side, PORT_LAMP.y), 0.2, SODIUM);
+  stand(post(), town, posts);
+  bridge.lamps.forEach((at) => light(at, 0.42, SODIUM));
+  pylons.lamps.forEach((at, i) => light(at, i < 2 ? 2.6 : 0.5, i < 2 ? COOL : SODIUM));
+
+  // Things on and behind the wall.
+  const wall = (count: number, gap: number, offset: number, from = PORT_END + 10, to = HOUSES_END + 30) =>
+    Array.from({ length: count }, (_, i) => ({ s: from + offset + i * gap + gap * 0.6 * chance(i * 3.7 + offset), lat: HALF + 0.17, y: 0.8, seed: chance(i * 1.9 + offset) })).filter((c) => c.s < to);
+  stand(potted(), town, wall(20, 17, 3));
+  stand(rack(), town, wall(9, 41, 12).map((c) => ({ ...c, y: 0.78, lat: HALF + 0.3 })));
+  stand(fisher(), town, wall(9, 37, 26).map((c, i) => ({ ...c, y: 0, a: pick(SHIRTS, i * 3 + 1) })), { direct: low });
+  stand(palm(), celMaterial(shared, { ink: 0.35, haze: 0.0016, place: true, vertexShader: placed(/* glsl */ `p.x += sin(uTime * 0.9 + own * 20.0) * 0.012 * max(p.y - 2.0, 0.0);`) }),
+    Array.from({ length: low ? 16 : 30 }, (_, i) => (i < 12
+      ? { s: PORT_END + 20 + i * 31, lat: -11 - 2 * chance(i), seed: chance(i * 7), turn: 6.28 * chance(i * 3), scale: 1.25 + 0.4 * chance(i * 5) }
+      : { s: HOUSES_END + 44 + (i - 12) * 13, lat: -7 - 9 * chance(i * 1.7), seed: chance(i * 7), turn: 6.28 * chance(i * 3), scale: 0.95 + 0.4 * chance(i * 5) })), { direct: low });
+
+  await breathe();
+
+  // Boats: moored along the quay, lying in both coves, and two still out with a lantern.
+  const afloat = celMaterial(shared, { ink: 0.7, haze: 0.0016, place: true, vertexShader: placed(/* glsl */ `
+    float roll = sin(uTime * 0.8 + own * 20.0) * 0.04;
+    p.xy = mat2(cos(roll), sin(roll), -sin(roll), cos(roll)) * p.xy;
+    p.y += sin(uTime * 0.7 + own * 31.0) * 0.07;`) });
+  const moored: Copy[] = [];
+  for (let i = 0; i < 9; i++) moored.push({ s: APRON.from + 10 + i * 13.4, lat: 11.4 + 0.5 * chance(i), turn: 0.05 * (chance(i * 3) - 0.5) + (i % 3 === 1 ? Math.PI : 0), scale: 1.0 + 0.25 * chance(i * 5), seed: chance(i * 9) });
+  for (let i = 0; i < 6; i++) moored.push({ s: APRON.from + 18 + i * 19, lat: 19 + 4 * chance(i * 4), turn: 1.1 + 0.8 * chance(i * 2), scale: 1.1, seed: chance(i * 11) });
+  for (const [mx, my] of [[505, 222], [528, 250], [560, 262], [482, 246], [455, 214], [838, 152], [872, 138], [905, 150], [948, 141], [985, 156], [858, 186], [1040, 158]]) {
+    const n = mx * 0.013;
+    moored.push({ s: 0, lat: 0, at: mapPoint(mx, my), turn: 6.28 * chance(n), scale: 0.95 + 0.25 * chance(n * 3), seed: chance(n * 7) });
+  }
+  const afloatCopies = moored.map((c, i) => ({ ...c, y: SEA + 0.12, a: pick(HULLS, i * 2.3), b: pick(HULLS, i * 3.1 + 5) }));
+  stand(boat(false), afloat, afloatCopies);
+  const out = ([[700, 520], [250, 260], [1120, 330]] as const).map(([mx, my], i) => ({ s: 0, lat: 0, at: mapPoint(mx, my), y: SEA + 0.12, turn: 1.2 + i * 1.9, seed: i * 0.37, a: HULLS[i], b: HULLS[i + 2], scale: 1.2 }));
+  stand(boat(true), afloat, out);
+
+  // People.
+  const folk = (list: readonly (readonly [number, number, number])[]) => list.map(([u, lat, turn], i) => ({ s: u, lat, turn, seed: chance(i * 4.1), scale: 0.93 + 0.1 * chance(i * 2.3), a: pick(SHIRTS, i * 1.3 + 0.7), b: pick(SHIRTS, i * 2.1 + 3) }));
+  stand(worker(false), town, folk([
+    [18.6, 4.2, 1.2], [23.6, 6.4, -2.6], [19.4, -5.9, 0.6], [16.2, -4.6, 2.8], [3, -6.4, 2.2], [-6, -12, 0.4], [6, -15, 3.4], [-14, -11.5, 1.4], [-22, -16, 5], [12, -11.6, 1.9], [20, -13, 0.4], [61.6, 4.4, 1.9], [-28, -9, 0.3], [52, -9, 2], [66, -5.4, 1.2],
+    [104, -3.7, 0.2], [139, -3.6, 3.3], [171, -3.7, 1.6], [214, 2.6, 1.7], [252, -3.6, 0.1], [297, -3.7, 3.1], [341, -3.7, 1.4], [388, -3.6, 0.2], [402, 2.6, 1.5],
+  ]));
+  stand(worker(true), town, folk([[11, -2.6, 2.6], [36, -8.6, -1.3], [-3, 1.6, 2.9], [57, 1.6, -1.9], [-18, -12, 1.2]]));
+
+  await breathe();
+
+  // Traffic, moved by the story.
+  const traffic = celMaterial(shared, { ink: 0.8, haze: 0.0016 });
+  const painted = celMaterial(shared, { ink: 0.8, haze: 0.0016, vertexShader: driven });
+  const others = [place(tricycle(), painted), place(motorbike(), traffic), place(car(), traffic), place(tricycle(), painted)];
+
+  // Lamps as points, and the lights that move.
+  const still = quadStrip(1, lights.length / 4);
+  still.setAttribute('aBead', new InstancedBufferAttribute(new Float32Array(lights), 4));
+  still.setAttribute('aGlow', new InstancedBufferAttribute(new Float32Array(glows), 3));
+  const beads = rawMaterial(shared, { vertexShader: BEAD_VERTEX, fragmentShader: BEAD_FRAGMENT, uniforms: { uStretch: { value: 0 } }, ...paintOver });
+  place(still, beads, { order: 10 });
+  const moving = quadStrip(1, LANES);
+  const movingAt = new InstancedBufferAttribute(new Float32Array(LANES * 4), 4).setUsage(DynamicDrawUsage);
+  const movingTone = new InstancedBufferAttribute(new Float32Array(LANES * 3), 3).setUsage(DynamicDrawUsage);
+  moving.setAttribute('aBead', movingAt);
+  moving.setAttribute('aGlow', movingTone);
+  place(moving, rawMaterial(shared, { vertexShader: BEAD_VERTEX, fragmentShader: BEAD_FRAGMENT, uniforms: { uStretch: { value: 0 } }, ...paintOver }), { order: 10 });
+
+  const cars = Array.from({ length: LANES }, (_, i) => {
+    const outer = i % 3 === 0 ? 3 : 0;
+    const [line, lane, speed] = i < 50 ? ([COAST, i % 2 ? 3.4 + outer : -3.4 - outer, 15] as const) : i < 70 ? ([RAMP_NORTH, i % 2 ? 1.8 : 3.6, 13] as const) : ([RAMP_SOUTH, i % 2 ? -1.8 : -3.6, 13] as const);
+    return { line, lane, speed: speed * (0.85 + 0.3 * chance(i * 5.1)), from: chance(i * 3.3) * line.length };
   });
-  disc.setAttribute('position', new BufferAttribute(new Float32Array(ringPosition), 3));
-  disc.setIndex(ringIndex);
-  place(disc, sea, { direct: true, order: 4 });
+  const car3 = new Vector3();
 
-  // Sea side: a low wall with a painted cap, rocks below it, sand in Talisay.
-  const wall = celMaterial(shared, { ink: 0.7, vertexShader: alongRoad(wallPlace) });
-  place(ribbon([[-7.95, 0], [-8.36, 0.02], [-8.40, 0.40], [-8.46, 0.45], [-8.82, 0.45], [-8.88, 0.40], [-8.92, -0.5], [-11.2, -2.4]], stations, [[0.10, 0.09, 0.13], [0.17, 0.155, 0.22], [0.27, 0.25, 0.32], [0.27, 0.25, 0.32], [0.27, 0.25, 0.32], [0.17, 0.155, 0.22], [0.045, 0.04, 0.07]]), wall);
-  const beach = celMaterial(shared, { ink: 0, vertexShader: alongRoad(beachPlace) });
-  place(ribbon([[-7.95, 0.01], [-10, 0.0], [-14.5, -0.35], [-19, -1.2], [-26, -2.6]], stations, [0.30, 0.22, 0.17]), beach, { direct: true });
-  // Land side.
-  const land = rawMaterial(shared, { vertexShader: LAND_VERTEX, fragmentShader: LAND_FRAGMENT });
-  place(ribbon([[0, 0], [0.04, 0], [0.8, 0], [4, 0], [14, 0], [60, 0], [260, 0], [2600, 0]], [-1600, ...stations, 5200], [0, 0, 0]), land, { direct: true, order: 4 });
-  const kerb = celMaterial(shared, { ink: 0.6, vertexShader: alongRoad(/* glsl */ `s = p.z; p.z = 0.0; if (s < uPasil + 1.0) p.y = -0.2;`) });
-  place(ribbon([[8.0, 0], [8.03, 0.16], [8.28, 0.17], [8.30, 0.05]], stations, [0.24, 0.225, 0.28]), kerb);
-  const tufts = celMaterial(shared, { ink: 0.2, vertexShader: alongRoad(tuftPlace) });
-  place(instanced(tuft(), low ? 24 : 60), tufts, { direct: true });
-
-  const lamps = celMaterial(shared, { ink: 0.7, vertexShader: alongRoad(lampPlace) });
-  place(instanced(lampPost(), low ? 9 : 15), lamps);
-  const palms = celMaterial(shared, { ink: 0.35, vertexShader: alongRoad(palmPlace) });
-  place(instanced(palm(), low ? 16 : 30), palms, { direct: low });
-  const boats = celMaterial(shared, { ink: 0.6, vertexShader: alongRoad(bangkaPlace) });
-  place(instanced(bangka(), low ? 5 : 8), boats, { direct: true });
-  const homes = celMaterial(shared, { ink: 0.55, vertexShader: alongRoad(stiltPlace) });
-  const homesMesh = place(instanced(stiltHouses(), low ? 2 : 4), homes, { direct: true });
-  const fishers = celMaterial(shared, { ink: 0.7, vertexShader: alongRoad(fisherPlace) });
-  const fishersMesh = place(instanced(fisher(), low ? 3 : 5), fishers, { direct: true });
-  const stalls = celMaterial(shared, { ink: 0.6, vertexShader: alongRoad(stallPlace) });
-  const stallMesh = place(instanced(stall(), low ? 6 : 12), stalls);
-  const strings = celMaterial(shared, { ink: 0.3, vertexShader: alongRoad(bulbPlace) });
-  const stringMesh = place(instanced(bulbs(), low ? 14 : 28), strings);
-
-  // The long bridge out over the channel, seen from the coast.
-  const span = new Group();
-  span.scale.setScalar(2);
-  place(bridge(), celMaterial(shared, { ink: 0.35, haze: 0.00055 }), { parent: span, direct: true });
-  place(quadStrip(8, 4 * 12), rawMaterial(shared, { vertexShader: CABLE_VERTEX, fragmentShader: CABLE_FRAGMENT }), { parent: span, direct: true });
-  group.add(span);
-
-  // Hero props placed by the story.
-  const traffic = celMaterial(shared, { ink: 0.8 });
-  const jeep = place(jeepney(), traffic);
-  const carGeometry = car();
-  const cars = [0, 1, 2].map(() => place(carGeometry, traffic));
-  const street = place(buildStreet(), celMaterial(shared, { ink: 0.7, haze: 0.0018, street: true }));
-
-  // Light and weather, drawn last.
-  const streaks = rawMaterial(shared, { vertexShader: STREAK_VERTEX, fragmentShader: STREAK_FRAGMENT, uniforms: { uStretch: { value: 0 } }, ...paintOver });
-  place(quadStrip(8, low ? 9 : 16), streaks, { order: 10 });
   const spray = rawMaterial(shared, { vertexShader: SPRAY_VERTEX, fragmentShader: SPRAY_FRAGMENT, uniforms: { uSpray: { value: 0 }, uSprayClock: { value: 0 } }, ...paintOver });
-  place(quadStrip(1, low ? 70 : 170), spray, { direct: true, order: 11 });
+  place(quadStrip(1, low ? 60 : 130), spray, { direct: true, order: 11 });
   place(quadStrip(12, 1), rawMaterial(shared, { vertexShader: BEAM_VERTEX, fragmentShader: BEAM_FRAGMENT, ...paintOver }), { direct: true, order: 9 });
-  const beacon = rawMaterial(shared, { vertexShader: BEACON_VERTEX, fragmentShader: BEACON_FRAGMENT, uniforms: { uBeacon: { value: 0 } }, ...paintOver, depthTest: false });
-  place(quadStrip(1, 2), beacon, { direct: true, order: 13 });
   const wind = rawMaterial(shared, { vertexShader: WIND_VERTEX, fragmentShader: WIND_FRAGMENT, uniforms: { uWind: { value: 0 }, uGust: { value: 0 } }, ...paintOver });
-  place(quadStrip(10, low ? 26 : 60), wind, { direct: true, order: 12 });
+  place(quadStrip(10, low ? 22 : 46), wind, { direct: true, order: 12 });
 
   return {
     group,
-    jeep,
-    cars,
-    street,
-    span,
-    /** Only needed on their own stretch of road. */
-    coast: [homesMesh, fishersMesh],
-    bay: [stallMesh, stringMesh],
-    streaks,
+    others,
+    beads,
     spray,
     wind,
-    beacon,
+    /** Cars far away on the bridge: only their lights can be seen. */
+    lights(time: number, eyeX: number, eyeZ: number) {
+      for (let i = 0; i < LANES; i++) {
+        const c = cars[i];
+        const way = c.lane > 0 ? 1 : -1;
+        const { length } = c.line;
+        const u = (((c.from + way * time * c.speed) % length) + length) % length;
+        const h = c.line.at(u, c.lane, 0.75, car3);
+        // Coming toward us they are white, going away red.
+        const near = (Math.sin(h) * (eyeX - car3.x) - Math.cos(h) * (eyeZ - car3.z)) * way > 0;
+        // They come up out of nothing at the ends of the road.
+        movingAt.setXYZW(i, car3.x, car3.y, car3.z, (near ? 0.34 : 0.2) * Math.min(1, u / 40, (length - u) / 40));
+        if (near) movingTone.setXYZ(i, COOL[0], COOL[1], COOL[2]);
+        else movingTone.setXYZ(i, 2.6, 0.08, 0.06);
+      }
+      movingAt.needsUpdate = true;
+      movingTone.needsUpdate = true;
+    },
     dispose() {
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
@@ -874,4 +804,4 @@ export function createWorld(shared: Uniforms, low: boolean, crisp: Texture, smea
   };
 }
 
-export type World = ReturnType<typeof createWorld>;
+export type World = Awaited<ReturnType<typeof createWorld>>;

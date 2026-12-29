@@ -1,10 +1,10 @@
 import {
-  BackSide, Camera, Color, DoubleSide, DynamicDrawUsage, GLSL3, HalfFloatType, IcosahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, BufferAttribute,
+  BackSide, Camera, Color, DataTexture, DoubleSide, DynamicDrawUsage, GLSL3, HalfFloatType, IcosahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, BufferAttribute,
   Matrix4, Mesh, NoColorSpace, Quaternion, RawShaderMaterial, Scene, Vector2, Vector3, Vector4, WebGLRenderTarget, Euler, type BufferGeometry, type IUniform, type Texture,
 } from 'three';
 import { FullscreenPass } from '../../fullscreen';
 import type { Frame } from '../../types';
-import { CLOUD, clamp, compileAll, mix, readModels, readTexture, seeded, smooth, type Chapter, type ChapterContext } from './chapter';
+import { CLOUD, clamp, mix, readModels, readTexture, seeded, smooth, type Chapter, type ChapterContext } from './chapter';
 import { EYE, HARBOUR, PLATE, RIPPLES, SOLID_FRAGMENT, SOLID_VERTEX } from './harbour-shaders';
 
 // Not My Trash: steer the little yellow boat, scoop, and the bay clears. The quay is
@@ -92,6 +92,21 @@ ${CLOUD}
 void main() { outColor = vec4(cloud(texture(tScene, vUv).rgb, 1.0, vec2(vUv.x, 1.0 - vUv.y), uTall, 0.95), 1.0); }
 `;
 
+const NOISE_SIDE = 256;
+function createNoise() {
+  const random = seeded(1565);
+  const values = Uint8Array.from({ length: NOISE_SIDE * NOISE_SIDE }, () => random() * 256);
+  const data = new Uint8Array(values.length * 4);
+  const at = (x: number, y: number) => values[(y % NOISE_SIDE) * NOISE_SIDE + (x % NOISE_SIDE)];
+  for (let i = 0; i < values.length; i++) {
+    const [x, y] = [i % NOISE_SIDE, Math.floor(i / NOISE_SIDE)];
+    data.set([at(x, y), at(x + 1, y), at(x, y + 1), at(x + 1, y + 1)], i * 4);
+  }
+  const texture = new DataTexture(data, NOISE_SIDE, NOISE_SIDE);
+  texture.needsUpdate = true;
+  return texture;
+}
+
 export async function createHarbour(context: ChapterContext): Promise<Chapter> {
   const [plate, models] = await Promise.all([readTexture('harbour.webp', { premultiply: true }), readModels('harbour.bin')]);
   context.renderer.initTexture(plate);
@@ -102,6 +117,7 @@ class Harbour implements Chapter {
   private readonly shared: Record<string, IUniform> = {
     uTime: { value: 0 }, uClean: { value: 0 }, uSun: { value: new Vector3() }, uView: { value: new Matrix4() },
   };
+  private readonly noise = createNoise();
   private readonly back: FullscreenPass;
   private readonly finish = new FullscreenPass(FINISH, { tScene: { value: null }, uTall: { value: 0 } });
   private readonly ripples: FullscreenPass;
@@ -136,7 +152,7 @@ class Harbour implements Chapter {
     const { shared } = this;
     const low = context.quality === 'low';
     this.back = new FullscreenPass(HARBOUR, {
-      ...shared, tPlate: { value: plate }, tRipples: { value: null }, uWindow: { value: new Vector4() }, uEye: { value: new Vector3(0, EYE, 0) }, uYaw: { value: new Vector2(1, 0) },
+      ...shared, tPlate: { value: plate }, tNoise: { value: this.noise }, tRipples: { value: null }, uWindow: { value: new Vector4() }, uEye: { value: new Vector3(0, EYE, 0) }, uYaw: { value: new Vector2(1, 0) },
       uField: { value: new Vector4(FIELD.left, FIELD.near, FIELD.width, FIELD.depth) }, uBoat: { value: new Vector4() }, uMark: { value: new Vector4() },
     });
     this.ripples = new FullscreenPass(RIPPLES, {
@@ -343,8 +359,11 @@ class Harbour implements Chapter {
     uniforms.uHull.value.set(...local(hull.x, hull.y), ...local(boat.x + Math.sin(boat.heading) * 1.6, boat.z + Math.cos(boat.heading) * 1.6));
     uniforms.uSpeed.value = clamp(boat.speed / 9);
     uniforms.tLast.value = this.fields[0].texture;
-    this.ripples.render(this.context.renderer, this.fields[1]);
-    this.fields = [this.fields[1], this.fields[0]];
+    // Switched off during the rehearsal, it would only wipe the field, and an empty field is a clean bay.
+    if (this.ripples.material.visible) {
+      this.ripples.render(this.context.renderer, this.fields[1]);
+      this.fields.reverse();
+    }
     this.pokes.forEach((poke) => poke.set(0, 0, 1, 0));
   }
 
@@ -466,8 +485,8 @@ class Harbour implements Chapter {
     this.finish.render(renderer, target);
   }
 
-  compile() {
-    return compileAll(this.context.renderer, [...this.materials, this.back.material, this.finish.material, this.ripples.material]);
+  get shaders() {
+    return [...this.materials, this.back.material, this.finish.material, this.ripples.material];
   }
 
   readout() {
@@ -476,6 +495,7 @@ class Harbour implements Chapter {
 
   dispose() {
     this.plate.dispose();
+    this.noise.dispose();
     this.models.forEach((geometry) => geometry.dispose());
     this.herds.forEach(({ geometry }) => geometry.dispose());
     this.materials.forEach((material) => material.dispose());

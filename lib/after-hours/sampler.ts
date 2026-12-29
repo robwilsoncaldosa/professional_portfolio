@@ -6,27 +6,32 @@ const PATH = '/after-hours/audio/';
 
 /** Every recording by name. The files are `<name>.mp3` in public/after-hours/audio. */
 export type SoundName =
-  | 'show-sting' | 'show-bed'
-  | 'code-music' | 'code-room' | 'code-key-1' | 'code-key-2' | 'code-key-3' | 'code-key-4' | 'code-key-5' | 'code-key-6' | 'code-enter' | 'code-done'
+  | 'show-sting' | 'show-bed' | 'show-roll' | 'show-lock' | 'show-cut'
+  | 'meet-dots' | 'meet-screen' | 'meet-light' | 'meet-bar' | 'meet-eyes'
+  | 'code-music' | 'code-room' | 'code-key-1' | 'code-key-2' | 'code-key-3' | 'code-key-4' | 'code-key-5' | 'code-key-6' | 'code-enter' | 'code-done' | 'code-rise'
   | 'play-bagani' | 'play-trash' | 'play-balay' | 'play-send' | 'play-clash-1' | 'play-clash-2' | 'play-clash-3'
   | 'play-scoop-1' | 'play-scoop-2' | 'play-splash' | 'play-torch' | 'play-knock' | 'play-breath'
-  | 'ride-music' | 'ride-engine' | 'ride-start' | 'ride-wind' | 'ride-sea' | 'ride-pasil' | 'ride-pass'
-  | 'lift-music' | 'lift-music-high' | 'lift-heart' | 'lift-in' | 'lift-out' | 'lift-effort' | 'lift-bar' | 'lift-land' | 'lift-done';
+  | 'ride-music' | 'ride-engine' | 'ride-start' | 'ride-wind' | 'ride-sea' | 'ride-port' | 'ride-pass' | 'ride-visor' | 'ride-bridge'
+  | 'lift-music' | 'lift-music-high' | 'lift-heart' | 'lift-in' | 'lift-out' | 'lift-effort' | 'lift-bar' | 'lift-land' | 'lift-done' | 'lift-room' | 'lift-snap'
+  | 'dog-bark' | 'dog-breath' | 'dog-tail';
 
-const buffers = new WeakMap<BaseAudioContext, Map<SoundName, Promise<AudioBuffer | null>>>();
+/** Loops with a beat, in seconds. Browsers disagree by a few hundredths about how long an mp3 is, and that would trip the rhythm. */
+const PERIOD: Partial<Record<SoundName, number>> = { 'show-bed': 16, 'code-music': 38.4, 'lift-heart': 8.28 };
 
-function load(context: BaseAudioContext, name: SoundName) {
-  let known = buffers.get(context);
-  if (!known) buffers.set(context, (known = new Map()));
-  let buffer = known.get(name);
-  if (!buffer) {
-    buffer = fetch(`${PATH}${name}.mp3`)
-      .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
-      .then((data) => context.decodeAudioData(data))
-      .catch(() => null); // a missing sound is silence, never an error on the page
-    known.set(name, buffer);
-  }
-  return buffer;
+/** What is unpacked at the moment. A minute of music takes 20 MB, so each recording goes when its last sampler does. */
+const shelves = new WeakMap<BaseAudioContext, Map<SoundName, { buffer: Promise<AudioBuffer | null>; users: number }>>();
+
+function shelf(context: BaseAudioContext) {
+  let known = shelves.get(context);
+  if (!known) shelves.set(context, (known = new Map()));
+  return known;
+}
+
+function fetchSound(context: BaseAudioContext, name: SoundName) {
+  return fetch(`${PATH}${name}.mp3`)
+    .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
+    .then((data) => context.decodeAudioData(data))
+    .catch(() => null); // a missing sound is silence, never an error on the page
 }
 
 export interface Loop {
@@ -36,6 +41,8 @@ export interface Loop {
   rate(value: number): void;
   /** Low-pass in Hz, for sounds behind a wall or far away. */
   tone(hz: number): void;
+  /** Seconds into the recording that are being heard now, or null before it plays. Only for `loop(name, 0)` at its own speed. */
+  position(): number | null;
 }
 
 export interface Shot {
@@ -64,6 +71,19 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
   const live = new Set<AudioBufferSourceNode>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const nodes: AudioNode[] = [];
+  const taken = new Set<SoundName>();
+
+  const load = (name: SoundName): Promise<AudioBuffer | null> => {
+    if (gone) return Promise.resolve(null);
+    const known = shelf(context);
+    let sound = known.get(name);
+    if (!sound) known.set(name, (sound = { buffer: fetchSound(context, name), users: 0 }));
+    if (!taken.has(name)) {
+      taken.add(name);
+      sound.users++;
+    }
+    return sound.buffer;
+  };
 
   const play = (buffer: AudioBuffer, into: AudioNode, at: number, rate: number) => {
     const source = context.createBufferSource();
@@ -90,14 +110,17 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
       nodes.push(filter, gain);
       let rate = 1;
       let current: AudioBufferSourceNode[] = [];
+      let round: { began: number; length: number } | null = null;
 
-      void load(context, name).then((buffer) => {
+      void load(name).then((buffer) => {
         if (!buffer || gone) return;
         if (overlap === 0) {
           const source = play(buffer, filter, context.currentTime, rate);
           source.loop = true;
           source.loopStart = 0.06; // skips the silence mp3 adds at both ends
-          source.loopEnd = buffer.duration - 0.06;
+          const period = PERIOD[name];
+          source.loopEnd = period ? source.loopStart + period : buffer.duration - 0.06;
+          round = { began: context.currentTime, length: source.loopEnd - source.loopStart };
           current = [source];
           return;
         }
@@ -131,11 +154,12 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
           for (const source of current) source.playbackRate.setTargetAtTime(value, context.currentTime, 0.08);
         },
         tone: (hz) => filter.frequency.setTargetAtTime(hz, context.currentTime, 0.1),
+        position: () => (round ? Math.max(0, context.currentTime - (context.outputLatency || 0) - round.began) % round.length : null),
       };
     },
 
     shot(name, { gain = 1, rate = 1, pan = 0, delay = 0 } = {}) {
-      void load(context, name).then((buffer) => {
+      void load(name).then((buffer) => {
         if (!buffer || gone) return;
         const level = context.createGain();
         const place = context.createStereoPanner();
@@ -150,14 +174,21 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
     },
 
     preload: async (...names) => {
-      await Promise.all(names.map((name) => load(context, name)));
+      await Promise.all(names.map(load));
     },
 
     dispose() {
+      if (gone) return;
       gone = true;
       timers.forEach(clearTimeout);
       live.forEach((source) => source.stop());
       nodes.forEach((node) => node.disconnect());
+      const known = shelf(context);
+      for (const name of taken) {
+        const sound = known.get(name);
+        if (sound && --sound.users === 0) known.delete(name);
+      }
+      taken.clear();
     },
   };
 }

@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import { SITE } from '@/config/site.config';
+import Professional from './Professional';
 import SiteHeader from './SiteHeader';
 
 /** Frame for the pages behind the home page: a title, then the list. */
 export default function PageShell({ title, lead, children }: { title: string; lead: string; children: ReactNode }) {
   return (
-    <>
+    <Professional>
       <SiteHeader home={false} />
       <main id="content">
         <div data-surface className="on-paper shell grid gap-x-10 gap-y-5 pb-12 pt-32 lg:grid-cols-12 lg:pb-16 lg:pt-44">
@@ -22,6 +23,6 @@ export default function PageShell({ title, lead, children }: { title: string; le
           {SITE.email}
         </a>
       </footer>
-    </>
+    </Professional>
   );
 }

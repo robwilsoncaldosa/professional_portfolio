@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { NAV, SITE } from '@/config/site.config';
 import DoorLink from '../DoorLink';
+import { writeTo } from './letters';
 
 /**
  * The bar takes the colours of whichever surface is under it, so it never
@@ -85,15 +86,13 @@ export default function SiteHeader({ home = true }: { home?: boolean }) {
       </nav>
 
       <div className="flex items-center gap-2 sm:gap-5">
-        <a href={SITE.resume} target="_blank" rel="noopener" className="hidden py-2 sm:block">
-          <span className="link">Resume</span>
-        </a>
-        <DoorLink
-          to="after-hours"
-          className="inline-flex h-10 items-center rounded-lg bg-current px-4 font-semibold"
-        >
-          <span className="text-[var(--under,var(--paper))]">After Hours</span>
+        <DoorLink to="after-hours" className="hidden py-2 sm:block">
+          <span className="link">After Hours</span>
         </DoorLink>
+        {/* Always in reach, on every screen and at every point of the page. */}
+        <a href={writeTo()} className="inline-flex h-10 items-center rounded-lg bg-current px-4 font-semibold">
+          <span className="text-[var(--under,var(--paper))]">Email me</span>
+        </a>
         <button
           type="button"
           className="-mr-2 min-h-11 px-2 font-semibold lg:hidden"
@@ -129,7 +128,10 @@ export default function SiteHeader({ home = true }: { home?: boolean }) {
             ))}
           </ul>
           <div className="mt-auto flex flex-wrap gap-3 pt-10">
-            <a href={SITE.resume} target="_blank" rel="noopener" className="button button-solid">
+            <a href={writeTo()} className="button button-solid">
+              Email me
+            </a>
+            <a href={SITE.resume} target="_blank" rel="noopener" className="button button-soft">
               Resume
             </a>
             <DoorLink to="after-hours" className="button button-soft">

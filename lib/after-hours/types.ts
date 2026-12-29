@@ -1,10 +1,10 @@
-import type { WebGLRenderTarget, WebGLRenderer } from 'three';
+import type { Texture, WebGLRenderTarget, WebGLRenderer } from 'three';
 
 /**
  * The After Hours page is one fixed canvas and one WebGLRenderer. Each
  * episode is a self-contained world with its own art style that renders
- * into whatever target the stage hands it, so two episodes can be mixed
- * while one hands over to the next.
+ * into whatever target the stage hands it. One episode hands over to the next
+ * on a frame that both of them know how to draw: see meet.ts.
  */
 
 export type EpisodeId = 'portrait' | 'code' | 'play' | 'ride' | 'lift';
@@ -33,12 +33,16 @@ export interface Frame {
   time: number;
   /** Seconds since the last frame, clamped to 1/20. */
   dt: number;
-  /** 0..1 through the pinned part of this episode's scroll section, smoothed. */
+  /** 0..1 through the episode itself, smoothed. Stays 0 while it enters and 1 while it leaves. */
   progress: number;
   /** Smoothed scroll speed, roughly -1..1. */
   velocity: number;
-  /** 0..1 while this episode is being revealed, then 1. */
+  /** 0 on the frame shared with the episode before (meet.ts), 1 once this one stands on its own. */
   enter: number;
+  /** 0 until this episode starts to leave, 1 on the frame shared with the next one. */
+  leave: number;
+  /** The next episode's live picture (display-encoded) while this one flies into it, otherwise null. */
+  next: Texture | null;
   pointer: Pointer;
   /** Drawing-buffer pixels. */
   width: number;
@@ -66,6 +70,8 @@ export interface Episode {
   /** Press and release on empty canvas. Coordinates are in `frame.pointer`. */
   press?(frame: Frame): void;
   release?(frame: Frame): void;
+  /** The page tells the scene something, e.g. 'email' while someone reaches for the contact button. */
+  cue?(name: string): void;
   /** Recordings through `createSampler` (sampler.ts), connected to `out`. */
   audio?(context: AudioContext, out: AudioNode): EpisodeAudio;
   /** Small live numbers or words the page may print next to the canvas. */

@@ -1,4 +1,4 @@
-import { COLOR, NOISE } from '../../glsl';
+import { COLOR } from '../../glsl';
 
 // Not My Trash in one look: bright, round, toy-like. The light, the water and the
 // tone curve are the game's own, cut down to what this one view needs.
@@ -78,9 +78,22 @@ uniform vec4 uMark;     // x, z, strength, size of the ring under the pointer
 uniform vec3 uSun;
 uniform float uTime;
 uniform float uClean;
+uniform sampler2D tNoise;  // random numbers: each texel holds its own and those of its three neighbours
 ${COLOR}
-${NOISE}
 ${LIGHT}
+vec2 hash22(vec2 p) { return texelFetch(tNoise, ivec2(p) & 255, 0).rb; }
+float valueNoise(vec2 p) {
+  vec2 i = floor(p), f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  vec4 n = texelFetch(tNoise, ivec2(i) & 255, 0);
+  vec2 x = mix(n.rb, n.ga, f.x);
+  return mix(x.x, x.y, f.y);
+}
+float fbm(vec2 p) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { v += a * valueNoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; }
+  return v;
+}
 
 vec3 turnToWorld(vec3 v) { return vec3(v.x * uYaw.x - v.z * uYaw.y, v.y, v.x * uYaw.y + v.z * uYaw.x); }
 
@@ -88,7 +101,8 @@ vec3 turnToWorld(vec3 v) { return vec3(v.x * uYaw.x - v.z * uYaw.y, v.y, v.x * u
 vec3 slope(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   vec2 u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
-  float a = hash21(i), b = hash21(i + vec2(1.0, 0.0)), c = hash21(i + vec2(0.0, 1.0)), d = hash21(i + vec2(1.0, 1.0));
+  vec4 n = texelFetch(tNoise, ivec2(i) & 255, 0);
+  float a = n.r, b = n.g, c = n.b, d = n.a;
   return vec3(a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y, du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx));
 }
 
@@ -96,9 +110,11 @@ vec3 sky(vec3 d) {
   float y = d.y / length(d.xz);
   vec3 color = mix(vec3(0.80, 0.80, 0.68), vec3(0.27, 0.64, 0.89), smoothstep(-0.02, 0.20, y));
   color = mix(color, vec3(0.05, 0.33, 0.76), smoothstep(0.12, 0.75, y));
+  if (y <= 0.0) return color;
   vec2 p = d.xz / (max(d.y, 0.0) + 0.16 * length(d.xz)) * 0.62 + vec2(uTime * 0.006, 4.0);
   float big = fbm(p * vec2(1.0, 1.5));
   float cloud = smoothstep(0.50, 0.60, big);
+  if (cloud == 0.0) return color;
   float belly = smoothstep(0.52, 0.80, fbm(p * vec2(1.0, 1.5) + vec2(0.05, 0.12)));
   return mix(color, mix(vec3(0.97, 0.97, 0.95), vec3(0.70, 0.79, 0.88), belly), cloud * smoothstep(0.0, 0.10, y));
 }
@@ -115,11 +131,11 @@ float quay(vec2 p) { return dot(p - vec2(34.0, -31.0), vec2(-0.784, 0.622)); }
 float park(vec2 p) { return dot(p - vec2(-58.0, -147.0), vec2(0.675, 0.737)); }
 
 vec3 mirrored(vec3 from, vec3 r) {
-  vec3 color = sky(vec3(r.x, max(r.y, 0.01), r.z));
   float a = dot(r.xz, vec2(-0.784, 0.622)), b = dot(r.xz, vec2(0.675, 0.737));
   float ta = a < -0.01 ? -quay(from.xz) / a : 1e5, tb = b < -0.01 ? -park(from.xz) / b : 1e5;
   vec3 hit = from + r * min(ta, tb);
   vec4 land = plate(hit - vec3(0.0, ${EYE}.0, 0.0));
+  vec3 color = land.a < 1.0 ? sky(vec3(r.x, max(r.y, 0.01), r.z)) : vec3(0.0);
   return mix(color, sRGBToLinear(land.rgb / max(land.a, 0.01)), land.a);
 }
 
@@ -146,17 +162,23 @@ vec3 water(vec3 p, vec3 view, vec3 ray, out float murk) {
   murk = 1.0 - clean;
 
   // Dirty: brown and olive in slow patches. Clean: turquoise over pale sand.
-  float patch_ = fbm(q * 0.055 + vec2(uTime * 0.012, 0.0));
-  vec3 dirty = mix(vec3(0.070, 0.076, 0.018), vec3(0.200, 0.132, 0.048), smoothstep(0.34, 0.66, patch_));
-  vec3 middling = vec3(0.050, 0.170, 0.095);
-  vec2 bed = q + rd.xz / max(-rd.y, 0.12) * 2.6 + n.xz * 3.5;
-  float sand = fbm(bed * 0.11 + 7.0);
-  float grass = smoothstep(0.54, 0.66, fbm(bed * 0.085 + 31.0)) * smoothstep(0.35, 0.60, valueNoise(bed * vec2(2.6, 0.9)));
-  float web = abs(valueNoise(bed * 0.55 + uTime * 0.25) - valueNoise(bed * 0.62 - uTime * 0.21));
-  float light = smoothstep(0.10, 0.0, web) * near;
-  vec3 pure = mix(vec3(0.010, 0.300, 0.330), vec3(0.070, 0.560, 0.500), smoothstep(0.30, 0.72, sand));
-  pure = mix(pure, vec3(0.012, 0.190, 0.170), grass * 0.7 * near) + light * vec3(0.10, 0.22, 0.17);
-  vec3 body = clean < 0.5 ? mix(dirty, middling, smoothstep(0.0, 0.5, clean)) : mix(middling, pure, smoothstep(0.45, 0.95, clean));
+  // Each is only worked out where it shows: this is the most expensive picture of the three.
+  vec3 body = vec3(0.050, 0.170, 0.095);
+  if (clean < 0.5) {
+    float patch_ = fbm(q * 0.055 + vec2(uTime * 0.012, 0.0));
+    vec3 dirty = mix(vec3(0.070, 0.076, 0.018), vec3(0.200, 0.132, 0.048), smoothstep(0.34, 0.66, patch_));
+    body = mix(dirty, body, smoothstep(0.0, 0.5, clean));
+  } else {
+    vec2 bed = q + rd.xz / max(-rd.y, 0.12) * 2.6 + n.xz * 3.5;
+    float sand = fbm(bed * 0.11 + 7.0);
+    vec3 pure = mix(vec3(0.010, 0.300, 0.330), vec3(0.070, 0.560, 0.500), smoothstep(0.30, 0.72, sand));
+    if (near > 0.0) {
+      float grass = smoothstep(0.54, 0.66, fbm(bed * 0.085 + 31.0)) * smoothstep(0.35, 0.60, valueNoise(bed * vec2(2.6, 0.9)));
+      float web = abs(valueNoise(bed * 0.55 + uTime * 0.25) - valueNoise(bed * 0.62 - uTime * 0.21));
+      pure = mix(pure, vec3(0.012, 0.190, 0.170), grass * 0.7 * near) + smoothstep(0.10, 0.0, web) * near * vec3(0.10, 0.22, 0.17);
+    }
+    body = mix(body, pure, smoothstep(0.45, 0.95, clean));
+  }
 
   // Shadow of the boat, a little to the side the sun does not come from.
   vec2 b = view.xz - uBoat.xy + uSun.xz * 0.9;
@@ -170,12 +192,15 @@ vec3 water(vec3 p, vec3 view, vec3 ray, out float murk) {
   vec3 color = mix(body, mirrored(p, normalize(reflect(rd, n) * vec3(1.0, 1.0, 1.0))), shine * mix(0.62, 1.0, clean));
 
   // A film of oil, old foam in curls, and the small stuff nobody can pick up by hand.
-  float film = smoothstep(0.50, 0.70, fbm(q * 0.075 - vec2(0.0, uTime * 0.02) + 3.0)) * murk * near;
-  color += film * 0.026 * (0.5 + 0.5 * cos(6.2832 * (fbm(q * 0.16 + lean * 2.0) * 3.0 + vec3(0.0, 0.33, 0.67))));
-  vec2 drift = q * 0.10 + vec2(uTime * 0.010, 0.0);
-  float curl = abs(fbm(drift + 1.6 * vec2(fbm(drift + 1.7), fbm(drift + 9.2))) - 0.50);
-  float scum = smoothstep(0.012, 0.0, curl) * smoothstep(0.35, 0.65, valueNoise(q * 0.22 + 5.0)) * smoothstep(0.25, 0.7, murk);
-  color = mix(color, vec3(0.34, 0.31, 0.20), scum * 0.62 * near);
+  float film = murk * near > 0.0 ? smoothstep(0.50, 0.70, fbm(q * 0.075 - vec2(0.0, uTime * 0.02) + 3.0)) * murk * near : 0.0;
+  if (film > 0.0) color += film * 0.026 * (0.5 + 0.5 * cos(6.2832 * (fbm(q * 0.16 + lean * 2.0) * 3.0 + vec3(0.0, 0.33, 0.67))));
+  float old = near * smoothstep(0.25, 0.7, murk);
+  if (old > 0.0) old *= smoothstep(0.35, 0.65, valueNoise(q * 0.22 + 5.0));
+  if (old > 0.0) {
+    vec2 drift = q * 0.10 + vec2(uTime * 0.010, 0.0);
+    float curl = abs(fbm(drift + 1.6 * vec2(fbm(drift + 1.7), fbm(drift + 9.2))) - 0.50);
+    color = mix(color, vec3(0.34, 0.31, 0.20), smoothstep(0.012, 0.0, curl) * old * 0.62);
+  }
   vec2 grid = floor(q * 1.15), local = fract(q * 1.15) - 0.5;
   vec2 h = hash22(grid);
   float fleck = smoothstep(0.075, 0.045, length((local - (h - 0.5) * 0.7) * vec2(1.0, 1.0 + h.x)) / (0.5 + h.y)) * step(h.y * 0.9 + 0.08, murk) * (1.0 - smoothstep(22.0, 46.0, far));
@@ -204,7 +229,13 @@ vec3 water(vec3 p, vec3 view, vec3 ray, out float murk) {
 void main() {
   vec3 d = vec3(mix(uWindow.x, uWindow.y, vUv.x), mix(uWindow.z, uWindow.w, vUv.y), -1.0);
   vec3 ray = turnToWorld(d);
-  vec3 color;
+  vec4 land = plate(ray);
+  // Behind the painted town there is nothing to see.
+  vec3 color = vec3(0.0);
+  if (land.a >= 1.0) {
+    outColor = vec4(land.rgb, 1.0);
+    return;
+  }
   if (d.y < -0.004) {
     float reach = uEye.y / -d.y;
     vec3 view = uEye + d * reach;
@@ -213,7 +244,6 @@ void main() {
   } else {
     color = sky(ray);
   }
-  vec4 land = plate(ray);
   outColor = vec4(land.rgb + linearToSRGB(grade(color)) * (1.0 - land.a), 1.0);
 }
 `;

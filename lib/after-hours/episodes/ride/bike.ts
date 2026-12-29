@@ -1,5 +1,6 @@
 import { Group, Mesh, type BufferGeometry } from 'three';
 import { Builder, Kind, inlay, loft, sheet, surface, tube, wheelLathe, type P3, type Surface } from './mesh';
+import { BAR, BAR_RADIUS } from './motion';
 import { celMaterial, type Uniforms } from './shared';
 
 /**
@@ -328,8 +329,8 @@ function buildFront(): BufferGeometry {
     return [x, y + out * 0.72, u - out * 0.70];
   };
   b.add(sheet([0, 0.030, 0.062].map((k) => [-0.074, -0.04, 0, 0.04, 0.074].map((x) => face(x * (1 - k * 3), k - 0.030, 0.016))), 6, 10), plasticDeep, { lip: 0.014 });
-  b.add(sheet([-0.022, 0.020].map((k) => [-0.052, 0, 0.052].map((x) => face(x, k, 0.0195))), 2, 4), { color: '#7ec8ff', kind: Kind.dash, level: 1 });
-  b.add(sheet([-0.012, -0.004].map((k) => [-0.040, 0, 0.016].map((x) => face(x, k, 0.0210))), 1, 3), { color: '#f4fbff', kind: Kind.dash, level: 1.5 });
+  b.add(sheet([-0.022, 0.020].map((k) => [-0.052, 0, 0.052].map((x) => face(x, k, 0.0195))), 2, 4), { color: '#5a6fc8', kind: Kind.dash, level: 0.55 });
+  b.add(sheet([-0.012, -0.004].map((k) => [-0.040, 0, 0.016].map((x) => face(x, k, 0.0210))), 1, 3), { color: '#f1efe8', kind: Kind.dash, level: 1.1 });
 
   b.add(tube(line([[612, 106, 0.090], [604, 104, 0.180], [584, 105, 0.262], [563, 107, 0.330]]), [0.013, 0.0165, 0.0172, 0.0168], 18, 12), rubber, { mirror: true });
   b.add(tube(line([[566, 107, 0.322], [562, 107, 0.334], [557, 107.5, 0.350]]), [0.0175, 0.0200, 0.0120], 8, 14), { ...darkSteel, color: '#565862' }, { mirror: true });
@@ -351,6 +352,48 @@ function buildFront(): BufferGeometry {
   };
   b.add(mirrorHead(0.030, 1), plastic, { mirror: true });
   b.add(mirrorHead(-0.003, 0.92), { color: '#8a8fa0', kind: Kind.glass, gloss: 1.2 }, { mirror: true });
+  return b.build();
+}
+
+/** The bar across the handlebar: a plain tube along x, centred on itself. */
+function buildCrossbar(): BufferGeometry {
+  const b = new Builder();
+  b.add(tube([[-0.21, 0, 0], [0.21, 0, 0]], BAR_RADIUS, 1, 28), { color: '#b9bcc8', kind: Kind.bar });
+  return b.build();
+}
+
+/** What holds it: two posts from the handlebar with a ring each, and rubber ends. */
+function buildClamps(): BufferGeometry {
+  const b = new Builder();
+  b.add(tube([[0.112, -0.090, 0.030], [0.128, -0.045, 0.014], [0.130, -0.006, 0.001]], [0.011, 0.0095, 0.010], 8, 10), { ...darkSteel, color: '#2c2c34' }, { mirror: true });
+  b.add(tube([[0.116, 0, 0], [0.144, 0, 0]], 0.0165, 1, 16), { ...darkSteel, color: '#3a3b45' }, { mirror: true });
+  b.add(tube([[0.196, 0, 0], [0.214, 0, 0], [0.216, 0, 0]], [0.0135, 0.0135, 0.001], 3, 14), rubber, { mirror: true });
+  return b.build();
+}
+
+/** Phone holder: ring on the bar, ball arm, back plate and four claws. The phone stands in the x-y plane, facing the rider. */
+function buildHolder(): BufferGeometry {
+  const b = new Builder();
+  b.add(sheet([[[-0.024, 0.040, 0.014], [0.024, 0.040, 0.014]], [[-0.028, -0.030, 0.014], [0.028, -0.030, 0.014]]], 2, 4), plastic, { lip: -0.008 });
+  for (const y of [-0.052, 0.050]) b.add(loft([[-0.046, 0.010], [-0.044, 0.013], [0, 0.015], [0.044, 0.013], [0.046, 0.010]].map(([x, h]) => ({ at: [x, y, 0.010] as P3, w: h, h: 0.006, n: 4 })), 6, 12), plastic);
+  b.add(tube([[0.043, 0.050, 0.010], [0.0445, 0.050, -0.006], [0.036, 0.050, -0.0085]], [0.0075, 0.0070, 0.0060], 6, 8), { ...plastic, color: '#b3261f' }, { mirror: true });
+  b.add(tube([[0.043, -0.052, 0.010], [0.0445, -0.052, -0.006], [0.036, -0.052, -0.0085]], [0.0075, 0.0070, 0.0060], 6, 8), { ...plastic, color: '#b3261f' }, { mirror: true });
+  b.add(tube([[0, -0.010, 0.016], [0, -0.052, 0.024], [0, -0.092, 0.004]], [0.014, 0.010, 0.013], 6, 10), darkSteel);
+  return b.build();
+}
+
+/** The phone itself: dark glass that shows the time. The shader draws the digits in this model's own x and y. */
+function buildPhone(): BufferGeometry {
+  const b = new Builder();
+  const slab = (x: number, y: number, look: Surface, u: number, r: number, lip: number) =>
+    b.add(surface((a, t) => {
+      const c = Math.cos(t * 6.2832);
+      const v = Math.sin(t * 6.2832);
+      return [Math.sign(c) * Math.abs(c) ** r * x * a, Math.sign(v) * Math.abs(v) ** r * y * a, u];
+    }, 4, 48), look, { lip });
+  slab(0.0375, 0.0785, { color: '#0c0c11', kind: Kind.cloth, gloss: 0.8 }, 0.002, 0.22, 0);
+  slab(0.0365, 0.0775, { color: '#1b1b22', kind: Kind.cloth, gloss: 0.8 }, 0.009, 0.22, 0);
+  slab(0.0342, 0.0745, { color: '#ffffff', kind: Kind.phone }, 0.0008, 0.18, 0);
   return b.build();
 }
 
@@ -453,7 +496,7 @@ function buildWheel(width: number, radius: number, disc: number): BufferGeometry
   return b.build();
 }
 
-export function createBike(shared: Uniforms) {
+export async function createBike(shared: Uniforms, breathe: () => Promise<void>) {
   const material = celMaterial(shared, { hero: true, ink: 1, haze: 0.0009 });
   const root = new Group();
   const geometries: BufferGeometry[] = [];
@@ -468,7 +511,9 @@ export function createBike(shared: Uniforms) {
   const chassis = new Group();
   root.add(chassis);
   mesh(buildBody(), chassis);
+  await breathe();
   mesh(buildEngine(), root);
+  await breathe();
 
   // Steering: rotate about the raked axis through the pivot.
   const rake = new Group();
@@ -484,8 +529,20 @@ export function createBike(shared: Uniforms) {
   unrake.add(front);
   root.add(rake);
   mesh(buildFront(), front);
+  await breathe();
   const frontWheel = mesh(buildWheel(0.092, 0.232, 0.094), front);
   frontWheel.position.set(0, FRONT_AXLE[1], -FRONT_AXLE[2]);
+  const crossbar = mesh(buildCrossbar(), front);
+  crossbar.position.copy(BAR);
+  await breathe();
+  const clamps = mesh(buildClamps(), front);
+  clamps.position.copy(BAR);
+  const phone = new Group();
+  phone.rotation.x = -0.52;
+  front.add(phone);
+  mesh(buildHolder(), phone);
+  await breathe();
+  mesh(buildPhone(), phone);
   const rearWheel = mesh(buildWheel(0.104, 0.232, 0), root);
   rearWheel.position.set(0, REAR_AXLE[1], -REAR_AXLE[2]);
 
@@ -497,6 +554,14 @@ export function createBike(shared: Uniforms) {
     frontWheel,
     rearWheel,
     material,
+    /** 0 as he rides, 1 when only the bar is left: it reaches from edge to edge, the rest gets out of its way. */
+    clear(k: number, aspect: number) {
+      crossbar.scale.x = 1 + k * (1.4 + aspect * 0.9);
+      // What holds it slides off along it.
+      clamps.scale.x = 1 + k * (3 + aspect * 2.6);
+      const up = k * k;
+      phone.position.set(BAR.x, BAR.y + 0.098 + up * 0.52, BAR.z - 0.034 - up * 0.10);
+    },
     dispose() {
       geometries.forEach((g) => g.dispose());
       material.dispose();
@@ -504,4 +569,4 @@ export function createBike(shared: Uniforms) {
   };
 }
 
-export type Bike = ReturnType<typeof createBike>;
+export type Bike = Awaited<ReturnType<typeof createBike>>;

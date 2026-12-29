@@ -50,20 +50,23 @@ layout(location = 0) out vec4 outSurface;
 layout(location = 1) out vec4 outLight;
 uniform sampler2D tCone;
 uniform vec3 uLight;
+/** The lamp behind the doorway, if there is one */
+uniform vec3 uDoor;
 uniform float uPixel;
 ${BODY}
 vec3 normalAt(vec3 p, float e) {
   vec2 k = vec2(1.0, -1.0);
   return normalize(k.xyy * map(p + k.xyy * e) + k.yyx * map(p + k.yyx * e) + k.yxy * map(p + k.yxy * e) + k.xxx * map(p + k.xxx * e));
 }
-float shade(vec3 p, float start, float reach, float k) {
+float shade(vec3 p, vec3 to, float start, float reach, float k) {
   float res = 1.0, t = start, ph = 1e10;
   for (int i = 0; i < 16; i++) {
-    float h = map(p + uLight * t);
+    float h = map(p + to * t);
     float y = h * h / (2.0 * ph);
     float d = sqrt(max(h * h - y * y, 0.0));
     res = min(res, k * d / max(0.01, t - y));
-    ph = h;
+    // Far away the distance may come from the box around him and jump, which must not count as a near miss.
+    ph = h > 0.3 ? 1e10 : h;
     t += clamp(h, 0.014, 0.3);
     if (h < 0.0015 || t > reach) { if (h < 0.0015) res = 0.0; break; }
   }
@@ -86,7 +89,7 @@ void main() {
     vec3 p = uCam + rd * t;
     vec3 n = normalAt(p, 0.0016);
     float crease = clamp((map(p + n * 0.022) / 0.022) * 0.5 + (map(p + n * 0.07) / 0.07) * 0.5, 0.0, 1.0);
-    float s = dot(n, uLight) > -0.04 ? shade(p + n * 0.006, 0.02, 1.1, 14.0) : 0.0;
+    float s = dot(n, uLight) > -0.04 ? shade(p + n * 0.006, uLight, 0.02, 1.1, 14.0) : 0.0;
     outSurface = vec4(n, t);
     outLight = vec4(pass, s, crease, identify(p));
     return;
@@ -98,9 +101,16 @@ void main() {
     vec3 p = uCam + rd * g;
     outSurface.w = min(g, 40.0);
     outLight.w = float(GROUND);
-    // Only light that passes near him can be blocked.
+    // In the room the floor is lit through the doorway.
+    vec3 to = uBar.z > 1.5 ? normalize(uDoor - p) : uLight;
+    // Only light that passes near him can be blocked; in the room it also has to come through the door.
     vec3 c = vec3(0.0, uHip.y * 0.7 + 0.3, uHip.z) - p;
-    if (length(c - uLight * dot(c, uLight)) < 1.7) outLight.y = shade(p, 0.004, 4.0, 22.0);
+    bool near = length(c - to * dot(c, to)) < 1.7;
+    if (near && uBar.z > 1.5) {
+      vec3 r = roomSpace(p), hall = roomSpace(uDoor);
+      near = r.z < 2.6 && abs(mix(r.x, hall.x, r.z / (r.z - hall.z))) < uBar.y + 0.06;
+    }
+    if (near) outLight.y = shade(p, to, 0.004, 4.0, 22.0);
   }
 }
 `;

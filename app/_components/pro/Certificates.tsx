@@ -63,7 +63,7 @@ function CertificateDialog({ certificate, open, onClose }: { certificate: Certif
   );
 }
 
-export function CertificateButton({ certificate, size, children }: { certificate: CertificationConfig; size: Size; children: ReactNode }) {
+export function CertificateButton({ certificate, size, first, children }: { certificate: CertificationConfig; size: Size; first?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <div>
@@ -72,6 +72,7 @@ export function CertificateButton({ certificate, size, children }: { certificate
           <Image
             src={certificate.previewSrc}
             alt=""
+            loading={first ? 'eager' : 'lazy'}
             {...size}
             sizes="(min-width: 768px) 45vw, 92vw"
             className="aspect-[1400/1040] w-full object-cover object-top transition-transform duration-700 ease-out [@media(hover:hover)]:group-hover:scale-[1.03]"
