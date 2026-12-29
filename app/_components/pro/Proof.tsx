@@ -30,7 +30,7 @@ export default function Proof() {
         {leads.map((item) => {
           const size = item.previewSize ?? DEFAULT_PREVIEW_SIZE;
           return (
-            <CertificateButton key={item.id} certificate={item} size={size}>
+            <CertificateButton key={item.id} certificate={item} size={size} arrives>
               <span className="mt-5 block text-2xl font-semibold leading-tight tracking-tight lg:text-3xl">
                 {item.title}
               </span>
@@ -55,7 +55,7 @@ export default function Proof() {
       <h3 className="mt-20 text-xl font-semibold tracking-tight">Education</h3>
       <dl className="mt-4 grid gap-x-10 gap-y-5 sm:grid-cols-2">
         {EDUCATION.map(({ school, course }) => (
-          <div key={school} className="border-t border-seam pt-3">
+          <div key={school} data-in="wipe" className="border-t border-seam pt-3">
             <dt className="font-semibold md:text-lg">{school}</dt>
             <dd className="text-ash">{course}</dd>
           </div>

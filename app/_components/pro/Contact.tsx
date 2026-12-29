@@ -1,5 +1,6 @@
 import { SITE } from '@/config/site.config';
 import DoorLink from '../DoorLink';
+import Words from './Words';
 import WriteToMe from './WriteToMe';
 
 const LINKS = [
@@ -13,8 +14,8 @@ export default function Contact() {
     <footer id="contact">
       <section data-surface className="on-paper shell flex min-h-[70svh] flex-col justify-between gap-16 border-t border-seam pb-14 pt-24 lg:pt-36" aria-labelledby="contact-title">
         <div>
-          <h2 id="contact-title" className="t-display max-w-[15ch] text-[clamp(2.6rem,7vw,7rem)]">
-            Have something in mind? Write to me.
+          <h2 id="contact-title" data-in="words" className="t-display max-w-[15ch] text-[clamp(2.6rem,7vw,7rem)]">
+            <Words>Have something in mind? Write to me.</Words>
           </h2>
           <p className="t-lead mt-6 text-ash">Always happy to talk about good work.</p>
         </div>
@@ -35,7 +36,7 @@ export default function Contact() {
       <DoorLink to="after-hours" className="tear group relative block overflow-hidden bg-black text-white">
         <span data-surface className="shell block bg-black py-14 text-white lg:py-20">
           <span className="block text-lg font-medium text-white/70">That was the day job.</span>
-          <span className="relative mt-3 inline-block text-[clamp(2.8rem,10.5vw,11.5rem)] font-[850] leading-[0.88] tracking-[-0.045em] [font-stretch:125%]">
+          <span data-in="tear" className="relative mt-3 inline-block text-[clamp(2.8rem,10.5vw,11.5rem)] font-[850] leading-[0.88] tracking-[-0.045em] [font-stretch:125%]">
             After Hours
             <span aria-hidden className="tear-a">After Hours</span>
             <span aria-hidden className="tear-b">After Hours</span>

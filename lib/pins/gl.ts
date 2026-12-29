@@ -33,7 +33,7 @@ function box() {
   return { vertices: new Float32Array(vertices), index: new Uint16Array(index) };
 }
 
-const pause = () => new Promise((done) => setTimeout(done, 16));
+export const pause = (ms = 16) => new Promise((done) => setTimeout(done, ms));
 
 export async function createStage(canvas: HTMLCanvasElement, vertex: string, fragment: string): Promise<Stage> {
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true });

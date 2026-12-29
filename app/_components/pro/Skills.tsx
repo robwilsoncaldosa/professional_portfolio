@@ -16,7 +16,7 @@ export default function Skills() {
         {SKILLS.map(({ name, proof, skills }) => {
           const picked = skills.find(({ label }) => label === shown);
           return (
-            <div key={name} className="grid gap-x-10 gap-y-3 border-t border-seam py-7 lg:grid-cols-12 lg:py-9">
+            <div key={name} data-in="wipe" className="grid gap-x-10 gap-y-3 border-t border-seam py-7 lg:grid-cols-12 lg:py-9">
               <h3 className="font-semibold lg:col-span-2 lg:pt-2">{name}</h3>
               <ul className="flex flex-wrap gap-x-6 gap-y-1 lg:col-span-6">
                 {skills.map(({ label, today, places }) => (

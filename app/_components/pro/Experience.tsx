@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { EXPERIENCES, LOGO_SHEET, type ExperienceConfig } from '@/config/experience-data.config';
 import { WORD, signOf } from '@/lib/pins/sign';
 import SectionHead from './SectionHead';
@@ -37,8 +38,8 @@ export default function Experience() {
         </SectionHead>
         {/* The whole career in four lines, for whoever has only a moment. */}
         <ol className="mt-10 lg:mt-14">
-          {EXPERIENCES.map((job) => (
-            <li key={job.id}>
+          {EXPERIENCES.map((job, i) => (
+            <li key={job.id} data-in="wipe" style={{ '--i': i } as CSSProperties}>
               <a href={`#job-${job.id}`} className="career-line grid grid-cols-[1fr_auto] gap-x-6 py-2.5 sm:grid-cols-12 sm:gap-x-10 sm:py-3">
                 <span className="font-semibold sm:col-span-5">{job.shortName}</span>
                 <span className="order-last col-span-2 text-ash sm:order-none sm:col-span-5">{job.title}</span>
@@ -55,7 +56,7 @@ export default function Experience() {
             <Sign job={job} />
 
             <div className="relative mt-9 grid gap-x-10 gap-y-7 lg:mt-12 lg:grid-cols-12">
-              <div className="lg:col-span-5">
+              <div data-in="rise" className="lg:col-span-5">
                 <h3 id={`${job.id}-role`} className="t-job">
                   {job.title}
                   <span className="block text-ash">{job.period}</span>
@@ -71,7 +72,7 @@ export default function Experience() {
                   , {job.place}
                 </p>
               </div>
-              <div className="lg:col-span-7">
+              <div data-in="rise" style={{ '--i': 1 } as CSSProperties} className="lg:col-span-7">
                 <p className="t-lead">{job.description}</p>
                 <ul className="mt-5 space-y-2 text-ash">
                   {job.points.map((point) => (

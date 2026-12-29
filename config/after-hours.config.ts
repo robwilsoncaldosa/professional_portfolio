@@ -124,5 +124,5 @@ export const ENDING = {
 
 export const INTRO_KEY = 'after-hours-intro-v2';
 
-/** Runs before first paint so the title sequence never flashes for people who have seen it or prefer less motion. */
-export const INTRO_INIT_SCRIPT = `(function(){try{if(!/[?&]intro/.test(location.search)&&(sessionStorage.getItem(${JSON.stringify(INTRO_KEY)})==='1'||matchMedia('(prefers-reduced-motion: reduce)').matches))document.documentElement.dataset.intro='seen'}catch(e){}})();`;
+/** Runs before first paint so the title sequence never flashes for people who have seen it. */
+export const INTRO_INIT_SCRIPT = `(function(){try{if(!/[?&]intro/.test(location.search)&&sessionStorage.getItem(${JSON.stringify(INTRO_KEY)})==='1')document.documentElement.dataset.intro='seen'}catch(e){}})();`;

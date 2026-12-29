@@ -1,5 +1,6 @@
 import { PROJECTS } from '@/config/project-data.config';
 import SectionHead from './SectionHead';
+import Words from './Words';
 import Touch from './Touch';
 
 /** The order of work. The tools are new, the order is not. */
@@ -33,12 +34,12 @@ export default function Approach() {
       <div className="shell">
         <div className="grid gap-x-10 gap-y-8 lg:grid-cols-12">
           <div className="lg:col-span-8">
-            <h2 id="approach-title" className="t-display text-[clamp(2.3rem,5.6vw,5.8rem)]">
-              “If you do not know which port you are sailing to, no wind is the right wind.”
+            <h2 id="approach-title" data-read className="t-display text-[clamp(2.3rem,5.6vw,5.8rem)]">
+              <Words>“If you do not know which port you are sailing to, no wind is the right wind.”</Words>
             </h2>
             <p className="mt-6 text-lg text-ash">Seneca, about two thousand years before AI</p>
           </div>
-          <p className="t-lead lg:col-span-4 lg:self-end">
+          <p data-in="rise" className="t-lead lg:col-span-4 lg:self-end">
             AI is a very strong wind. It takes you far, fast, and it does not care where. I learned to steer first,
             building software by hand just before these tools arrived. I am still getting better at it, because choosing
             the port is my job.
@@ -47,7 +48,7 @@ export default function Approach() {
 
         <ol className="mt-20 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:mt-28 lg:grid-cols-3 lg:gap-y-14">
           {METHOD.map(({ name, text }) => (
-            <li key={name}>
+            <li key={name} data-in="rise">
               <h3 className="t-name text-accent">{name}</h3>
               <p className="mt-2 max-w-[26rem]">{text}</p>
             </li>
@@ -66,7 +67,7 @@ export default function Approach() {
         <h3 className="font-semibold text-ash">Check it in the source</h3>
         <ul className="mt-5 grid gap-x-10 gap-y-10 lg:grid-cols-2">
           {RECEIPTS.map(({ id, name, text, link }) => (
-            <li key={id}>
+            <li key={id} data-in="rise">
               <p className="t-name !font-medium !leading-[1.22]">{text}</p>
               <p className="mt-4">
                 <a href={link.href} target="_blank" rel="noopener noreferrer" className="link text-accent" aria-label={`${link.label}: ${name}`}>

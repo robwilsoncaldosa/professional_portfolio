@@ -57,7 +57,8 @@ export default function TitleSequence({
     } catch {}
     // A link to one part of the page goes straight there. Do not look at
     // scrollY: coming from the home page it is still that page's position.
-    if ((seen && !forced) || location.hash || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // Whoever prefers less motion is asked like everyone else: the first screen stands still until it is pressed.
+    if ((seen && !forced) || location.hash) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- only the browser knows whether it was seen
       setPhase('gone');
       return;

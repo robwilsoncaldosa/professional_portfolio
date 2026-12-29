@@ -63,12 +63,12 @@ function CertificateDialog({ certificate, open, onClose }: { certificate: Certif
   );
 }
 
-export function CertificateButton({ certificate, size, first, children }: { certificate: CertificationConfig; size: Size; first?: boolean; children: ReactNode }) {
+export function CertificateButton({ certificate, size, first, arrives, children }: { certificate: CertificationConfig; size: Size; first?: boolean; arrives?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <div>
       <button type="button" onClick={() => setOpen(true)} className="group block w-full text-left" aria-haspopup="dialog">
-        <span className="block overflow-hidden rounded-xl bg-white">
+        <span data-in={arrives ? 'shot' : undefined} className="block overflow-hidden rounded-xl bg-white">
           <Image
             src={certificate.previewSrc}
             alt=""
@@ -93,7 +93,7 @@ export default function CertificateList({ certificates }: { certificates: Certif
     <div className="mt-4 grid gap-x-10 lg:grid-cols-12">
       <ul className="lg:col-span-7">
         {certificates.map((item) => (
-          <li key={item.id}>
+          <li key={item.id} data-in="wipe">
             <button
               type="button"
               aria-haspopup="dialog"

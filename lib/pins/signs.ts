@@ -260,7 +260,7 @@ export async function mountSigns(places: SignPlace[]): Promise<() => void> {
       { at: 3, size: 4, type: 'u8', offset: 4 },
     ]);
     set('uPitch', pitch);
-    set('uHeight', pitch * 5);
+    set('uHeight', pitch * (widest < 480 ? 8 : 5));
     for (const sign of signs) {
       sign.canvas.width = Math.round(sign.width * ratio);
       sign.canvas.height = Math.round(sign.height * ratio);
@@ -274,8 +274,9 @@ export async function mountSigns(places: SignPlace[]): Promise<() => void> {
     wake();
   };
 
+  let finger = false;
   const onMove = (event: PointerEvent) => {
-    if (event.pointerType === 'touch') return;
+    if (event.pointerType === 'touch' && !finger) return;
     for (const sign of signs) {
       const x = event.clientX - sign.left;
       const y = event.clientY - sign.top + window.scrollY;
@@ -290,6 +291,16 @@ export async function mountSigns(places: SignPlace[]): Promise<() => void> {
     const sign = signs.find(({ canvas }) => canvas === event.currentTarget);
     if (!sign) return;
     Object.assign(sign, { wave: 0, waveX: event.clientX - sign.left, waveY: event.clientY - sign.top + window.scrollY });
+    if (event.pointerType === 'touch') {
+      finger = true;
+      onMove(event);
+    }
+    wake();
+  };
+  const onUp = (event: PointerEvent) => {
+    if (event.pointerType !== 'touch' || !finger) return;
+    finger = false;
+    for (const sign of signs) Object.assign(sign.goal, { touch: 0, eyeX: sign.width / 2 });
     wake();
   };
 
@@ -302,6 +313,8 @@ export async function mountSigns(places: SignPlace[]): Promise<() => void> {
   document.addEventListener('visibilitychange', wake);
   if (!still) {
     window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     signs.forEach(({ canvas }) => canvas.addEventListener('pointerdown', onDown));
   }
   return () => {
@@ -311,6 +324,8 @@ export async function mountSigns(places: SignPlace[]): Promise<() => void> {
     window.removeEventListener('scroll', wake);
     document.removeEventListener('visibilitychange', wake);
     window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
     signs.forEach(({ canvas, texture }) => {
       canvas.removeEventListener('pointerdown', onDown);
       gl.deleteTexture(texture);

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { NAV, SITE } from '@/config/site.config';
 import DoorLink from '../DoorLink';
 import { writeTo } from './letters';
+import Words from './Words';
 
 /**
  * The bar takes the colours of whichever surface is under it, so it never
@@ -106,7 +107,7 @@ export default function SiteHeader({ home = true }: { home?: boolean }) {
       <dialog
         ref={menu}
         aria-label="Menu"
-        className="on-paper m-0 h-dvh max-h-none w-screen max-w-none overflow-auto p-0"
+        className="menu on-paper m-0 h-dvh max-h-none w-screen max-w-none overflow-auto p-0"
         onClick={(event) => {
           if ((event.target as HTMLElement).closest('a')) menu.current?.close();
         }}
@@ -119,10 +120,10 @@ export default function SiteHeader({ home = true }: { home?: boolean }) {
             </button>
           </div>
           <ul className="mt-6">
-            {NAV.map(({ id, label }) => (
+            {NAV.map(({ id, label }, i) => (
               <li key={id}>
                 <a href={to(id)} className="t-display block py-2.5 text-[clamp(2.1rem,10vw,3.5rem)]">
-                  {label}
+                  <Words from={i}>{label}</Words>
                 </a>
               </li>
             ))}

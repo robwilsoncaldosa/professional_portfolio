@@ -9,7 +9,7 @@ function Shots({ project }: { project: Featured }) {
   const phones = project.shots.every((shot) => shot.height > shot.width);
   if (phones) {
     return (
-      <div className="uncover overflow-hidden rounded-xl bg-tint">
+      <div data-in="shot" className="overflow-hidden rounded-xl bg-tint">
         <div className="flex items-start justify-center gap-[6%] px-[8%] pt-[8%]">
           {project.shots.map((shot, index) => (
             <Image
@@ -27,16 +27,19 @@ function Shots({ project }: { project: Featured }) {
   const [main, second] = project.shots;
   return (
     <div className="relative">
-      <div className="uncover overflow-hidden rounded-xl">
+      <div data-in="shot" className="overflow-hidden rounded-xl">
         <Image {...main} alt={main.alt} sizes="(min-width: 1024px) 60vw, 100vw" className="h-auto w-full" />
       </div>
       {second && (
-        <Image
-          {...second}
-          alt={second.alt}
-          sizes="(min-width: 1024px) 30vw, 56vw"
-          className="absolute -bottom-[8%] right-[-3%] h-auto w-[48%] rounded-lg shadow-[0_1.25rem_3rem_rgb(12_18_16/0.22)]"
-        />
+        <div data-drift="64" className="absolute -bottom-[8%] right-[-3%] w-[48%]">
+          <Image
+            {...second}
+            alt={second.alt}
+            data-in="rise"
+            sizes="(min-width: 1024px) 30vw, 56vw"
+            className="h-auto w-full rounded-lg shadow-[0_1.25rem_3rem_rgb(12_18_16/0.22)]"
+          />
+        </div>
       )}
     </div>
   );
@@ -57,7 +60,7 @@ export default function Work() {
               <div className={`lg:col-span-8 ${flip ? 'lg:order-2' : ''} ${project.shots.length > 1 ? 'pb-[5%] lg:pb-0' : ''}`}>
                 <Shots project={project} />
               </div>
-              <div className="lg:col-span-4 lg:self-center">
+              <div data-in="rise" className="lg:col-span-4 lg:self-center">
                 <h3 id={`${project.id}-name`} className="t-name">
                   {project.name}
                 </h3>
@@ -91,7 +94,7 @@ export default function Work() {
         })}
       </div>
 
-      <p className="t-lead mt-20 max-w-3xl lg:mt-28">
+      <p data-in="rise" className="t-lead mt-20 max-w-3xl lg:mt-28">
         {OTHER_PROJECTS.length} more, from a web point of sale to enterprise tax software.{' '}
         <Link href="/projects" className="link whitespace-nowrap text-accent">
           See every project
