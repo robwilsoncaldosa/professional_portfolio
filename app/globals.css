@@ -121,6 +121,12 @@
     letter-spacing: -0.034em;
     line-height: 1.08;
   }
+  .t-job {
+    font-weight: 620;
+    font-size: clamp(1.75rem, 2.7vw, 2.75rem);
+    letter-spacing: -0.038em;
+    line-height: 1.06;
+  }
   .t-lead {
     font-size: clamp(1.125rem, 1.35vw, 1.3rem);
     line-height: 1.48;
@@ -261,6 +267,33 @@
   .pin-portrait img {
     height: calc(100% - var(--header) - 0.75rem);
   }
+}
+
+/* ── Experience: the companies' signs ────────────────────────────── */
+
+/* The hovered line steps in and the others step back. */
+.career-line {
+  border-top: 1px solid var(--seam);
+  transition: padding-left 320ms var(--out), color 200ms var(--out);
+}
+li:last-child > .career-line {
+  border-bottom: 1px solid var(--seam);
+}
+@media (hover: hover) and (pointer: fine) {
+  .career-line:hover {
+    padding-left: 0.9rem;
+    color: var(--accent);
+  }
+}
+
+/* The canvas is larger than the sign, so that its letters may lean out and the wall around it answers too. */
+.sign-pins {
+  --out-x: max(var(--gutter), calc((100vw - 92rem) / 2));
+  position: absolute;
+  top: -3.5rem;
+  left: calc(var(--out-x) * -1);
+  width: calc(100% + var(--out-x) * 2);
+  height: calc(100% + 7rem);
 }
 
 /* ── Before and after ────────────────────────────────────────────── */

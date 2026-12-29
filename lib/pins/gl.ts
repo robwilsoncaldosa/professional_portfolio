@@ -1,4 +1,4 @@
-// Just enough WebGL 2 for the two pin pictures, so that this side of the
+// Just enough WebGL 2 for the portrait and the companies' signs, so that this side of the
 // site never has to download a 3D library.
 
 type Value = number | readonly number[];
@@ -10,7 +10,8 @@ export interface Stage {
   /** One buffer of pins, `stride` bytes each. The unit box is drawn once for every pin. */
   pins: (data: ArrayBuffer, stride: number, layout: { at: number; size: number; type: 'u8' | 'u16'; offset: number }[]) => void;
   resize: (width: number, height: number, ratio: number) => void;
-  draw: () => void;
+  /** All pins, or only the first `count`. */
+  draw: (count?: number) => void;
   dispose: () => void;
 }
 
@@ -96,10 +97,10 @@ export async function createStage(canvas: HTMLCanvasElement, vertex: string, fra
       canvas.height = Math.round(height * ratio);
       gl.viewport(0, 0, canvas.width, canvas.height);
     },
-    draw() {
+    draw(only = count) {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.drawElementsInstanced(gl.TRIANGLES, index.length, gl.UNSIGNED_SHORT, 0, count);
+      gl.drawElementsInstanced(gl.TRIANGLES, index.length, gl.UNSIGNED_SHORT, 0, only);
     },
     dispose() {
       buffers.forEach((buffer) => gl.deleteBuffer(buffer));
