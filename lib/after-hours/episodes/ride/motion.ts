@@ -9,35 +9,47 @@ export const ease = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Heading of the road at an absolute distance. Bounded, so the sunset stays in front. */
-function heading(s: number, bends: number) {
-  return bends * (0.50 * Math.sin(s / 96 + 0.4) + 0.23 * Math.sin(s / 43 + 2.1));
+/** Where the road is in the story, in metres ahead of the bike. */
+export interface Places {
+  /** The end of the street in Pasil. */
+  pasil: number;
+  bayStart: number;
+  bayEnd: number;
 }
 
 /** The road ahead and behind as a table of points, with the bike at the origin. */
 export class RoadPath {
   readonly data: Float32Array<ArrayBuffer>;
   private readonly zero = Math.round(-PATH_START / PATH_STEP);
+  private distance = 0;
+  private places: Places = { pasil: 0, bayStart: 0, bayEnd: 0 };
 
   constructor(data: Float32Array<ArrayBuffer>) {
     this.data = data;
   }
 
-  update(distance: number, bends: number) {
+  /** Straight in the street, wide lazy bends along the coast, one long curve after another round the bay. */
+  private heading(s: number) {
+    const { pasil, bayStart, bayEnd } = this.places;
+    const at = this.distance + s;
+    const bay = ease(-40, 160, s - bayStart) * (1 - ease(-160, 0, s - bayEnd));
+    const coast = 0.34 * Math.sin(at / 118 + 0.4) + 0.13 * Math.sin(at / 52 + 2.1);
+    return ease(12, 150, s - pasil) * mix(coast, -0.10 + 0.52 * Math.sin(at / 104), bay);
+  }
+
+  update(distance: number, places: Places) {
+    this.distance = distance;
+    this.places = places;
     const d = this.data;
-    const write = (i: number, x: number, z: number, s: number) => {
-      d[i * 4] = x;
-      d[i * 4 + 1] = z;
-      d[i * 4 + 2] = heading(distance + s, bends);
-      d[i * 4 + 3] = 0;
-    };
     for (const step of [1, -1]) {
       let x = 0;
       let z = 0;
       for (let i = this.zero; i >= 0 && i < PATH_COUNT; i += step) {
         const s = (i - this.zero) * PATH_STEP;
-        write(i, x, z, s);
-        const h = heading(distance + s + (step * PATH_STEP) / 2, bends);
+        d[i * 4] = x;
+        d[i * 4 + 1] = z;
+        d[i * 4 + 2] = this.heading(s);
+        const h = this.heading(s + (step * PATH_STEP) / 2);
         x += Math.sin(h) * PATH_STEP * step;
         z -= Math.cos(h) * PATH_STEP * step;
       }
@@ -56,8 +68,8 @@ export class RoadPath {
     return h;
   }
 
-  curvature(distance: number, bends: number) {
-    return (heading(distance + 1, bends) - heading(distance - 1, bends)) / 2;
+  curvature() {
+    return (this.heading(1) - this.heading(-1)) / 2;
   }
 }
 
@@ -82,7 +94,7 @@ export class Spring {
 
 export interface Shot {
   p: number;
-  /** Orbit around the bike in degrees: 0 behind, -90 the rider's left, -180 in front. */
+  /** Orbit around the bike in degrees: 0 behind, 90 the rider's right, 180 in front, -90 the rider's left. */
   az: number;
   dist: number;
   h: number;
@@ -94,24 +106,30 @@ export interface Shot {
 }
 
 const WIDE: Shot[] = [
-  { p: 0.00, az: -150, dist: 3.25, h: 0.62, aimY: 0.80, fov: 33, sx: 0.34, sy: -0.10 },
-  { p: 0.10, az: -141, dist: 3.35, h: 0.56, aimY: 0.80, fov: 34, sx: 0.34, sy: -0.10 },
-  { p: 0.17, az: -124, dist: 3.9, h: 0.62, aimY: 0.80, fov: 36, sx: 0.36, sy: -0.14 },
-  { p: 0.26, az: -84, dist: 4.0, h: 0.72, aimY: 0.78, fov: 37, sx: 0.36, sy: -0.26 },
-  { p: 0.35, az: -44, dist: 3.9, h: 0.85, aimY: 0.80, fov: 39, sx: 0.36, sy: -0.30 },
-  { p: 0.46, az: -25, dist: 4.1, h: 1.05, aimY: 0.80, fov: 41, sx: 0.34, sy: -0.32 },
-  { p: 0.56, az: -9, dist: 4.8, h: 1.45, aimY: 0.80, fov: 42, sx: 0.36, sy: -0.36 },
-  { p: 0.66, az: -46, dist: 3.9, h: 0.55, aimY: 0.80, fov: 44, sx: 0.36, sy: -0.34 },
-  { p: 0.75, az: -17, dist: 4.4, h: 0.85, aimY: 0.80, fov: 46, sx: 0.34, sy: -0.36 },
-  { p: 0.84, az: -7, dist: 5.6, h: 1.8, aimY: 0.80, fov: 46, sx: 0.28, sy: -0.36 },
-  { p: 1.00, az: -3, dist: 7.0, h: 17.0, aimY: 0.80, fov: 36, sx: 0.26, sy: -0.30 },
+  { p: 0.00, az: 214, dist: 3.35, h: 0.78, aimY: 0.80, fov: 34, sx: 0.34, sy: -0.14 },
+  { p: 0.09, az: 208, dist: 3.35, h: 0.70, aimY: 0.80, fov: 34, sx: 0.34, sy: -0.14 },
+  { p: 0.155, az: 184, dist: 3.7, h: 0.80, aimY: 0.80, fov: 38, sx: 0.34, sy: -0.18 },
+  { p: 0.21, az: 166, dist: 4.2, h: 1.10, aimY: 0.80, fov: 40, sx: 0.32, sy: -0.24 },
+  { p: 0.29, az: 146, dist: 4.4, h: 1.35, aimY: 0.80, fov: 40, sx: 0.32, sy: -0.32 },
+  { p: 0.36, az: 112, dist: 4.2, h: 1.15, aimY: 0.80, fov: 40, sx: 0.28, sy: -0.34 },
+  { p: 0.42, az: 80, dist: 4.1, h: 1.10, aimY: 0.80, fov: 41, sx: 0.22, sy: -0.34 },
+  { p: 0.48, az: 34, dist: 4.5, h: 1.70, aimY: 0.80, fov: 42, sx: 0.28, sy: -0.36 },
+  { p: 0.545, az: 0, dist: 4.7, h: 1.45, aimY: 0.80, fov: 43, sx: 0.14, sy: -0.36 },
+  { p: 0.61, az: -56, dist: 4.4, h: 0.85, aimY: 0.80, fov: 42, sx: 0.26, sy: -0.35 },
+  { p: 0.665, az: -82, dist: 4.1, h: 0.75, aimY: 0.80, fov: 40, sx: 0.30, sy: -0.34 },
+  { p: 0.74, az: -26, dist: 4.5, h: 1.05, aimY: 0.80, fov: 43, sx: 0.30, sy: -0.36 },
+  { p: 0.80, az: 12, dist: 4.6, h: 1.25, aimY: 0.80, fov: 44, sx: 0.30, sy: -0.36 },
+  { p: 0.87, az: 3, dist: 5.6, h: 2.1, aimY: 0.80, fov: 45, sx: 0.24, sy: -0.36 },
+  { p: 1.00, az: -2, dist: 7.0, h: 15.0, aimY: 0.80, fov: 37, sx: 0.20, sy: -0.30 },
 ];
 
 const TALL: Shot[] = WIDE.map((shot) => ({
   ...shot,
   dist: shot.dist * (shot.p < 0.4 ? 1.40 : 1.22),
   fov: shot.fov + 8,
-  sx: shot.sx * 0.12,
+  // In Talisay the narrow frame turns toward the stalls on the left.
+  az: shot.az + (shot.p > 0.76 ? 16 : 0),
+  sx: shot.p > 0.76 ? 0.46 : shot.sx * 0.12,
   sy: shot.p > 0.9 ? -0.30 : -0.40,
 }));
 
@@ -141,6 +159,8 @@ export interface CameraInput {
   rush: number;
   sway: number;
   still: boolean;
+  /** Metres to the end of the street; between the houses the camera keeps to the street's width. */
+  pasil: number;
 }
 
 /** How far the camera has been left behind on the bridge. */
@@ -160,10 +180,11 @@ export function placeCamera(camera: PerspectiveCamera, path: RoadPath, frame: Fr
   const orbit = (get('az') * Math.PI) / 180 + frame.pointer.x * 0.09 * parallax;
   const az = orbit - head;
   const wanted = get('dist') * (1 + input.rush * 0.07);
-  // Stay on the rider's side of the garage wall and the guard rail; the lens widens to keep the same framing.
-  const room = mix(2.95, 4.2, ease(0.13, 0.18, input.p)) + follow;
-  const reach = Math.max(1e-3, -Math.sin(orbit)) * wanted;
-  const dist = wanted * Math.min(1, room / reach);
+  // Between the houses the camera stays off the walls; the lens widens to keep the same framing.
+  const side = Math.sin(orbit) * wanted;
+  const inStreet = 1 - ease(-6, 2, -input.pasil - Math.cos(orbit) * wanted);
+  const room = mix(40, side > 0 ? 2.15 - follow : 2.15 + follow, inStreet);
+  const dist = wanted * Math.min(1, room / Math.max(1e-3, Math.abs(side)));
   // Orbit: 0 is straight behind the bike.
   eye.x += Math.sin(az) * dist;
   eye.z += Math.cos(az) * dist;

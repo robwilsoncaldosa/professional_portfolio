@@ -21,6 +21,7 @@ export type ProjectId =
   | "shobi-portfolio"
   | "swiftpos"
   | "portfolio-v1"
+  | "portfolio-v2"
   | "portfolio"
   | "lp4y-capstone"
   | "gorentals"
@@ -197,10 +198,21 @@ const RAW_PROJECTS: ProjectConfig[] = [
     links: [{ label: "Read the code", href: "https://github.com/robwilsoncaldosa/shobi-portfolio" }],
   },
   {
+    id: "portfolio-v2",
+    year: 2026,
+    name: "This site, version 2",
+    description: "The first one with an After Hours side, still online as it was.",
+    skills: ["Next.js", "React", "TypeScript", "Tailwind CSS", "three.js"],
+    links: [
+      { label: "Open it", href: "https://robwilsoncaldosa-v2.vercel.app" },
+      { label: "Read the code", href: "https://github.com/robwilsoncaldosa/professional_portfolio/tree/v2" },
+    ],
+  },
+  {
     id: "portfolio-v1",
     year: 2025,
     name: "This site, version 1",
-    description: "The portfolio before this one, still online as it was.",
+    description: "The portfolio before After Hours, still online as it was.",
     skills: ["Next.js", "React", "TypeScript", "Tailwind CSS"],
     links: [
       { label: "Open it", href: "https://robwilsoncaldosa-v1.vercel.app" },

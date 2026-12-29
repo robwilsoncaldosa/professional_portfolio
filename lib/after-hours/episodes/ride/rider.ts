@@ -2,21 +2,21 @@ import { Group, Matrix4, Mesh, Vector3, type BufferGeometry, type ShaderMaterial
 import { Builder, Kind, inlay, loft, surface, tube, sheet, type P3, type Surface } from './mesh';
 import type { Bike } from './bike';
 
-const jacket: Surface = { color: '#28304a', kind: Kind.cloth, gloss: 0.22 };
-const jacketPanel: Surface = { color: '#3c4664', kind: Kind.cloth, gloss: 0.3 };
-const reflective: Surface = { color: '#aeb2bd', kind: Kind.cloth, gloss: 1 };
-const denim: Surface = { color: '#262a3d', kind: Kind.cloth, gloss: 0.12 };
-const boot: Surface = { color: '#1c1a20', kind: Kind.cloth, gloss: 0.8 };
-const glove: Surface = { color: '#191a20', kind: Kind.cloth, gloss: 0.7 };
-const shell: Surface = { color: '#323a4e', kind: Kind.paint, gloss: 0.3 };
-const accent: Surface = { color: '#b9793f', kind: Kind.paint, gloss: 1 };
+/** An ordinary man of 1.63 m and 70 kg on his way home: T-shirt, jeans, trainers, full-face helmet. */
+const shirt: Surface = { color: '#2b3040', kind: Kind.cloth, gloss: 0.18 };
+const skin: Surface = { color: '#8f5d40', kind: Kind.cloth, gloss: 0.42 };
+const denim: Surface = { color: '#2d3b58', kind: Kind.cloth, gloss: 0.12 };
+const shoe: Surface = { color: '#23232a', kind: Kind.cloth, gloss: 0.5 };
+const sole: Surface = { color: '#5d5b62', kind: Kind.cloth, gloss: 0.4 };
+const shell: Surface = { color: '#2c2f3a', kind: Kind.paint, gloss: 0.5 };
+const accent: Surface = { color: '#8a5a3c', kind: Kind.paint, gloss: 1 };
 
-const HIP: P3 = [0, 0.86, -0.235];
-const NECK: P3 = [0, 1.413, -0.120];
-const THIGH = 0.425;
-const SHIN = 0.415;
-const UPPER = 0.300;
-const FORE = 0.292;
+const HIP: P3 = [0, 0.862, -0.205];
+const NECK: P3 = [0, 1.362, -0.140];
+const THIGH = 0.400;
+const SHIN = 0.385;
+const UPPER = 0.285;
+const FORE = 0.246;
 const DEPTH: P3 = [0, 0, 1];
 
 const smooth = (a: number, b: number, x: number) => {
@@ -27,50 +27,37 @@ const smooth = (a: number, b: number, x: number) => {
 /** Points are relative to the hip so the whole upper body can lean from there. */
 function buildTorso(): BufferGeometry {
   const b = new Builder();
-  const [, hy, hu] = HIP;
-  const at = (x: number, y: number, u: number): P3 => [x, (y - hy) * 0.93, u - hu];
+  const flap = (_x: number, y: number, u: number) => smooth(0.16, -0.06, y) * smooth(0.02, -0.12, u);
   const trunk = loft([
-    { at: at(0, 0.800, -0.250), w: 0.150, h: 0.110 },
-    { at: at(0, 0.900, -0.250), w: 0.156, h: 0.118, n: 2.2 },
-    { at: at(0, 1.020, -0.238), w: 0.158, h: 0.116, n: 2.3 },
-    { at: at(0, 1.160, -0.212), w: 0.182, h: 0.128, n: 2.4 },
-    { at: at(0, 1.290, -0.176), w: 0.204, h: 0.130, n: 2.5 },
-    { at: at(0, 1.380, -0.150), w: 0.192, h: 0.108, n: 2.3 },
-    { at: at(0, 1.435, -0.132), w: 0.122, h: 0.086 },
-    { at: at(0, 1.465, -0.122), w: 0.082, h: 0.076 },
-  ], 34, 40, DEPTH);
-  b.add(trunk, jacket, { closed: true });
-  // Shoulder caps bridge to the sleeves.
+    { at: [0, -0.085, -0.030], w: 0.180, h: 0.136, n: 2.3 },
+    { at: [0, -0.030, -0.018], w: 0.182, h: 0.142, n: 2.3 },
+    { at: [0, 0.050, 0.016], w: 0.184, h: 0.162, n: 2.2 },
+    { at: [0, 0.135, 0.028], w: 0.180, h: 0.160, n: 2.2 },
+    { at: [0, 0.225, 0.018], w: 0.174, h: 0.134, n: 2.3 },
+    { at: [0, 0.315, 0.012], w: 0.184, h: 0.124, n: 2.4 },
+    { at: [0, 0.392, 0.016], w: 0.184, h: 0.108, n: 2.4 },
+    { at: [0, 0.440, 0.028], w: 0.160, h: 0.090, n: 2.2 },
+    { at: [0, 0.474, 0.044], w: 0.108, h: 0.074 },
+    { at: [0, 0.496, 0.054], w: 0.074, h: 0.066 },
+  ], 40, 44, DEPTH);
+  b.add(trunk, { ...shirt, flap }, { closed: true });
+  // Shoulders bridge to the sleeves.
   b.add(loft([
-    { at: at(0.130, 1.402, -0.142), w: 0.050, h: 0.074 },
-    { at: at(0.178, 1.380, -0.142), w: 0.066, h: 0.073 },
-    { at: at(0.216, 1.340, -0.138), w: 0.056, h: 0.062 },
-    { at: at(0.236, 1.300, -0.132), w: 0.030, h: 0.040 },
-  ], 10, 20, DEPTH), jacket, { mirror: true, same: true });
-  // Collar stands up around the neck.
+    { at: [0.110, 0.440, 0.020], w: 0.046, h: 0.072 }, { at: [0.158, 0.424, 0.016], w: 0.062, h: 0.072 },
+    { at: [0.196, 0.392, 0.014], w: 0.058, h: 0.064 }, { at: [0.216, 0.352, 0.014], w: 0.032, h: 0.042 },
+  ], 10, 20, DEPTH), shirt, { mirror: true, same: true });
+  // Ribbed collar and the neck above it.
+  b.add(tube(Array.from({ length: 13 }, (_, i): P3 => {
+    const a = (i / 12) * Math.PI * 2;
+    return [Math.sin(a) * 0.074, 0.492 + Math.cos(a) * -0.012, 0.054 + Math.cos(a) * 0.066];
+  }), 0.0075, 28, 7), { ...shirt, color: '#222736' });
+  b.add(loft([{ at: [0, 0.470, 0.050], w: 0.062, h: 0.060 }, { at: [0, 0.540, 0.066], w: 0.056, h: 0.058 }, { at: [0, 0.590, 0.074], w: 0.056, h: 0.058 }], 4, 20, DEPTH), skin, { closed: true });
+  // Seat of the jeans.
   b.add(loft([
-    { at: at(0, 1.430, -0.128), w: 0.108, h: 0.092 },
-    { at: at(0, 1.480, -0.118), w: 0.092, h: 0.086 },
-    { at: at(0, 1.525, -0.108), w: 0.088, h: 0.084 },
-  ], 6, 26, DEPTH), { ...jacket, color: '#1f2538' }, { closed: true });
-  // Skirt of the jacket: loose, and the part that flutters.
-  b.add(loft([
-    { at: at(0, 1.010, -0.240), w: 0.163, h: 0.121, n: 2.3 },
-    { at: at(0, 0.930, -0.252), w: 0.172, h: 0.134, n: 2.3 },
-    { at: at(0, 0.850, -0.268), w: 0.184, h: 0.150, n: 2.4 },
-    { at: at(0, 0.800, -0.282), w: 0.190, h: 0.160, n: 2.4 },
-  ], 14, 44, DEPTH), {
-    ...jacket,
-    flap: (_x, y, u) => smooth(0.13, -0.07, y) * smooth(0.02, -0.14, u),
-  }, { closed: true });
-  // Yoke across the shoulder blades, and a reflective band that catches every lamp.
-  const across = (t: number, reach: number) => 0.75 + (t - 0.5) * reach;
-  b.add(inlay(trunk, (a, t) => [0.60 + a * 0.20 - 0.05 * Math.abs(t * 2 - 1) ** 2, across(t, 0.42)], 0.004, 8, 22), jacketPanel, { lip: 0.004 });
-  b.add(inlay(trunk, (a, t) => [0.545 + a * 0.028 - 0.05 * Math.abs(t * 2 - 1) ** 2, across(t, 0.44)], 0.004, 2, 22), reflective, { lip: 0.003 });
-  // Centre back seam.
-  b.add(inlay(trunk, (a, t) => [0.30 + a * 0.22, across(t, 0.012)], 0.002, 8, 1), jacketPanel);
-  // Zip.
-  b.add(tube([at(0, 0.880, -0.122), at(0, 1.040, -0.118), at(0, 1.200, -0.078), at(0, 1.330, -0.044), at(0, 1.430, -0.045)], 0.005, 14, 5), { color: '#8a8e99', kind: Kind.metal });
+    { at: [0, -0.040, -0.015], w: 0.168, h: 0.128, n: 2.4 }, { at: [0, -0.075, -0.010], w: 0.170, h: 0.140, n: 2.5 }, { at: [0, -0.100, 0.000], w: 0.150, h: 0.130, n: 2.5 },
+  ], 4, 30, DEPTH), denim, { closed: true });
+  // Creases across the lower back and one between the shoulder blades.
+  b.add(inlay(trunk, (a, t) => [0.62 + a * 0.012 - 0.05 * Math.abs(t * 2 - 1) ** 2, 0.75 + (t - 0.5) * 0.26], 0.0015, 1, 14), { ...shirt, color: '#232838' });
   return b.build();
 }
 
@@ -111,15 +98,14 @@ function buildHelmet(): BufferGeometry {
       const rim = Math.sqrt(1 - (x / 0.128) ** 2);
       return [x, y * 0.1495 * rim, u * (u > 0 ? 0.1515 : 0.1635) * rim + (u < 0 ? smooth(-0.05, -0.13, y * 0.148) * 0.022 : 0)];
     }, 30, 3), look);
-  stripe(0.020, 0.052, accent);
-  stripe(0.060, 0.068, reflective);
+  stripe(0.024, 0.040, accent);
   // Chin vent and rear spoiler.
   for (const y of [-0.074, -0.088]) b.add(tube([[-0.030, y, 0.156], [0, y - 0.002, 0.168], [0.030, y, 0.156]], [0.002, 0.0035, 0.002], 8, 5), { color: '#101116', kind: Kind.cloth });
   b.add(sheet([
     [[-0.070, 0.062, -0.140], [0, 0.070, -0.152], [0.070, 0.062, -0.140]],
     [[-0.062, 0.040, -0.166], [0, 0.046, -0.180], [0.062, 0.040, -0.166]],
     [[-0.064, 0.024, -0.154], [0, 0.028, -0.166], [0.064, 0.024, -0.154]],
-  ], 6, 12), { ...shell, color: '#222838' }, { lip: 0.004 });
+  ], 6, 12), { ...shell, color: '#20222b' }, { lip: 0.004 });
   return b.build();
 }
 
@@ -132,58 +118,65 @@ function buildLimb(parts: readonly { y: number; w: number; d: number; u?: number
 }
 
 const buildUpperArm = () => buildLimb([
-  { y: -0.045, w: 0.020, d: 0.020 }, { y: -0.030, w: 0.050, d: 0.050 }, { y: 0.04, w: 0.062, d: 0.062 }, { y: 0.16, w: 0.054, d: 0.056 },
-  { y: 0.26, w: 0.050, d: 0.052 }, { y: 0.325, w: 0.046, d: 0.048 }, { y: 0.350, w: 0.018, d: 0.020 },
-], jacket);
+  { y: -0.020, w: 0.030, d: 0.030 }, { y: 0.02, w: 0.046, d: 0.050 }, { y: 0.12, w: 0.046, d: 0.050 }, { y: 0.20, w: 0.041, d: 0.044 },
+  { y: 0.262, w: 0.039, d: 0.041 }, { y: 0.300, w: 0.036, d: 0.038 }, { y: 0.322, w: 0.014, d: 0.016 },
+], skin, (b) => {
+  // Loose short sleeve; its hem is what the wind plays with.
+  b.add(loft([
+    { at: [0, 0.050, 0], w: 0.018, h: 0.018 }, { at: [0, 0.034, 0], w: 0.052, h: 0.052 }, { at: [0, -0.030, 0], w: 0.064, h: 0.066 },
+    { at: [0, -0.120, -0.004], w: 0.066, h: 0.070 }, { at: [0, -0.190, -0.008], w: 0.069, h: 0.075 },
+  ], 14, 24, DEPTH), { ...shirt, flap: (_x, y) => 0.8 * smooth(-0.06, -0.19, y) }, { closed: true });
+});
 const buildForearm = () => buildLimb([
-  { y: -0.045, w: 0.018, d: 0.020 }, { y: -0.020, w: 0.047, d: 0.049 }, { y: 0.06, w: 0.051, d: 0.052 }, { y: 0.17, w: 0.042, d: 0.043 },
-  { y: 0.245, w: 0.036, d: 0.037 }, { y: 0.262, w: 0.040, d: 0.041 }, { y: 0.270, w: 0.030, d: 0.032 },
-], jacket, (b) => {
-  b.add(loft([{ at: [0, -0.205, 0], w: 0.0425, h: 0.0435 }, { at: [0, -0.222, 0], w: 0.0415, h: 0.0425 }], 2, 22, DEPTH), reflective);
+  { y: -0.030, w: 0.016, d: 0.018 }, { y: -0.010, w: 0.038, d: 0.040 }, { y: 0.05, w: 0.044, d: 0.045 }, { y: 0.13, w: 0.038, d: 0.037 },
+  { y: 0.20, w: 0.030, d: 0.027 }, { y: 0.245, w: 0.028, d: 0.024 }, { y: 0.262, w: 0.022, d: 0.020 },
+], skin, (b) => {
+  // A plain watch strap.
+  b.add(loft([{ at: [0, -0.206, 0], w: 0.0315, h: 0.0285 }, { at: [0, -0.224, 0], w: 0.0305, h: 0.0270 }], 2, 20, DEPTH), { color: '#17171c', kind: Kind.cloth, gloss: 0.8 });
 });
 const buildThigh = () => buildLimb([
-  { y: -0.06, w: 0.060, d: 0.060 }, { y: 0.02, w: 0.092, d: 0.094 }, { y: 0.16, w: 0.082, d: 0.084 }, { y: 0.32, w: 0.066, d: 0.068 },
-  { y: 0.42, w: 0.060, d: 0.063 }, { y: 0.465, w: 0.048, d: 0.050 }, { y: 0.480, w: 0.016, d: 0.018 },
+  { y: -0.06, w: 0.062, d: 0.062 }, { y: 0.02, w: 0.096, d: 0.098 }, { y: 0.15, w: 0.089, d: 0.090 }, { y: 0.29, w: 0.073, d: 0.075 },
+  { y: 0.385, w: 0.066, d: 0.069 }, { y: 0.435, w: 0.053, d: 0.055 }, { y: 0.452, w: 0.017, d: 0.019 },
 ], denim);
 const buildShin = () => buildLimb([
-  { y: -0.050, w: 0.020, d: 0.020 }, { y: -0.030, w: 0.052, d: 0.054 }, { y: 0.05, w: 0.060, d: 0.064, u: -0.004 }, { y: 0.16, w: 0.056, d: 0.062, u: -0.010 },
-  { y: 0.30, w: 0.046, d: 0.050 }, { y: 0.385, w: 0.050, d: 0.053 }, { y: 0.400, w: 0.040, d: 0.044 },
+  { y: -0.050, w: 0.020, d: 0.020 }, { y: -0.030, w: 0.055, d: 0.058 }, { y: 0.05, w: 0.063, d: 0.067, u: -0.004 }, { y: 0.15, w: 0.060, d: 0.066, u: -0.010 },
+  { y: 0.27, w: 0.052, d: 0.056 }, { y: 0.350, w: 0.055, d: 0.060 }, { y: 0.372, w: 0.048, d: 0.052 },
 ], denim);
 
 /** Ankle at the origin, sole 8.5 cm below, toe forward. */
-function buildBoot(): BufferGeometry {
+function buildShoe(): BufferGeometry {
   const b = new Builder();
   b.add(loft([
     { at: [0, 0.055, -0.008], w: 0.044, h: 0.050 }, { at: [0, 0.010, -0.006], w: 0.042, h: 0.050 },
     { at: [0, -0.025, 0.000], w: 0.040, h: 0.056 },
-  ], 6, 20, DEPTH), boot);
+  ], 6, 20, DEPTH), shoe);
   b.add(loft([
     { at: [0, -0.052, -0.078], w: 0.022, h: 0.022, n: 2.6 }, { at: [0, -0.042, -0.060], w: 0.037, h: 0.036, n: 2.8 },
     { at: [0, -0.034, 0.000], w: 0.040, h: 0.044, n: 2.8 }, { at: [0, -0.044, 0.080], w: 0.043, h: 0.034, n: 2.6 },
     { at: [0, -0.053, 0.150], w: 0.043, h: 0.026, n: 2.6 }, { at: [0, -0.060, 0.192], w: 0.028, h: 0.017, n: 2.4 },
     { at: [0, -0.063, 0.202], w: 0.006, h: 0.006 },
-  ], 20, 20), boot);
+  ], 20, 20), shoe);
   b.add(loft([
-    { at: [0, -0.079, -0.086], w: 0.020, h: 0.007, n: 4 }, { at: [0, -0.079, -0.060], w: 0.041, h: 0.008, n: 4 },
-    { at: [0, -0.079, 0.070], w: 0.045, h: 0.008, n: 4 }, { at: [0, -0.079, 0.160], w: 0.044, h: 0.008, n: 4 },
-    { at: [0, -0.078, 0.205], w: 0.020, h: 0.007, n: 4 },
-  ], 14, 14), { color: '#4a4853', kind: Kind.cloth, gloss: 0.4 });
+    { at: [0, -0.079, -0.086], w: 0.022, h: 0.011, n: 4 }, { at: [0, -0.077, -0.060], w: 0.042, h: 0.013, n: 4 },
+    { at: [0, -0.079, 0.070], w: 0.046, h: 0.012, n: 4 }, { at: [0, -0.077, 0.160], w: 0.045, h: 0.012, n: 4 },
+    { at: [0, -0.075, 0.205], w: 0.020, h: 0.010, n: 4 },
+  ], 14, 14), sole);
   return b.build();
 }
 
 /** Closed hand around a grip that runs along x; the wrist is above and behind. */
-function buildGlove(): BufferGeometry {
+function buildHand(): BufferGeometry {
   const b = new Builder();
   b.add(loft([
     { at: [0, 0.052, -0.070], w: 0.034, h: 0.034 }, { at: [0, 0.040, -0.040], w: 0.042, h: 0.032, n: 2.6 },
     { at: [0, 0.028, -0.006], w: 0.047, h: 0.028, n: 2.8 }, { at: [0, 0.012, 0.024], w: 0.046, h: 0.022, n: 2.8 },
     { at: [0, -0.012, 0.034], w: 0.043, h: 0.014, n: 2.6 },
-  ], 12, 18), glove);
+  ], 12, 18), skin);
   for (let i = 0; i < 4; i++) {
     const x = -0.033 + i * 0.022;
-    b.add(tube([[x, 0.026, 0.010], [x, 0.008, 0.036], [x, -0.018, 0.030], [x, -0.026, 0.006]], [0.011, 0.0118, 0.011, 0.009], 9, 8), glove);
+    b.add(tube([[x, 0.026, 0.010], [x, 0.008, 0.036], [x, -0.018, 0.030], [x, -0.026, 0.006]], [0.011, 0.0118, 0.011, 0.009], 9, 8), skin);
   }
-  b.add(tube([[-0.030, 0.014, -0.030], [-0.050, -0.010, -0.012], [-0.044, -0.022, 0.010]], [0.012, 0.012, 0.009], 7, 8), glove);
+  b.add(tube([[-0.030, 0.014, -0.030], [-0.050, -0.010, -0.012], [-0.044, -0.022, 0.010]], [0.012, 0.012, 0.009], 7, 8), skin);
   return b.build();
 }
 
@@ -226,6 +219,7 @@ export function createRider(bike: Bike, material: ShaderMaterial) {
   const add = (geometry: BufferGeometry, parent: Group) => {
     geometries.push(geometry);
     const m = new Mesh(geometry, material);
+    m.userData.rider = true;
     m.frustumCulled = false;
     parent.add(m);
     return m;
@@ -238,7 +232,8 @@ export function createRider(bike: Bike, material: ShaderMaterial) {
   head.position.set(0, NECK[1] - HIP[1], -(NECK[2] - HIP[2]));
   body.add(head);
   const helmet = add(buildHelmet(), head);
-  helmet.position.set(0, 0.156, -0.030);
+  helmet.position.set(0, 0.128, -0.026);
+  helmet.scale.setScalar(0.97);
 
   const limbs = new Group();
   bike.chassis.add(limbs);
@@ -246,21 +241,21 @@ export function createRider(bike: Bike, material: ShaderMaterial) {
   const forearm = buildForearm();
   const thigh = buildThigh();
   const shin = buildShin();
-  const bootGeometry = buildBoot();
-  const gloveGeometry = buildGlove();
+  const shoeGeometry = buildShoe();
+  const handGeometry = buildHand();
   const sides = [-1, 1].map((side) => ({
     side,
     upper: add(upperArm, limbs),
     fore: add(forearm, limbs),
-    hand: add(gloveGeometry, bike.front),
+    hand: add(handGeometry, bike.front),
     thigh: add(thigh, limbs),
     shin: add(shin, limbs),
-    boot: add(bootGeometry, limbs),
+    shoe: add(shoeGeometry, limbs),
   }));
   sides.forEach(({ side, hand }) => {
-    v([side * 0.276, 0.993, 0.236], hand.position);
-    hand.rotation.set(0, side * 0.18, 0);
-    hand.scale.x = -side;
+    v([side * 0.268, 1.056, 0.196], hand.position);
+    hand.rotation.set(0, -side * 0.50, 0);
+    hand.scale.set(-side * 0.92, 0.92, 0.92);
   });
 
   const shoulder = new Vector3();
@@ -280,22 +275,22 @@ export function createRider(bike: Bike, material: ShaderMaterial) {
       bike.root.updateMatrixWorld(true);
       inverse.copy(bike.chassis.matrixWorld).invert();
       for (const s of sides) {
-        shoulder.set(s.side * 0.205, 1.316 - HIP[1], 0.138 + HIP[2]).applyMatrix4(body.matrixWorld).applyMatrix4(inverse);
+        shoulder.set(s.side * 0.186, 0.400, -0.014).applyMatrix4(body.matrixWorld).applyMatrix4(inverse);
         wrist.set(0, 0.050, 0.072).applyMatrix4(s.hand.matrixWorld).applyMatrix4(inverse);
-        pole.set(s.side * 0.75, -0.75, 0.35).normalize();
+        pole.set(s.side * 0.62, -0.85, 0.30).normalize();
         bend(shoulder, wrist, UPPER, FORE, pole, elbow);
         hang(s.upper, shoulder, elbow, pole);
         hang(s.fore, elbow, wrist, pole);
 
         const down = s.side < 0 ? footDown : 0;
-        hip.set(s.side * 0.088, 0.846, 0.215);
-        ankle.set(s.side * (0.158 + 0.15 * down), 0.432 - 0.342 * down, -0.085 + 0.14 * down);
-        pole.set(s.side * (0.22 + 0.25 * down), 0.35, -1).normalize();
+        hip.set(s.side * 0.086, 0.850, 0.196);
+        ankle.set(s.side * (0.112 + 0.165 * down), 0.434 - 0.326 * down, -0.066 + 0.10 * down);
+        pole.set(s.side * (0.16 + 0.30 * down), 0.35, -1).normalize();
         bend(hip, ankle, THIGH, SHIN, pole, knee);
         hang(s.thigh, hip, knee, pole);
         hang(s.shin, knee, ankle, pole);
-        s.boot.position.copy(ankle);
-        s.boot.rotation.set(0, -s.side * (0.10 + 0.14 * down), 0);
+        s.shoe.position.copy(ankle);
+        s.shoe.rotation.set(0, -s.side * (0.07 + 0.16 * down), 0);
       }
     },
     dispose() {

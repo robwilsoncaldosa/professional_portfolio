@@ -178,6 +178,37 @@ export class Builder {
   private readonly flap: number[] = [];
   private readonly index: number[] = [];
   private part = 0;
+  private frame: ((p: readonly number[]) => number[]) | null = null;
+
+  /** Everything `draw` adds is placed at a point and turned about the vertical; yaw 0 faces forward, positive turns right. */
+  place(at: P3, yaw: number, draw: () => void, scale = 1): this {
+    const outer = this.frame;
+    const c = Math.cos(yaw) * scale;
+    const s = Math.sin(yaw) * scale;
+    this.frame = ([x, y, u]) => {
+      const p = [at[0] + x * c + u * s, at[1] + y * scale, at[2] - x * s + u * c];
+      return outer ? outer(p) : p;
+    };
+    draw();
+    this.frame = outer;
+    return this;
+  }
+
+  /** Four corners in reading order: top left, top right, bottom left, bottom right. */
+  quad(a: P3, b: P3, c: P3, d: P3, look: Surface, options: { same?: boolean; mirror?: boolean } = {}): this {
+    return this.add([[[...a], [...b]], [[...c], [...d]]], look, options);
+  }
+
+  /** Sharp-edged box between two corners. */
+  box(x0: number, x1: number, y0: number, y1: number, u0: number, u1: number, look: Surface, options: { same?: boolean; mirror?: boolean } = {}): this {
+    const rest = { ...options, same: true };
+    this.quad([x0, y1, u1], [x1, y1, u1], [x0, y0, u1], [x1, y0, u1], look, options);
+    this.quad([x1, y1, u0], [x0, y1, u0], [x1, y0, u0], [x0, y0, u0], look, rest);
+    this.quad([x0, y1, u0], [x0, y1, u1], [x0, y0, u0], [x0, y0, u1], look, rest);
+    this.quad([x1, y1, u1], [x1, y1, u0], [x1, y0, u1], [x1, y0, u0], look, rest);
+    this.quad([x0, y1, u0], [x1, y1, u0], [x0, y1, u1], [x1, y1, u1], look, rest);
+    return this.quad([x0, y0, u1], [x1, y0, u1], [x0, y0, u0], [x1, y0, u0], look, rest);
+  }
 
   /**
    * Add a grid. `lip` folds the border inwards by that many metres so an
@@ -202,7 +233,8 @@ export class Builder {
     this.flap.push(look.flap ? look.flap(p[0], p[1], p[2]) : 0);
   }
 
-  private write(grid: Grid, look: Surface, id: number, lip: number, closed: boolean) {
+  private write(source: Grid, look: Surface, id: number, lip: number, closed: boolean) {
+    const grid = this.frame ? mapGrid(source, this.frame) : source;
     const rgb = new Color(look.color);
     const rows = grid.length;
     const cols = grid[0].length;

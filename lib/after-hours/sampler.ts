@@ -1,0 +1,163 @@
+/**
+ * Plays the show's recordings (all CC0, credited in public/after-hours/audio/CREDITS.md).
+ * Nothing is downloaded until someone turns the sound on.
+ */
+const PATH = '/after-hours/audio/';
+
+/** Every recording by name. The files are `<name>.mp3` in public/after-hours/audio. */
+export type SoundName =
+  | 'show-sting' | 'show-bed'
+  | 'code-music' | 'code-room' | 'code-key-1' | 'code-key-2' | 'code-key-3' | 'code-key-4' | 'code-enter' | 'code-done'
+  | 'play-bagani' | 'play-trash' | 'play-balay' | 'play-send' | 'play-clash-1' | 'play-clash-2' | 'play-clash-3'
+  | 'play-scoop-1' | 'play-scoop-2' | 'play-splash' | 'play-torch' | 'play-knock' | 'play-breath'
+  | 'ride-music' | 'ride-engine' | 'ride-start' | 'ride-wind' | 'ride-sea' | 'ride-pasil' | 'ride-pass'
+  | 'lift-music' | 'lift-music-high' | 'lift-heart' | 'lift-in' | 'lift-out' | 'lift-effort' | 'lift-bar' | 'lift-land' | 'lift-done';
+
+const buffers = new WeakMap<BaseAudioContext, Map<SoundName, Promise<AudioBuffer | null>>>();
+
+function load(context: BaseAudioContext, name: SoundName) {
+  let known = buffers.get(context);
+  if (!known) buffers.set(context, (known = new Map()));
+  let buffer = known.get(name);
+  if (!buffer) {
+    buffer = fetch(`${PATH}${name}.mp3`)
+      .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
+      .then((data) => context.decodeAudioData(data))
+      .catch(() => null); // a missing sound is silence, never an error on the page
+    known.set(name, buffer);
+  }
+  return buffer;
+}
+
+export interface Loop {
+  /** Glides to a new loudness. `seconds` is roughly how long it takes. */
+  level(value: number, seconds?: number): void;
+  /** Playback speed, 1 is as recorded. For engines and wind. */
+  rate(value: number): void;
+  /** Low-pass in Hz, for sounds behind a wall or far away. */
+  tone(hz: number): void;
+}
+
+export interface Shot {
+  gain?: number;
+  rate?: number;
+  /** -1 left to 1 right. */
+  pan?: number;
+  /** Seconds from now. */
+  delay?: number;
+}
+
+export interface Sampler {
+  /**
+   * Starts silent; call `level`. Loops overlap themselves, so the file needs no perfect seam.
+   * Pass 0 for a sound whose `rate` changes (an engine): it then repeats without a gap at any speed.
+   */
+  loop(name: SoundName, overlap?: number): Loop;
+  shot(name: SoundName, options?: Shot): void;
+  /** Resolves when all of them can play at once. */
+  preload(...names: SoundName[]): Promise<void>;
+  dispose(): void;
+}
+
+export function createSampler(context: AudioContext, out: AudioNode): Sampler {
+  let gone = false;
+  const live = new Set<AudioBufferSourceNode>();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const nodes: AudioNode[] = [];
+
+  const play = (buffer: AudioBuffer, into: AudioNode, at: number, rate: number) => {
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    source.connect(into);
+    source.onended = () => {
+      live.delete(source);
+      source.disconnect();
+    };
+    live.add(source);
+    source.start(at);
+    return source;
+  };
+
+  return {
+    loop(name, overlap = 1.5) {
+      const gain = context.createGain();
+      const filter = context.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 20000;
+      gain.gain.value = 0;
+      filter.connect(gain).connect(out);
+      nodes.push(filter, gain);
+      let rate = 1;
+      let current: AudioBufferSourceNode[] = [];
+
+      void load(context, name).then((buffer) => {
+        if (!buffer || gone) return;
+        if (overlap === 0) {
+          const source = play(buffer, filter, context.currentTime, rate);
+          source.loop = true;
+          source.loopStart = 0.06; // skips the silence mp3 adds at both ends
+          source.loopEnd = buffer.duration - 0.06;
+          current = [source];
+          return;
+        }
+        const fade = Math.min(overlap, buffer.duration / 3);
+        const turn = (first: boolean) => {
+          if (gone) return;
+          const now = context.currentTime;
+          const length = buffer.duration / rate;
+          const edge = context.createGain();
+          edge.connect(filter);
+          edge.gain.setValueAtTime(first ? 1 : 0, now);
+          if (!first) edge.gain.linearRampToValueAtTime(1, now + fade);
+          edge.gain.setValueAtTime(1, now + length - fade);
+          edge.gain.linearRampToValueAtTime(0, now + length);
+          const source = play(buffer, edge, now, rate);
+          source.addEventListener('ended', () => edge.disconnect());
+          current = [...current.slice(-1), source];
+          const timer = setTimeout(() => {
+            timers.delete(timer);
+            turn(false);
+          }, (length - fade) * 1000);
+          timers.add(timer);
+        };
+        turn(true);
+      });
+
+      return {
+        level: (value, seconds = 0.4) => gain.gain.setTargetAtTime(value, context.currentTime, seconds / 3),
+        rate: (value) => {
+          rate = value;
+          for (const source of current) source.playbackRate.setTargetAtTime(value, context.currentTime, 0.08);
+        },
+        tone: (hz) => filter.frequency.setTargetAtTime(hz, context.currentTime, 0.1),
+      };
+    },
+
+    shot(name, { gain = 1, rate = 1, pan = 0, delay = 0 } = {}) {
+      void load(context, name).then((buffer) => {
+        if (!buffer || gone) return;
+        const level = context.createGain();
+        const place = context.createStereoPanner();
+        level.gain.value = gain;
+        place.pan.value = pan;
+        level.connect(place).connect(out);
+        play(buffer, level, context.currentTime + delay, rate).addEventListener('ended', () => {
+          level.disconnect();
+          place.disconnect();
+        });
+      });
+    },
+
+    preload: async (...names) => {
+      await Promise.all(names.map((name) => load(context, name)));
+    },
+
+    dispose() {
+      gone = true;
+      timers.forEach(clearTimeout);
+      live.forEach((source) => source.stop());
+      nodes.forEach((node) => node.disconnect());
+    },
+  };
+}

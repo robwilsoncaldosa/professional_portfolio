@@ -1,4 +1,4 @@
-/** Signal red: the show's own colour, whatever theme the professional side is wearing. */
+/** Signal red: the show's own colour. */
 export const SIGNAL = '#ff1f3d';
 
 export type EpisodeKey = 'code' | 'play' | 'ride' | 'lift';
@@ -25,34 +25,32 @@ export const EPISODES: readonly EpisodeCopy[] = [
     number: '1',
     label: 'Code',
     title: 'One more fix',
-    text: ['The house is asleep. The dog gave up waiting, the cat owns half the desk, and the bug is almost, almost gone.'],
-    hint: { fine: 'Move to shine a light. Press to run it.', touch: 'Tap to run it.' },
-    action: 'Run it',
-    length: 3.6,
+    text: ['I write code at work, then I come home and write more for fun. Games, visuals, small ideas I want to see move.'],
+    hint: { fine: 'Move to light the room. Press to run an idea.', touch: 'Tap to run an idea.' },
+    action: 'Run an idea',
+    length: 4.6,
     leave: 0.5,
   },
   {
     id: 'play',
     number: '2',
     label: 'Play',
-    title: 'Hold the beach',
-    text: [
-      'I grew up giving orders in Battle Realms, Red Alert and Warcraft. Now I make my own: a lane battle on the reef at Mactan, 1521, and a horror game that speaks Cebuano.',
-    ],
-    hint: { fine: 'Pick a lane, press to send a squad.', touch: 'Tap a lane to send a squad.' },
-    action: 'Send a squad',
-    length: 4.6,
-    leave: 0.5,
+    title: 'Three games I am making',
+    text: [],
+    hint: { fine: '', touch: '' },
+    action: '',
+    length: 6.6,
+    leave: 9, // the words change with each game instead
   },
   {
     id: 'ride',
     number: '3',
     label: 'Ride',
     title: 'The long way home',
-    text: ['A grey Burgman Street EX, a wet coast road and no reason to hurry. Some problems only get solved at forty kilometres an hour.'],
-    hint: { fine: 'Steer with the pointer. Hold to open it up.', touch: 'Hold to open it up.' },
-    action: 'Open it up',
-    length: 4.4,
+    text: ['From Pasil, along the coast road to Talisay. The sea on my left, the mountains on my right, and no reason to hurry.'],
+    hint: { fine: 'Steer with the pointer. Hold to go faster.', touch: 'Hold to go faster.' },
+    action: 'Go faster',
+    length: 4.6,
     leave: 0.32,
   },
   {
@@ -60,38 +58,67 @@ export const EPISODES: readonly EpisodeCopy[] = [
     number: '4',
     label: 'Lift',
     title: 'One more rep',
-    text: ['No prompt, no shortcut, no autocomplete. The bar only moves if you do.'],
-    hint: { fine: 'Scroll to pull. Hold to push harder.', touch: 'Scroll to pull. Hold to push harder.' },
-    action: 'Push harder',
-    length: 4.4,
-    enter: 0.085, // after the plates have flown past
+    text: ['I am out of shape and I know it. So I start with one bar, my own weight, and showing up again tomorrow.'],
+    hint: { fine: 'Hold to pull yourself up. Scroll to put in the days.', touch: 'Hold to pull yourself up. Scroll to put in the days.' },
+    action: 'Pull',
+    length: 5.2,
+    enter: 0.03,
     leave: 0.42,
   },
 ];
 
-export const ON_ROTATION = [
-  'Sekiro',
-  'Shadow of War',
-  'Battle Realms',
-  'Command & Conquer: Red Alert',
-  'Warcraft',
-  'Resident Evil',
-  'Devil May Cry',
-  'Warlords: Call to Arms',
-  'Siegius',
-  'Mobile Legends',
-  'Dota 2',
-  'The Last Stand',
-  'Left 4 Dead',
-  'Prototype 1 and 2',
+export type GameId = 'bagani' | 'not-my-trash' | 'balay-balay';
+
+export interface GameCopy {
+  id: GameId;
+  name: string;
+  text: string;
+  /** What the visitor can do in the scene, and the button that does the same. */
+  hint: { fine: string; touch: string };
+  action: string;
+  /** Part of the episode's scroll that belongs to this game. The scene uses the same boundaries. */
+  from: number;
+  to: number;
+}
+
+/** All three are Rob's own and still in development. */
+export const GAMES: readonly GameCopy[] = [
+  {
+    id: 'bagani',
+    name: 'Bagani',
+    text: 'Mactan, 1521. Hold the reef with Lapulapu, one warrior and one lane at a time.',
+    hint: { fine: 'Pick a lane and press.', touch: 'Tap a lane.' },
+    action: 'Send a warrior',
+    from: 0,
+    to: 0.34,
+  },
+  {
+    id: 'not-my-trash',
+    name: 'Not My Trash',
+    text: 'Everybody says it. You pick it up anyway, one boatload at a time, until a Cebu harbour is blue again.',
+    hint: { fine: 'Steer with the pointer and press to scoop.', touch: 'Drag to steer, tap to scoop.' },
+    action: 'Scoop it up',
+    from: 0.34,
+    to: 0.67,
+  },
+  {
+    id: 'balay-balay',
+    name: 'Balay-Balay',
+    text: 'Carcar, 1998, a brownout. Your little brother will not come out of his blanket fort, and someone is knocking.',
+    hint: { fine: 'Point the flashlight. Press to knock.', touch: 'Drag the flashlight. Tap to knock.' },
+    action: 'Knock',
+    from: 0.67,
+    to: 1,
+  },
 ];
 
-export const CREDITS: readonly { role: string; name: string }[] = [
-  { role: 'Written, coded, played, ridden and lifted by', name: 'Rob Caldosa' },
-  { role: 'Night shift', name: 'The dog and the cat' },
-  { role: 'Stunts', name: 'One grey Burgman Street EX' },
+export const CREDITS: readonly { role: string; name: string; href?: string }[] = [
+  { role: 'Coded, played, ridden and lifted by', name: 'Rob Caldosa' },
+  { role: 'Raised on', name: 'Battle Realms, Red Alert, Warcraft, Resident Evil and Warlords: Call to Arms' },
+  { role: 'On location in', name: 'Pasil, the South Road and Talisay, Cebu' },
+  { role: 'Dog and cat', name: 'Not yet. One day.' },
+  { role: 'Music and sound', name: 'Real recordings, shared under CC0', href: '/after-hours/audio/CREDITS.md' },
   { role: 'Drawn live with', name: 'three.js and GLSL' },
-  { role: 'In the spirit of', name: 'Anthologies where no two episodes match' },
 ];
 
 export const INTRO_KEY = 'after-hours-intro-v1';

@@ -1,108 +1,33 @@
 import {
-  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   CylinderGeometry,
-  Euler,
-  LatheGeometry,
-  Matrix4,
-  Quaternion,
+  Group,
+  Mesh,
   SphereGeometry,
   TorusGeometry,
-  Vector2,
   Vector3,
+  type Material,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ARM, SKIN, buildForearm, buildHead, buildUpperArm, reach, type Clothes } from './figure';
+import { Kit, random } from './kit';
 import { blend, blob, limb, polygonise, rough, type Sdf, type V3 } from './sdf';
 import { ROOM } from './shaders';
-
-interface Look {
-  /** Self-lit amount. */
-  glow?: number;
-  /** Contour light strength. */
-  rim?: number;
-  /** How far the surface moves with a breath. */
-  breath?: number | ((x: number, y: number, z: number) => number);
-}
-
-interface Place {
-  at?: V3;
-  turn?: V3;
-  scale?: number | V3;
-}
-
-/** Collects parts that share one material into a single draw call. */
-export class Kit {
-  private readonly parts: BufferGeometry[] = [];
-
-  add(geometry: BufferGeometry, colour: V3, look: Look = {}, place: Place = {}) {
-    const { at = [0, 0, 0], turn = [0, 0, 0], scale = 1 } = place;
-    const size = typeof scale === 'number' ? [scale, scale, scale] : scale;
-    geometry.applyMatrix4(
-      new Matrix4().compose(
-        new Vector3(...at),
-        new Quaternion().setFromEuler(new Euler(...turn, 'YXZ')),
-        new Vector3(size[0], size[1], size[2])
-      )
-    );
-    const position = geometry.getAttribute('position');
-    const colours = new Float32Array(position.count * 3);
-    const surface = new Float32Array(position.count * 3);
-    for (let i = 0; i < position.count; i++) {
-      colours.set(colour, i * 3);
-      const breath =
-        typeof look.breath === 'function' ? look.breath(position.getX(i), position.getY(i), position.getZ(i)) : look.breath;
-      surface.set([look.glow ?? 0, look.rim ?? 0.25, breath ?? 0], i * 3);
-    }
-    geometry.deleteAttribute('uv');
-    geometry.setAttribute('color', new BufferAttribute(colours, 3));
-    geometry.setAttribute('surface', new BufferAttribute(surface, 3));
-    this.parts.push(geometry);
-    return this;
-  }
-
-  box(size: V3, at: V3, colour: V3, look?: Look, turn?: V3) {
-    return this.add(new BoxGeometry(...size), colour, look, { at, turn });
-  }
-
-  rod(a: V3, b: V3, radius: number, colour: V3, look?: Look, segments = 8) {
-    const from = new Vector3(...a), to = new Vector3(...b);
-    const geometry = new CylinderGeometry(radius, radius, from.distanceTo(to), segments);
-    geometry.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), to.clone().sub(from).normalize()));
-    const middle = from.add(to).multiplyScalar(0.5);
-    return this.add(geometry, colour, look, { at: [middle.x, middle.y, middle.z] });
-  }
-
-  turned(profile: [number, number][], at: V3, colour: V3, look?: Look, segments = 24) {
-    return this.add(new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), segments), colour, look, { at });
-  }
-
-  sculpt(sdf: Sdf, min: V3, max: V3, step: number, colour: V3, look?: Look) {
-    return this.add(polygonise(sdf, min, max, step), colour, look);
-  }
-
-  build(): BufferGeometry {
-    const merged = mergeGeometries(this.parts);
-    this.parts.forEach((part) => part.dispose());
-    return merged;
-  }
-}
-
-/** Repeatable pseudo-random numbers so the room is the same room every time. */
-export function random(seed: number) {
-  let state = seed;
-  return () => {
-    state = (state * 16807) % 2147483647;
-    return state / 2147483647;
-  };
-}
 
 const WOOD: V3 = [0.42, 0.24, 0.13];
 const DARK: V3 = [0.05, 0.045, 0.042];
 const LEAF: V3 = [0.24, 0.27, 0.1];
 const CLAY: V3 = [0.5, 0.26, 0.15];
 
-/** A bent leaf: two quads deep, three long. */
+/** A box with round corners seen from above, like most things on a desk. */
+const pebble = (at: V3, half: V3, corner: number, soft: number): Sdf => (x, y, z) => {
+  const qx = Math.abs(x - at[0]) - half[0] + corner, qz = Math.abs(z - at[2]) - half[2] + corner;
+  const across = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - corner + soft;
+  const up = Math.abs(y - at[1]) - half[1] + soft;
+  return Math.min(Math.max(across, up), 0) + Math.hypot(Math.max(across, 0), Math.max(up, 0)) - soft;
+};
+
+/** A bent leaf: two quads wide, four long. */
 function leaf(length: number, width: number, droop: number): BufferGeometry {
   const positions: number[] = [], normals: number[] = [], indices: number[] = [];
   const shape = [0.12, 0.85, 1, 0.55, 0.02];
@@ -121,32 +46,30 @@ function leaf(length: number, width: number, droop: number): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3));
-  geometry.setAttribute('uv', new BufferAttribute(new Float32Array((positions.length / 3) * 2), 2));
   geometry.setIndex(indices);
   return geometry;
 }
 
-function plant(kit: Kit, at: V3, size: number, leaves: number, seed: number, trailing = false) {
+function plant(kit: Kit, at: V3, size: number, leaves: number, seed: number) {
   const next = random(seed);
   const pot = size * 0.34;
   kit.turned([[0, 0], [pot * 0.72, 0], [pot, pot * 1.45], [pot * 1.08, pot * 1.5], [pot * 0.9, pot * 1.5], [0, pot * 1.3]], at, CLAY, { rim: 0.3 }, 16);
   for (let i = 0; i < leaves; i++) {
     const around = i * 2.39996 + next() * 0.6;
-    const tilt = trailing ? 0.9 + next() * 1.3 : 0.12 + 1.05 * Math.sqrt(i / leaves) + next() * 0.15;
     const length = size * (0.55 + next() * 0.6);
     kit.add(leaf(length, length * 0.42, 0.35 + next() * 0.6), LEAF, { rim: 0.3 }, {
       at: [at[0] + Math.sin(around) * pot * 0.4, at[1] + pot * 1.3, at[2] + Math.cos(around) * pot * 0.4],
-      turn: [tilt, around, 0],
+      turn: [0.12 + 1.05 * Math.sqrt(i / leaves) + next() * 0.15, around, 0],
     });
   }
 }
 
 export function buildRoom(): BufferGeometry {
   const kit = new Kit();
-  const { desk, lamp } = ROOM;
+  const { desk, lamp, door, drawing, screen } = ROOM;
   const next = random(77);
 
-  // Shell. Boards on the floor, a plain wall with one opening for the window.
+  // Boards on the floor, a plain wall with a window and a doorway.
   for (let i = 0; i < 44; i++) {
     const tint = 0.8 + next() * 0.4;
     kit.box([0.188, 0.02, 6.4], [-7 + i * 0.19, -0.01, 2], [0.2 * tint, 0.115 * tint, 0.065 * tint], { rim: 0 });
@@ -154,17 +77,29 @@ export function buildRoom(): BufferGeometry {
   const wall: V3 = [0.33, 0.27, 0.23];
   const { left, right, bottom, top } = ROOM.window;
   const across = (left + right) / 2, wide = right - left;
-  kit.box([8 + left, 3.2, 0.06], [(left - 8) / 2, 1.6, -0.93], wall, { rim: 0 });
-  kit.box([1.8 - right, 3.2, 0.06], [(right + 1.8) / 2, 1.6, -0.93], wall, { rim: 0 });
-  kit.box([wide, bottom, 0.06], [across, bottom / 2, -0.93], wall, { rim: 0 });
-  kit.box([wide, 3.2 - top, 0.06], [across, (top + 3.2) / 2, -0.93], wall, { rim: 0 });
+  const piece = (x0: number, x1: number, y0: number, y1: number) =>
+    kit.box([x1 - x0, y1 - y0, 0.06], [(x0 + x1) / 2, (y0 + y1) / 2, -0.93], wall, { rim: 0 });
+  piece(-8, door.left, 0, 3.2);
+  piece(door.left, door.right, door.top, 3.2);
+  piece(door.right, left, 0, 3.2);
+  piece(left, right, 0, bottom);
+  piece(left, right, top, 3.2);
+  piece(right, 1.8, 0, 3.2);
   kit.box([0.06, 3.2, 5], [1.76, 1.6, 1.4], wall, { rim: 0 });
-  kit.box([10, 0.1, 0.02], [-3.2, 0.05, -0.89], [0.2, 0.15, 0.12], { rim: 0 });
-  // Window frame and mullions, lit only by the city.
+  // Window frame and mullion, lit only by the city.
   const frame: V3 = [0.12, 0.1, 0.09];
   for (const x of [left, right]) kit.box([0.045, top - bottom, 0.09], [x, (top + bottom) / 2, -0.89], frame);
   kit.box([wide + 0.1, 0.045, 0.14], [across, bottom, -0.86], frame).box([wide + 0.04, 0.045, 0.09], [across, top, -0.89], frame);
-  kit.box([0.026, top - bottom, 0.05], [across - 0.1, (top + bottom) / 2, -0.9], frame);
+  kit.box([0.026, top - bottom, 0.05], [across + 0.05, (top + bottom) / 2, -0.9], frame);
+
+  // The doorway: a light left on in the hall, and a pull-up bar across the top.
+  const trim: V3 = [0.5, 0.36, 0.25];
+  for (const x of [door.left, door.right]) kit.box([0.07, door.top, 0.1], [x, door.top / 2, -0.9], trim, { rim: 0.4 });
+  kit.box([door.right - door.left + 0.07, 0.07, 0.1], [(door.left + door.right) / 2, door.top, -0.9], trim, { rim: 0.4 });
+  kit.box([3.4, 2.6, 0.04], [door.left - 0.8, 1.3, -2.1], [0.9, 0.52, 0.24], { rim: 0, glow: 0.13 });
+  const grip = door.top - 0.24;
+  kit.rod([door.left, grip, -0.84], [door.right, grip, -0.84], 0.022, DARK, { rim: 1 }, 10);
+  for (const s of [-1, 1]) kit.rod([(door.left + door.right) / 2 + s * 0.24 - 0.07, grip, -0.84], [(door.left + door.right) / 2 + s * 0.24 + 0.07, grip, -0.84], 0.036, DARK, { rim: 1 }, 10);
 
   // Desk.
   const middle = (desk.left + desk.right) / 2;
@@ -175,79 +110,113 @@ export function buildRoom(): BufferGeometry {
   kit.box([0.42, 0.52, 0.55], [desk.left + 0.32, 0.45, -0.32], [0.26, 0.15, 0.085]);
   for (let i = 0; i < 3; i++) kit.box([0.12, 0.012, 0.014], [desk.left + 0.32, 0.62 - i * 0.17, -0.035], [0.6, 0.4, 0.2]);
 
-  // Monitors: only the shells, the faces are separate meshes.
-  const { screen, side } = ROOM;
+  // One monitor: only the shell, its face is a separate mesh.
   kit.box([screen.width + 0.024, screen.height + 0.024, 0.026], [screen.x, screen.y, screen.z - 0.0145], DARK);
-  kit.box([0.05, 0.22, 0.03], [screen.x, 0.84, screen.z - 0.05], DARK).box([0.26, 0.012, 0.18], [screen.x, 0.746, screen.z - 0.03], DARK);
-  const turn: V3 = [0, side.turn, 0];
-  const back: V3 = [side.x - Math.sin(side.turn) * 0.0145, side.y, side.z - Math.cos(side.turn) * 0.0145];
-  kit.box([side.width + 0.022, side.height + 0.022, 0.026], back, DARK, {}, turn);
-  kit.box([0.045, 0.2, 0.03], [side.x + 0.02, 0.82, side.z - 0.05], DARK).box([0.2, 0.012, 0.16], [side.x + 0.01, 0.746, side.z - 0.03], DARK, {}, turn);
+  kit.box([0.05, 0.2, 0.03], [screen.x, 0.84, screen.z - 0.05], DARK).box([0.26, 0.012, 0.18], [screen.x, 0.746, screen.z - 0.03], DARK);
 
-  // Keyboard with real rows of keys, mouse, mug.
-  kit.box([0.4, 0.016, 0.135], [-0.12, 0.749, -0.1], DARK);
+  // The Mac mini: a small aluminium box with round corners and one light.
+  const metal: V3 = [0.86, 0.74, 0.6];
+  kit.sculpt(pebble([0.55, desk.y + 0.031, -0.3], [0.098, 0.027, 0.098], 0.034, 0.007), [0.44, 0.725, -0.41], [0.66, 0.82, -0.19], 0.0085, metal, { rim: 0.7 });
+  kit.box([0.03, 0.007, 0.002], [0.525, desk.y + 0.026, -0.2005], DARK, { rim: 0 }).box([0.03, 0.007, 0.002], [0.57, desk.y + 0.026, -0.2005], DARK, { rim: 0 });
+  kit.add(new SphereGeometry(0.0055, 8, 6), [1, 0.94, 0.8], { glow: 5, rim: 0 }, { at: [0.624, desk.y + 0.026, -0.2] });
+  kit.pipe([[0.5, 0.752, -0.42], [0.42, 0.746, -0.52], [0.16, 0.748, -0.47]], 0.004, DARK, { rim: 0.3 }, 5);
+
+  // Keyboard with real rows of keys, mouse, mug, phone, controller.
+  const board = ROOM.rob.x + 0.07;
+  kit.box([0.4, 0.016, 0.135], [board, 0.749, -0.1], DARK);
   for (let row = 0; row < 4; row++) {
     for (let key = 0; key < 14; key++) {
       if (row === 3 && key > 4 && key < 9) continue;
-      kit.box([0.022, 0.012, 0.024], [-0.295 + key * 0.027 + row * 0.004, 0.762, -0.147 + row * 0.031], [0.3, 0.22, 0.17], { rim: 0 });
+      kit.box([0.022, 0.012, 0.024], [board - 0.175 + key * 0.027 + row * 0.004, 0.762, -0.147 + row * 0.031], [0.42, 0.31, 0.23], { rim: 0 });
     }
   }
-  kit.box([0.12, 0.012, 0.024], [-0.13, 0.762, -0.054], [0.3, 0.22, 0.17], { rim: 0 });
-  kit.add(new SphereGeometry(0.035, 12, 8), [0.12, 0.1, 0.09], {}, { at: [0.2, 0.752, -0.08], scale: [0.85, 0.6, 1.3] });
-  kit.turned([[0, 0], [0.036, 0], [0.04, 0.09], [0.035, 0.09], [0.031, 0.02], [0, 0.02]], [-0.47, desk.y, -0.2], [0.55, 0.42, 0.32], { rim: 0.4 });
-  kit.add(new TorusGeometry(0.024, 0.006, 6, 14), [0.55, 0.42, 0.32], {}, { at: [-0.51, 0.786, -0.2] });
+  kit.box([0.12, 0.012, 0.024], [board - 0.01, 0.762, -0.054], [0.42, 0.31, 0.23], { rim: 0 });
+  kit.add(new SphereGeometry(0.035, 12, 8), [0.3, 0.24, 0.2], { rim: 0.6 }, { at: [0.09, 0.752, -0.08], scale: [0.85, 0.6, 1.3] });
+  kit.turned([[0, 0], [0.036, 0], [0.04, 0.09], [0.035, 0.09], [0.031, 0.02], [0, 0.02]], [0.73, desk.y, -0.14], [0.7, 0.5, 0.36], { rim: 0.5 });
+  kit.add(new TorusGeometry(0.024, 0.006, 6, 14), [0.7, 0.5, 0.36], { rim: 0.4 }, { at: [0.772, 0.786, -0.14] });
+  controller(kit, [0.33, desk.y + 0.026, -0.03]);
+  kit.sculpt(pebble([0.535, desk.y + 0.006, -0.03], [0.037, 0.006, 0.077], 0.012, 0.003), [0.49, 0.73, -0.12], [0.58, 0.76, 0.06], 0.0065, [0.3, 0.24, 0.2], { rim: 0.8 });
+  kit.box([0.064, 0.0012, 0.142], [0.535, desk.y + 0.0127, -0.03], [0.5, 0.32, 0.17], { rim: 0, glow: 0.12 });
 
   // Lamp: weighted foot, two arms, enamel cone.
   const [lx, ly, lz] = lamp;
-  const metal: V3 = [0.16, 0.12, 0.09];
-  kit.turned([[0, 0], [0.075, 0], [0.075, 0.014], [0.02, 0.026], [0, 0.026]], [lx - 0.14, desk.y, lz - 0.12], metal, { rim: 0.5 });
-  kit.rod([lx - 0.14, desk.y, lz - 0.12], [lx - 0.2, ly - 0.1, lz - 0.14], 0.008, metal, { rim: 0.5 });
-  kit.rod([lx - 0.2, ly - 0.1, lz - 0.14], [lx, ly + 0.1, lz], 0.008, metal, { rim: 0.5 });
+  const enamel: V3 = [0.16, 0.12, 0.09];
+  kit.turned([[0, 0], [0.075, 0], [0.075, 0.014], [0.02, 0.026], [0, 0.026]], [lx - 0.14, desk.y, lz - 0.12], enamel, { rim: 0.5 });
+  kit.pipe([[lx - 0.14, desk.y, lz - 0.12], [lx - 0.2, ly - 0.1, lz - 0.14], [lx, ly + 0.1, lz]], 0.008, enamel, { rim: 0.5 }, 8);
   kit.turned([[0.115, -0.035], [0.05, 0.075], [0.026, 0.1], [0.026, 0.13], [0, 0.13]], [lx, ly, lz], [0.62, 0.3, 0.12], { rim: 0.6, glow: 0.16 }, 28);
   kit.add(new SphereGeometry(0.036, 12, 10), [1, 0.62, 0.26], { glow: 2.6 }, { at: [lx, ly - 0.012, lz] });
 
-  // Shelves with books, plants, and a small jeepney on the lower one.
-  const board = (x: number, y: number, width: number) => kit.box([width, 0.024, 0.22], [x, y, -0.79], WOOD, { rim: 0.2 });
-  board(-1.14, 1.52, 1.14);
-  board(-1.32, 1.93, 0.92);
+  // One shelf: books, a plant and the helmet, ready for the ride home.
+  kit.box([1.24, 0.024, 0.24], [-1.13, 1.52, -0.78], WOOD, { rim: 0.2 });
   const spines: V3[] = [[0.5, 0.2, 0.1], [0.55, 0.42, 0.24], [0.2, 0.15, 0.12], [0.62, 0.34, 0.14], [0.34, 0.24, 0.17]];
-  let x = -1.68;
-  for (let i = 0; i < 9; i++) {
+  let x = -1.72;
+  for (let i = 0; i < 11; i++) {
     const width = 0.024 + next() * 0.026, height = 0.17 + next() * 0.08;
-    kit.box([width * 0.92, height, 0.15], [x + width / 2, 1.532 + height / 2, -0.8], spines[i % 5], { rim: 0.2 }, [0, 0, i === 8 ? -0.16 : 0]);
+    kit.box([width * 0.92, height, 0.15], [x + width / 2, 1.532 + height / 2, -0.8], spines[i % 5], { rim: 0.2 }, [0, 0, i === 10 ? -0.16 : 0]);
     x += width;
   }
-  jeepney(kit, [-1.03, 1.532, -0.78], 0.2);
-  plant(kit, [-0.7, 1.532, -0.79], 0.2, 30, 5);
-  plant(kit, [-1.02, 1.942, -0.79], 0.19, 34, 9, true);
-  kit.box([0.15, 0.25, 0.16], [-1.52, 2.067, -0.79], [0.14, 0.11, 0.1], { rim: 0.3 });
-  kit.add(new CylinderGeometry(0.052, 0.052, 0.01, 20), [0.34, 0.24, 0.17], {}, { at: [-1.52, 2.04, -0.705], turn: [Math.PI / 2, 0, 0] });
-  plant(kit, [desk.left + 0.16, desk.y, -0.6], 0.3, 34, 21);
+  plant(kit, [-1.12, 1.532, -0.79], 0.2, 30, 5);
+  helmet(kit, [-0.68, 1.532, -0.77]);
 
-  // A Mactan-made guitar leaning in the corner.
-  guitar(kit, [-1.98, 0.02, -0.66]);
+  // Frame around the drawing of the dog and the cat he would like to have.
+  const { width, height } = drawing;
+  const oak: V3 = [0.6, 0.38, 0.2];
+  for (const s of [-1, 1]) {
+    kit.box([0.022, height + 0.044, 0.024], [drawing.x + s * (width / 2 + 0.011), drawing.y, drawing.z - 0.004], oak, { rim: 0.4 });
+    kit.box([width, 0.022, 0.024], [drawing.x, drawing.y + s * (height / 2 + 0.011), drawing.z - 0.004], oak, { rim: 0.4 });
+  }
 
-  // Tower under the desk, and a rug.
-  kit.box([0.2, 0.44, 0.44], [0.86, 0.23, -0.35], [0.09, 0.08, 0.075]);
-  kit.add(new CylinderGeometry(0.98, 0.98, 0.014, 48), [0.36, 0.2, 0.13], { rim: 0 }, { at: [-0.1, 0.008, 0.72] });
-  kit.add(new TorusGeometry(0.86, 0.012, 6, 64), [0.62, 0.42, 0.26], { rim: 0 }, { at: [-0.1, 0.012, 0.72], turn: [Math.PI / 2, 0, 0], scale: [1, 1, 0.5] });
-
+  kit.add(new CylinderGeometry(0.98, 0.98, 0.014, 48), [0.36, 0.2, 0.13], { rim: 0 }, { at: [-0.2, 0.008, 0.72] });
   chair(kit, ROOM.rob.x);
+
+  // Desk fan: foot and stem. The head turns, so it is a mesh of its own.
+  const [fx, , fz] = ROOM.fan;
+  kit.turned([[0, 0], [0.095, 0], [0.09, 0.02], [0.03, 0.035], [0.017, 0.06], [0.015, 0.16], [0, 0.16]], [fx, desk.y, fz], [0.5, 0.4, 0.32], { rim: 0.8 });
   return kit.build();
+}
+
+function controller(kit: Kit, at: V3) {
+  const turn: V3 = [0.16, 0.42, 0];
+  const body = blend(
+    0.02,
+    limb([-0.045, 0.004, -0.012], [0.045, 0.004, -0.012], 0.0235),
+    limb([-0.052, 0.002, -0.006], [-0.072, -0.008, 0.05], 0.022, 0.016),
+    limb([0.052, 0.002, -0.006], [0.072, -0.008, 0.05], 0.022, 0.016)
+  );
+  kit.add(polygonise(body, [-0.1, -0.035, -0.05], [0.1, 0.04, 0.08], 0.0075), [0.72, 0.56, 0.42], { rim: 1 }, { at, turn });
+  const place = (x: number, y: number, z: number) => new Vector3(x, y, z).applyAxisAngle(new Vector3(0, 1, 0), turn[1]).add(new Vector3(...at));
+  for (const [px, pz] of [[-0.05, -0.012], [-0.022, 0.012], [0.022, 0.012]] as const) {
+    const p = place(px, 0.031, pz);
+    kit.add(new CylinderGeometry(0.01, 0.008, 0.012, 12), DARK, { rim: 1 }, { at: [p.x, p.y, p.z] });
+  }
+  for (const [px, pz] of [[0.05, -0.024], [0.05, 0.0], [0.038, -0.012], [0.062, -0.012]] as const) {
+    const p = place(px, 0.028, pz);
+    kit.add(new SphereGeometry(0.0048, 8, 6), [1, 0.7, 0.34], { glow: 0.7, rim: 0 }, { at: [p.x, p.y, p.z] });
+  }
+}
+
+function helmet(kit: Kit, at: V3) {
+  // Full face, turned a little towards the room. The visor is the cut between shell and chin bar.
+  const shell = blend(0.03, blob([0, 0.145, 0], [0.128, 0.138, 0.148]), limb([-0.05, 0.05, -0.085], [0.05, 0.05, -0.085], 0.05));
+  const opening = blob([0, 0.143, -0.15], [0.112, 0.05, 0.1]);
+  const hollow: Sdf = (x, y, z) => Math.max(shell(x, y, z), -opening(x, y, z), 0.004 - y);
+  const place = { at, turn: [0, Math.PI + 0.55, 0] as V3 };
+  kit.add(polygonise(hollow, [-0.15, -0.012, -0.17], [0.15, 0.3, 0.17], 0.0125), [0.66, 0.4, 0.24], { rim: 1.1 }, place);
+  kit.add(polygonise(blob([0, 0.143, -0.05], [0.115, 0.06, 0.086]), [-0.13, 0.06, -0.15], [0.13, 0.22, 0.05], 0.014), [0.05, 0.12, 0.14], { rim: 1.4 }, place);
 }
 
 function chair(kit: Kit, x: number) {
   const shell: V3 = [0.17, 0.135, 0.11];
   // Curved backrest, low enough to leave his shoulders clear.
   const backrest: Sdf = (px, py, pz) => {
-    const bow = 0.63 + (py - 0.76) * 0.16 - (px * px) * 0.95;
-    const qx = Math.abs(px) - 0.18, qy = Math.abs(py - 0.76) - 0.135, qz = Math.abs(pz - bow) - 0.006;
+    const bow = 0.65 + (py - 0.76) * 0.16 - px * px * 0.95;
+    const qx = Math.abs(px) - 0.18, qy = Math.abs(py - 0.74) - 0.125, qz = Math.abs(pz - bow) - 0.006;
     const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0));
     return outside + Math.min(Math.max(qx, qy, qz), 0) - 0.032;
   };
-  kit.add(polygonise(backrest, [-0.26, 0.54, 0.46], [0.26, 0.98, 0.74], 0.016), shell, { rim: 0.75 }, { at: [x, 0, 0] });
+  kit.add(polygonise(backrest, [-0.26, 0.54, 0.48], [0.26, 0.96, 0.76], 0.016), shell, { rim: 0.75 }, { at: [x, 0, 0] });
   kit.sculpt(blob([x, 0.45, 0.4], [0.25, 0.05, 0.24]), [x - 0.28, 0.38, 0.12], [x + 0.28, 0.52, 0.68], 0.024, shell, { rim: 0.4 });
-  kit.rod([x, 0.44, 0.6], [x, 0.66, 0.68], 0.018, shell).rod([x, 0.1, 0.42], [x, 0.42, 0.42], 0.026, shell);
+  kit.rod([x, 0.44, 0.6], [x, 0.66, 0.7], 0.018, shell).rod([x, 0.1, 0.42], [x, 0.42, 0.42], 0.026, shell);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.3;
     const foot: V3 = [x + Math.sin(a) * 0.3, 0.06, 0.42 + Math.cos(a) * 0.3];
@@ -256,177 +225,112 @@ function chair(kit: Kit, x: number) {
   }
 }
 
-function jeepney(kit: Kit, at: V3, length: number) {
-  const s = length;
-  const [x, y, z] = at;
-  const steel: V3 = [0.62, 0.5, 0.38];
-  kit.box([s * 0.66, s * 0.2, s * 0.32], [x + s * 0.14, y + s * 0.2, z], steel, { rim: 0.5 });
-  kit.box([s * 0.7, s * 0.03, s * 0.36], [x + s * 0.14, y + s * 0.44, z], steel, { rim: 0.6 });
-  for (let i = 0; i < 5; i++) kit.box([s * 0.022, s * 0.14, s * 0.32], [x - s * 0.17 + i * s * 0.155, y + s * 0.36, z], steel);
-  kit.box([s * 0.3, s * 0.17, s * 0.26], [x - s * 0.33, y + s * 0.18, z], steel, { rim: 0.6 });
-  for (const wx of [-0.32, 0.34]) {
-    kit.add(new CylinderGeometry(s * 0.085, s * 0.085, s * 0.36, 14), DARK, { rim: 0.5 }, { at: [x + wx * s, y + s * 0.085, z], turn: [Math.PI / 2, 0, 0] });
+/** Fan head around its hub, facing +z: a wire cage, and three blades that spin inside it. */
+export function buildFan(material: Material): { head: Group; blades: Mesh } {
+  const wire: V3 = [0.66, 0.52, 0.4];
+  const cage = new Kit();
+  for (const [r, z] of [[0.165, 0], [0.125, 0.036], [0.07, 0.05]] as const) {
+    cage.add(new TorusGeometry(r, r > 0.16 ? 0.008 : 0.0035, 6, 40), wire, { rim: 1 }, { at: [0, 0, z] });
   }
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const at = (r: number, z: number): V3 => [Math.cos(a) * r, Math.sin(a) * r, z];
+    cage.pipe([at(0.165, 0), at(0.125, 0.036), at(0.07, 0.05), at(0.03, 0.052)], 0.0026, wire, { rim: 0.8 }, 5);
+  }
+  cage.add(new CylinderGeometry(0.032, 0.032, 0.012, 18), [0.8, 0.5, 0.26], { rim: 0.6, glow: 0.05 }, { at: [0, 0, 0.052], turn: [Math.PI / 2, 0, 0] });
+  cage.add(new SphereGeometry(0.056, 14, 10), wire, { rim: 0.8 }, { at: [0, 0, -0.075], scale: [1, 1, 1.35] });
+  const turning = new Kit();
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    turning.add(new SphereGeometry(1, 12, 8).scale(0.056, 0.036, 0.006).rotateX(0.5).translate(0.082, 0, 0), [0.3, 0.62, 0.66], { rim: 0.7, glow: 0.04 }, { at: [0, 0, 0.004], turn: [0, 0, a] });
+  }
+  const head = new Group();
+  const blades = new Mesh(turning.build(), material);
+  head.add(new Mesh(cage.build(), material), blades);
+  return { head, blades };
 }
 
-function guitar(kit: Kit, at: V3) {
-  const body: Sdf = (x, y, z) => {
-    const outline = blend(0.09, limb([0, 0.17, 0], [0, 0.175, 0], 0.17), limb([0, 0.4, 0], [0, 0.405, 0], 0.125))(x, y, 0);
-    const depth = Math.abs(z) - 0.042;
-    return Math.min(Math.max(outline, depth), 0) + Math.hypot(Math.max(outline, 0), Math.max(depth, 0)) - 0.006;
-  };
-  const place: Place = { at, turn: [-0.16, 0.32, 0.1] };
-  kit.add(polygonise(body, [-0.2, -0.02, -0.07], [0.2, 0.56, 0.07], 0.016), [0.56, 0.3, 0.13], { rim: 0.5 }, place);
-  kit.add(new CylinderGeometry(0.045, 0.045, 0.008, 20).rotateX(Math.PI / 2).translate(0, 0.35, 0.047), DARK, { rim: 0 }, place);
-  kit.add(new BoxGeometry(0.1, 0.02, 0.012).translate(0, 0.14, 0.05), DARK, { rim: 0 }, place);
-  kit.add(new BoxGeometry(0.044, 0.48, 0.024).translate(0, 0.72, 0.034), [0.24, 0.14, 0.08], { rim: 0.4 }, place);
-  kit.add(new BoxGeometry(0.066, 0.13, 0.02).translate(0, 1.02, 0.026), [0.3, 0.17, 0.09], { rim: 0.4 }, place);
-}
+const CLOTHES: Clothes = { skin: SKIN, shirt: [0.5, 0.4, 0.31], shorts: [0.13, 0.11, 0.1], belly: 1, broad: 1.08, born: 0 };
+const HIP = new Vector3(0, 0.52, 0.42);
 
-const SHIRT: V3 = [0.25, 0.2, 0.17];
-const SKIN: V3 = [0.62, 0.36, 0.22];
-const HAIR: V3 = [0.11, 0.08, 0.062];
-
-/** Shoulders, back and arms. Local x = 0 is his spine. */
-export function buildBody(): BufferGeometry {
-  const kit = new Kit();
-  const parts: Sdf[] = [
-    blob([0, 0.56, 0.42], [0.175, 0.13, 0.14]),
-    blob([0, 0.71, 0.4], [0.158, 0.18, 0.118]),
-    blob([0, 0.89, 0.345], [0.182, 0.165, 0.116]),
-    limb([-0.155, 0.995, 0.32], [0.155, 0.995, 0.32], 0.062),
-    limb([0, 1.07, 0.3], [-0.12, 1.015, 0.315], 0.052, 0.05),
-    limb([0, 1.07, 0.3], [0.12, 1.015, 0.315], 0.052, 0.05),
-  ];
-  for (const s of [-1, 1]) {
-    parts.push(limb([s * 0.192, 0.985, 0.32], [s * 0.272, 0.79, 0.16], 0.064, 0.05));
-    parts.push(limb([s * 0.272, 0.79, 0.16], [s * 0.2, 0.782, 0.05], 0.05, 0.043));
-  }
-  const breath = (_x: number, y: number) => Math.max(0, 1 - Math.abs(y - 0.92) / 0.24);
-  kit.sculpt(rough(blend(0.055, ...parts), 0.0035, 38), [-0.36, 0.42, 0.0], [0.36, 1.15, 0.58], 0.0155, SHIRT, { rim: 1.1, breath });
-  for (const s of [-1, 1]) {
-    kit.sculpt(limb([s * 0.21, 0.785, 0.07], [s * 0.13, 0.782, -0.035], 0.036, 0.027), [s * 0.17 - 0.09, 0.73, -0.08], [s * 0.17 + 0.09, 0.84, 0.12], 0.012, SKIN, { rim: 0.7 });
-  }
-  for (const s of [-1, 1]) {
-    const thigh = limb([s * 0.09, 0.54, 0.4], [s * 0.13, 0.52, -0.02], 0.085, 0.068);
-    const shin = limb([s * 0.13, 0.5, -0.02], [s * 0.13, 0.08, 0.06], 0.062, 0.045);
-    const foot = limb([s * 0.13, 0.05, 0.08], [s * 0.14, 0.035, -0.08], 0.045, 0.035);
-    kit.sculpt(blend(0.04, thigh, shin, foot), [s * 0.12 - 0.12, -0.02, -0.14], [s * 0.12 + 0.12, 0.66, 0.52], 0.022, [0.1, 0.085, 0.08], { rim: 0.5 });
-  }
-  return kit.build();
-}
-
-/** Head with hair and headphones, turning around the base of the neck at the origin. */
-export function buildHead(): BufferGeometry {
-  const kit = new Kit();
-  const face = blend(
-    0.035,
-    blob([0, 0.128, -0.002], [0.074, 0.094, 0.09]),
-    blob([0, 0.075, -0.05], [0.05, 0.05, 0.052]),
-    limb([0, 0.03, -0.068], [0, 0.036, -0.066], 0.026),
-    limb([0, 0.115, -0.09], [0, 0.092, -0.106], 0.011, 0.014),
-    limb([0, -0.09, 0.035], [0, 0.05, 0.008], 0.058, 0.052)
-  );
-  kit.sculpt(face, [-0.1, -0.12, -0.14], [0.1, 0.24, 0.11], 0.0095, SKIN, { rim: 1.1 });
-
-  const next = random(41);
-  const tufts: Sdf[] = [];
-  for (let i = 0; i < 34; i++) {
-    const a = i * 2.39996, spread = Math.sqrt((i + 0.5) / 34);
-    const x = Math.sin(a) * spread * 0.07, z = Math.cos(a) * spread * 0.082 + 0.004;
-    const y = 0.172 + 0.044 * Math.sqrt(1 - spread * spread * 0.85);
-    const reach = 0.026 + next() * 0.03;
-    tufts.push(limb([x, y, z], [x * 1.3 + (next() - 0.5) * 0.03, y + reach * (1 - spread * 0.55), z - reach * 0.75 + (next() - 0.4) * 0.03], 0.021, 0.004));
-  }
-  const cap = blend(0.02, blob([0, 0.152, 0.012], [0.083, 0.082, 0.095]), blob([0, 0.095, 0.05], [0.062, 0.062, 0.048]));
-  const crown = blend(0.012, ...tufts);
-  const hair: Sdf = (x, y, z) => {
-    // Cropped sides: the hairline runs from the brow down to the nape.
-    const line = 0.135 - (z + 0.06) * 0.62 - y;
-    const h = Math.max(0.018 - Math.abs(cap(x, y, z) - crown(x, y, z)), 0) / 0.018;
-    return Math.max(Math.min(cap(x, y, z), crown(x, y, z)) - h * h * 0.0045, line);
-  };
-  kit.sculpt(rough(hair, 0.0022, 110), [-0.12, 0.02, -0.14], [0.12, 0.29, 0.13], 0.0085, HAIR, { rim: 1.25 });
-
-  // Headphones.
-  const shell: V3 = [0.12, 0.1, 0.09];
-  kit.add(new TorusGeometry(0.108, 0.0115, 10, 40, Math.PI), shell, { rim: 1.5 }, { at: [0, 0.122, 0.006], scale: [0.94, 1.06, 1.5] });
-  for (const s of [-1, 1]) {
-    const cup: Place = { at: [s * 0.094, 0.112, 0.004], turn: [0, 0, Math.PI / 2] };
-    kit.add(new CylinderGeometry(0.044, 0.044, 0.026, 24), shell, { rim: 1.5 }, cup);
-    kit.add(new CylinderGeometry(0.036, 0.046, 0.016, 24), [0.3, 0.2, 0.13], { rim: 1.2 }, { at: [s * 0.076, 0.112, 0.004], turn: [0, 0, (s * Math.PI) / 2] });
-    kit.add(new TorusGeometry(0.026, 0.0028, 6, 24), [1, 0.55, 0.2], { glow: 0.5, rim: 0 }, { at: [s * 0.1085, 0.112, 0.004], turn: [0, Math.PI / 2, 0] });
-  }
-  return kit.build();
-}
-
-/** One hand over the keys, wrist at the origin, fingers towards -z. */
-export function buildHand(side: number): BufferGeometry {
-  const kit = new Kit();
-  const parts: Sdf[] = [blob([0, 0.006, -0.038], [0.036, 0.015, 0.042])];
+/** One hand, wrist at the origin, fingers towards -z. */
+function buildHand(side: number): BufferGeometry {
+  const parts: Sdf[] = [blob([0, 0.006, -0.038], [0.037, 0.016, 0.042])];
   for (let i = 0; i < 4; i++) {
     const x = -0.027 + i * 0.018;
     parts.push(limb([x, 0.012, -0.066], [x * 1.12, 0.01, -0.1], 0.0095, 0.0085), limb([x * 1.12, 0.01, -0.1], [x * 1.12, -0.009, -0.114], 0.0085, 0.007));
   }
   parts.push(limb([-side * 0.03, 0.002, -0.03], [-side * 0.048, -0.004, -0.075], 0.011, 0.008));
-  kit.sculpt(blend(0.012, ...parts), [-0.07, -0.03, -0.135], [0.07, 0.04, 0.02], 0.0065, SKIN, { rim: 0.7 });
-  return kit.build();
+  return new Kit().sculpt(blend(0.012, ...parts), [-0.07, -0.03, -0.135], [0.07, 0.04, 0.02], 0.0075, SKIN, { rim: 0.7 }).build();
 }
 
-/** Asleep along the desk, chin flat on the wood, one paw over the edge. */
-export function buildDog(): BufferGeometry {
-  const kit = new Kit();
-  const coat: V3 = [0.6, 0.33, 0.14];
-  const body = blend(
-    0.05,
-    blob([-0.24, 0.115, -0.02], [0.17, 0.118, 0.125]),
-    blob([-0.02, 0.115, -0.02], [0.18, 0.115, 0.115], 0.04),
-    limb([0.08, 0.13, 0.0], [0.21, 0.115, 0.05], 0.094, 0.075),
-    blob([-0.27, 0.08, 0.085], [0.115, 0.082, 0.062]),
-    limb([-0.2, 0.03, 0.14], [-0.07, 0.026, 0.165], 0.03, 0.024),
-    limb([0.08, 0.05, 0.09], [0.26, 0.026, 0.19], 0.04, 0.026),
-    limb([0.26, 0.026, 0.19], [0.36, 0.022, 0.215], 0.027, 0.03),
-    limb([-0.38, 0.06, 0.02], [-0.43, 0.035, 0.13], 0.036, 0.034),
-    limb([-0.43, 0.035, 0.13], [-0.32, 0.03, 0.21], 0.036, 0.018)
-  );
-  const breath = (x: number, y: number) => Math.max(0, 1 - Math.abs(x + 0.1) / 0.3) * Math.min(1, Math.max(0, (y - 0.04) * 9));
-  kit.sculpt(rough(body, 0.005, 46), [-0.5, -0.01, -0.2], [0.42, 0.27, 0.27], 0.0145, coat, { rim: 0.7, breath });
-  const head = blend(
-    0.028,
-    blob([0.285, 0.102, 0.075], [0.078, 0.066, 0.068]),
-    limb([0.34, 0.078, 0.095], [0.425, 0.05, 0.12], 0.043, 0.03)
-  );
-  kit.sculpt(rough(head, 0.002, 60), [0.18, 0.0, -0.02], [0.48, 0.19, 0.18], 0.0105, [0.98, 0.62, 0.32], { rim: 0.8 });
-  // Folded ears hang past the jaw.
-  kit.sculpt(blob([0.262, 0.082, 0.144], [0.042, 0.074, 0.018], 0.3), [0.2, -0.005, 0.11], [0.33, 0.17, 0.175], 0.0095, [0.2, 0.095, 0.04], { rim: 0.8 });
-  kit.add(new SphereGeometry(0.0145, 10, 8), DARK, { rim: 1 }, { at: [0.452, 0.062, 0.128] });
-  // A closed eye is one short line.
-  kit.box([0.026, 0.0045, 0.006], [0.338, 0.112, 0.139], DARK, { rim: 0 }, [0, -0.3, -0.35]);
-  return kit.build();
-}
+/** Rob at his desk. Local x = 0 is his spine and he looks along -z. */
+export class Rob {
+  readonly root = new Group();
+  readonly head: Mesh;
+  private readonly torso: Group;
+  private readonly arms: [Mesh, Mesh][];
+  private readonly hands: Mesh[];
+  private readonly shoulder = new Vector3();
+  private readonly rested = new Vector3();
+  private readonly pole = new Vector3();
+  private readonly wrist = [new Vector3(), new Vector3()];
 
-/** Curled around itself next to the keyboard, ears up. */
-export function buildCat(): BufferGeometry {
-  const kit = new Kit();
-  const coat: V3 = [0.5, 0.43, 0.38];
-  const body = blend(
-    0.045,
-    blob([0.045, 0.072, -0.02], [0.125, 0.075, 0.09]),
-    blob([0.12, 0.066, 0.025], [0.07, 0.068, 0.075]),
-    blob([-0.045, 0.066, -0.005], [0.075, 0.06, 0.07]),
-    limb([0.17, 0.03, 0.05], [0.09, 0.024, 0.105], 0.026, 0.024),
-    limb([0.09, 0.024, 0.105], [-0.05, 0.022, 0.108], 0.024, 0.016)
-  );
-  const breath = (x: number, y: number) => Math.max(0, 1 - Math.abs(x - 0.07) / 0.14) * Math.min(1, Math.max(0, (y - 0.03) * 12));
-  kit.sculpt(rough(body, 0.0025, 70), [-0.15, -0.01, -0.13], [0.22, 0.17, 0.15], 0.0105, coat, { rim: 0.95, breath });
-  const head = blend(
-    0.012,
-    blob([-0.085, 0.072, 0.045], [0.05, 0.043, 0.046]),
-    limb([-0.095, 0.058, 0.082], [-0.092, 0.058, 0.086], 0.018),
-    limb([-0.117, 0.1, 0.035], [-0.134, 0.156, 0.03], 0.023, 0.003),
-    limb([-0.058, 0.102, 0.03], [-0.046, 0.158, 0.024], 0.023, 0.003)
-  );
-  kit.sculpt(head, [-0.165, 0.01, -0.02], [-0.015, 0.175, 0.12], 0.0065, [0.56, 0.48, 0.42], { rim: 1.1 });
-  for (const s of [-1, 1]) kit.box([0.016, 0.003, 0.004], [-0.092 + s * 0.02, 0.076, 0.0905], DARK, { rim: 0 }, [0, 0, s * 0.2]);
-  return kit.build();
+  /** `body` breathes, `still` does not. */
+  constructor(body: Material, still: Material) {
+    const { shirt, shorts } = CLOTHES;
+    const breath = (_x: number, y: number) => Math.max(0, 1 - Math.abs(y - 0.4) / 0.24);
+    // Upper body around the hips: rounded back, a bit of belly.
+    const back = blend(
+      0.055,
+      blob([0, 0.05, 0], [0.178, 0.13, 0.148]),
+      blob([0, 0.19, -0.04], [0.168, 0.17, 0.152]),
+      blob([0, 0.37, -0.075], [0.184, 0.165, 0.124]),
+      limb([-0.155, 0.475, -0.1], [0.155, 0.475, -0.1], 0.063),
+      limb([0, 0.55, -0.12], [-0.12, 0.495, -0.105], 0.052, 0.05),
+      limb([0, 0.55, -0.12], [0.12, 0.495, -0.105], 0.052, 0.05)
+    );
+    this.torso = new Group();
+    this.torso.position.copy(HIP);
+    this.torso.add(new Mesh(new Kit().sculpt(rough(back, 0.004, 34), [-0.32, -0.12, -0.28], [0.32, 0.63, 0.18], 0.0165, shirt!, { rim: 1.1, breath }).build(), body));
+    this.head = new Mesh(buildHead(), still);
+    this.head.position.set(0, 0.612, -0.148);
+    this.torso.add(this.head);
+
+    const legs = new Kit();
+    for (const s of [-1, 1]) {
+      legs.sculpt(blend(0.04, limb([s * 0.09, 0.54, 0.4], [s * 0.13, 0.52, -0.02], 0.09, 0.07), limb([s * 0.13, 0.5, -0.02], [s * 0.13, 0.4, 0.0], 0.066, 0.064)), [s * 0.12 - 0.13, 0.32, -0.12], [s * 0.12 + 0.13, 0.66, 0.52], 0.022, shorts, { rim: 0.5 });
+      legs.sculpt(blend(0.04, limb([s * 0.13, 0.42, 0.0], [s * 0.13, 0.08, 0.06], 0.054, 0.042), limb([s * 0.13, 0.05, 0.08], [s * 0.14, 0.035, -0.08], 0.044, 0.035)), [s * 0.13 - 0.08, -0.02, -0.14], [s * 0.13 + 0.08, 0.5, 0.14], 0.02, SKIN, { rim: 0.6 });
+    }
+    const upper = buildUpperArm(CLOTHES), fore = buildForearm(CLOTHES, false);
+    this.arms = [0, 1].map(() => [new Mesh(upper, still), new Mesh(fore, still)] as [Mesh, Mesh]);
+    this.hands = [-1, 1].map((side) => new Mesh(buildHand(side), still));
+    this.root.position.x = ROOM.rob.x;
+    this.root.add(this.torso, new Mesh(legs.build(), still), ...this.arms.flat(), ...this.hands);
+  }
+
+  /**
+   * `rest` goes from typing (0) to leaning back with both hands behind his
+   * head (1). `look` turns the head: right and up, in radians.
+   */
+  pose(time: number, dips: readonly [number, number], rest: number, lean: number, look: readonly [number, number]) {
+    this.torso.rotation.x = lean + rest * 0.3;
+    this.torso.updateMatrix();
+    this.head.rotation.set(-0.1 + look[1] - rest * 0.06, -look[0], 0.02, 'YXZ');
+    for (const i of [0, 1]) {
+      const s = i ? 1 : -1;
+      const wrist = this.wrist[i];
+      wrist.set(s * 0.13 + 0.05 + Math.sin(time * 0.7 + i * 2) * 0.01, 0.792 - dips[i] * 0.011, -0.03);
+      this.rested.set(s * 0.07, 0.76, 0.005).applyMatrix4(this.torso.matrix);
+      // Out to the side on the way up, so the arms never pass through his face.
+      wrist.lerp(this.rested, rest);
+      wrist.x += s * Math.sin(rest * Math.PI) * 0.22;
+      this.shoulder.set(s * 0.196, 0.468, -0.1).applyMatrix4(this.torso.matrix);
+      this.pole.set(s * (0.55 + rest * 0.8), -1 + rest * 1.75, 0.25 - rest * 0.5);
+      reach(...this.arms[i], ARM[0], ARM[1], this.shoulder, wrist, this.pole);
+      const hand = this.hands[i];
+      hand.position.copy(wrist);
+      hand.rotation.set(-0.06 - dips[i] * 0.16 + rest * 1.1, -s * 0.12 + s * rest * 1.2, 0, 'YXZ');
+    }
+  }
 }

@@ -27,13 +27,13 @@ export default function CertificationsPage() {
       <div className="space-y-20">
         {groups.map(({ category, items }) => (
           <section key={category} aria-labelledby={`group-${category}`}>
-            <h2 id={`group-${category}`} className="text-2xl font-extrabold tracking-tight text-field [font-stretch:114%]">
+            <h2 id={`group-${category}`} className="text-2xl font-semibold tracking-tight text-accent">
               {category}
             </h2>
             <div className="mt-6 grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
               {items.map((item) => (
                 <CertificateButton key={item.id} certificate={item} size={item.previewSize ?? DEFAULT_PREVIEW_SIZE}>
-                  <span className="mt-4 block text-lg font-bold leading-snug">{item.title}</span>
+                  <span className="mt-4 block text-lg font-semibold leading-snug">{item.title}</span>
                   <span className="mt-0.5 block text-ash">
                     {item.issuer}, {formatCertificationDate(item.issuedAt)}
                   </span>

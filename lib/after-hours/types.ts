@@ -66,7 +66,7 @@ export interface Episode {
   /** Press and release on empty canvas. Coordinates are in `frame.pointer`. */
   press?(frame: Frame): void;
   release?(frame: Frame): void;
-  /** Synthesized sound only (Web Audio nodes, no files). Connect to `out`. */
+  /** Recordings through `createSampler` (sampler.ts), connected to `out`. */
   audio?(context: AudioContext, out: AudioNode): EpisodeAudio;
   /** Small live numbers or words the page may print next to the canvas. */
   readout?(): Record<string, string>;

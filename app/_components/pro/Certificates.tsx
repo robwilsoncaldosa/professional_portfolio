@@ -29,7 +29,7 @@ function CertificateDialog({ certificate, open, onClose }: { certificate: Certif
       onClick={(event) => {
         if (event.target === event.currentTarget) event.currentTarget.close();
       }}
-      className="m-auto max-h-[92dvh] w-[min(64rem,94vw)] overflow-auto bg-bone p-0 text-left text-ink outline-none [--ring:var(--ink)] backdrop:bg-black/80"
+      className="m-auto max-h-[92dvh] w-[min(64rem,94vw)] overflow-auto on-paper rounded-xl p-0 text-left outline-none backdrop:bg-black/80"
     >
       <Image
         src={certificate.previewSrc}
@@ -40,7 +40,7 @@ function CertificateDialog({ certificate, open, onClose }: { certificate: Certif
       />
       <div className="flex flex-wrap items-end justify-between gap-6 p-6">
         <div>
-          <p className="text-xl font-extrabold tracking-tight">{certificate.title}</p>
+          <p className="text-xl font-semibold tracking-tight">{certificate.title}</p>
           <p>
             {[certificate.issuer, certificate.partner && `with ${certificate.partner}`, formatCertificationDate(certificate.issuedAt)]
               .filter(Boolean)
@@ -51,11 +51,11 @@ function CertificateDialog({ certificate, open, onClose }: { certificate: Certif
           )}
         </div>
         <div className="flex gap-3">
-          <a href={encodeURI(certificate.file)} target="_blank" rel="noopener" className="button bg-ink text-bone">
+          <a href={encodeURI(certificate.file)} target="_blank" rel="noopener" className="button button-solid">
             Open the PDF
           </a>
           <form method="dialog">
-            <button className="button button-line">Close</button>
+            <button className="button button-soft">Close</button>
           </form>
         </div>
       </div>
@@ -68,7 +68,7 @@ export function CertificateButton({ certificate, size, children }: { certificate
   return (
     <div>
       <button type="button" onClick={() => setOpen(true)} className="group block w-full text-left" aria-haspopup="dialog">
-        <span className="block overflow-hidden bg-white">
+        <span className="block overflow-hidden rounded-xl bg-white">
           <Image
             src={certificate.previewSrc}
             alt=""
@@ -100,7 +100,7 @@ export default function CertificateList({ certificates }: { certificates: Certif
               onPointerEnter={() => setShown(item)}
               onFocus={() => setShown(item)}
               onClick={() => setOpen(item)}
-              className="flex w-full items-baseline justify-between gap-6 border-t border-seam py-3 text-left transition-[padding,color] duration-200 ease-out lg:data-[shown=true]:pl-4 lg:data-[shown=true]:text-field"
+              className="flex w-full items-baseline justify-between gap-6 border-t border-seam py-3 text-left transition-[padding,color] duration-200 ease-out lg:data-[shown=true]:pl-4 lg:data-[shown=true]:text-accent"
             >
               <span className="font-semibold leading-snug md:text-lg">{item.title}</span>
               <span className="shrink-0 text-ash">{item.category}</span>
@@ -109,7 +109,7 @@ export default function CertificateList({ certificates }: { certificates: Certif
         ))}
       </ul>
       <div className="hidden lg:col-span-5 lg:block" aria-hidden>
-        <div className="sticky top-[calc(var(--header)+1.5rem)] overflow-hidden bg-white">
+        <div className="sticky top-[calc(var(--header)+1.5rem)] overflow-hidden rounded-xl bg-white">
           <Image src={shown.previewSrc} alt="" {...(shown.previewSize ?? DEFAULT_PREVIEW_SIZE)} sizes="38vw" className="h-auto w-full" />
         </div>
       </div>

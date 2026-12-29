@@ -2,8 +2,8 @@
 
 Two sides of one person.
 
-- **Professional** (`/`): work, approach to AI, career, stack, certificates and contact. Made for people who hire.
-- **After Hours** (`/after-hours`): four short episodes in four art styles, drawn live with three.js and GLSL.
+- **Professional** (`/`): experience, work, skills, how I use AI, certificates and contact. Minimal, made for people who hire.
+- **After Hours** (`/after-hours`): coding for fun, three games in development, the road home and a first pull-up, drawn live with three.js and GLSL.
 - `/projects` and `/certifications` hold the complete lists.
 
 ## Versions
@@ -11,6 +11,7 @@ Two sides of one person.
 | Version | Live | Code |
 | --- | --- | --- |
 | Current | [robwilsoncaldosa.vercel.app](https://robwilsoncaldosa.vercel.app) | `main` |
+| 2 | [robwilsoncaldosa-v2.vercel.app](https://robwilsoncaldosa-v2.vercel.app) | [`v2`](https://github.com/robwilsoncaldosa/professional_portfolio/tree/v2) |
 | 1 | [robwilsoncaldosa-v1.vercel.app](https://robwilsoncaldosa-v1.vercel.app) | [`v1`](https://github.com/robwilsoncaldosa/professional_portfolio/tree/v1) |
 
 ## Run it
@@ -28,11 +29,14 @@ pnpm dev
 | --- | --- |
 | Name, title, email, links, menu | `config/site.config.ts` |
 | Projects, and which four are featured | `config/project-data.config.ts` |
-| Employers | `config/experience-data.config.ts` |
-| Skills (each must be backed by a job, project or certificate) | `config/stack.config.ts` |
+| Employers, and where their logo sits on `public/logos/wall.webp` | `config/experience-data.config.ts` |
+| Skills (each must be backed by a job, project or certificate) | `config/skills.config.ts` |
 | Certificates | `config/certification-data.config.ts` |
-| Colour pairs | `config/themes.config.ts` |
+| Colours | the first lines of `app/globals.css` |
 | After Hours words, games and credits | `config/after-hours.config.ts` |
+| Game trailers and their posters | `public/games/` |
+| Paintings, fighters and models from the three games | `public/after-hours/play/` |
+| After Hours sounds (all CC0, see `CREDITS.md` there) | `public/after-hours/audio/` |
 
-The pin portrait on the home page is `lib/hero/relief.ts`. The After Hours stage is `lib/after-hours/stage.ts`, and each
+The pin portrait and the logo wall on the home page are in `lib/pins/`. The After Hours stage is `lib/after-hours/stage.ts`, and each
 episode in `lib/after-hours/episodes/` follows the contract in `lib/after-hours/types.ts`.

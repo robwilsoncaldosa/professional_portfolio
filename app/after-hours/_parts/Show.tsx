@@ -1,14 +1,15 @@
 'use client';
 import Image from 'next/image';
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { CREDITS, EPISODES, ON_ROTATION, type EpisodeKey } from '@/config/after-hours.config';
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type CSSProperties } from 'react';
+import { CREDITS, EPISODES, GAMES, type EpisodeKey, type GameCopy } from '@/config/after-hours.config';
 import { SITE } from '@/config/site.config';
 import type { SceneSlot, Stage } from '@/lib/after-hours/stage';
-import { CODE, DUMBBELL, GAMEPAD, MOTORCYCLE, PLUS, glyphContours, toPath, type Glyph } from '@/lib/symbol-morph';
+import { CODE, GAMEPAD, MOTORCYCLE, PLUS, PULL_UP, glyphContours, toPath, type Glyph } from '@/lib/symbol-morph';
 import DoorLink from '../../_components/DoorLink';
 import TitleSequence from './TitleSequence';
+import Trailer from './Trailer';
 
-const GLYPHS: Record<EpisodeKey, Glyph> = { code: CODE, play: GAMEPAD, ride: MOTORCYCLE, lift: DUMBBELL };
+const GLYPHS: Record<EpisodeKey, Glyph> = { code: CODE, play: GAMEPAD, ride: MOTORCYCLE, lift: PULL_UP };
 
 const WORLDS: Record<EpisodeKey, SceneSlot['load']> = {
   code: () => import('@/lib/after-hours/episodes/code').then((m) => m.createCodeEpisode),
@@ -18,24 +19,19 @@ const WORLDS: Record<EpisodeKey, SceneSlot['load']> = {
 };
 
 /** What each episode reports live, in the order it is worth showing. */
-const READOUT: Record<EpisodeKey, { key: string; label: string }[]> = {
-  code: [{ key: 'time', label: '' }],
-  play: [
-    { key: 'sent', label: 'Squads' },
-    { key: 'held', label: 'Turned back' },
-    { key: 'wave', label: 'Wave' },
-    { key: 'next', label: '' },
-  ],
-  ride: [
-    { key: 'speed', label: '' },
-    { key: 'place', label: '' },
-  ],
-  lift: [
-    { key: 'rep', label: '' },
-    { key: 'load', label: 'Effort' },
-  ],
+const READOUT: Record<EpisodeKey, string[]> = {
+  code: ['time', 'idea'],
+  play: ['a', 'b'],
+  ride: ['speed', 'place'],
+  lift: ['day', 'reps'],
 };
-const SLOTS = [0, 1, 2, 3];
+const SLOTS = [0, 1];
+
+/** When a game's words show. The first is there from the start, the last stays to the end. */
+const turn = ({ from, to }: GameCopy, index: number) =>
+  ({ '--from': index ? from + 0.02 : -1, '--to': index < GAMES.length - 1 ? to - 0.02 : 9 }) as CSSProperties;
+/** Without WebGL there is no scene to scroll through, so the games stand below each other. */
+const STACKED = { '--turn': 1, gridArea: 'auto', marginBottom: '2.5rem' } as CSSProperties;
 
 export default function Show() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -45,6 +41,9 @@ export default function Show() {
   const [current, setCurrent] = useState('opening');
   const [failed, setFailed] = useState(false);
   const [introOpen, setIntroOpen] = useState(false);
+  /** The game on screen in the Play episode, and the one whose trailer is open. */
+  const [game, setGame] = useState(0);
+  const [trailer, setTrailer] = useState<GameCopy | null>(null);
   const audio = useRef<AudioContext | null>(null);
   const wantsSound = useRef(false);
 
@@ -73,6 +72,7 @@ export default function Show() {
             reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
             report: ({ id, index, progress, readout }) => {
               setCurrent(id);
+              if (id === 'play') setGame(GAMES.findLastIndex(({ from }) => progress >= from));
               steps.forEach((step, key) => {
                 const at = EPISODES.findIndex((episode) => episode.id === key) + 1;
                 step?.style.setProperty('--done', String(at < index ? 1 : at === index ? progress.toFixed(3) : 0));
@@ -80,9 +80,7 @@ export default function Show() {
               if (readout?.page) scene(id).style.setProperty('--page', readout.page);
               const fields = READOUT[id as EpisodeKey] ?? [];
               slots.forEach((slot, at) => {
-                const field = fields[at];
-                const value = field && readout?.[field.key];
-                const text = value ? `${field.label} ${value}`.trim() : '';
+                const text = readout?.[fields[at]] ?? '';
                 if (slot.textContent !== text) slot.textContent = text;
               });
             },
@@ -140,6 +138,28 @@ export default function Show() {
     else if (introPlayed.current) root.current?.focus({ preventScroll: true });
   }, [introOpen]);
 
+  /** Buttons that press on the picture itself, from the keyboard, a finger or a mouse. */
+  const press: ComponentProps<'button'> = {
+    onKeyDown: (event) => {
+      if (event.repeat || (event.key !== ' ' && event.key !== 'Enter')) return;
+      event.preventDefault();
+      stage.current?.hold(true);
+    },
+    onKeyUp: () => stage.current?.hold(false),
+    onBlur: () => stage.current?.hold(false),
+    // Screen readers click without pressing any key.
+    onClick: () => {
+      stage.current?.hold(true);
+      setTimeout(() => stage.current?.hold(false), 250);
+    },
+  };
+
+  const watch = (next: GameCopy | null) => {
+    setTrailer(next);
+    // The show goes quiet while a trailer plays.
+    if (audio.current && sound) stage.current?.setSound(!next, audio.current);
+  };
+
   const go = (id: string) => {
     const element = root.current?.querySelector(`[data-scene="${id}"]`);
     if (!element) return;
@@ -148,6 +168,40 @@ export default function Show() {
     const top = box.top + window.scrollY + (box.height - window.innerHeight) * 0.15;
     window.scrollTo({ top, behavior: 'instant' });
   };
+
+  const games = (
+    <div className="ah-games">
+      {GAMES.map((item, index) => (
+        <article
+          key={item.id}
+          className={`ah-game ah-${item.id}`}
+          style={failed ? STACKED : turn(item, index)}
+          inert={!failed && game !== index}
+        >
+          <h3>{item.name}</h3>
+          <p>
+            {item.text} <span className="whitespace-nowrap">In development.</span>
+          </p>
+          {!failed && (
+            <p className="!mt-2 opacity-80">
+              <span className="[@media(pointer:coarse)]:hidden">{item.hint.fine}</span>
+              <span className="hidden [@media(pointer:coarse)]:inline">{item.hint.touch}</span>
+            </p>
+          )}
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button type="button" className="button bg-white text-black" aria-haspopup="dialog" onClick={() => watch(item)}>
+              Watch the trailer
+            </button>
+            {!failed && (
+              <button type="button" className="button bg-black/60 text-white" {...press}>
+                {item.action}
+              </button>
+            )}
+          </div>
+        </article>
+      ))}
+    </div>
+  );
 
   return (
     <>
@@ -184,7 +238,7 @@ export default function Show() {
                 Hours
               </h1>
               <p className="mt-6 max-w-[26rem] text-lg font-medium leading-snug md:text-xl">
-                What Rob Caldosa does when the laptop should be closed.{' '}
+                What Rob Caldosa does when the work day is over.{' '}
                 {failed
                   ? 'The four episodes need WebGL, which this browser has switched off, so here is the short version.'
                   : 'Four episodes, four art styles, all drawn live in your browser. Scroll to start.'}
@@ -211,7 +265,7 @@ export default function Show() {
                     <span>{line}</span>
                   </p>
                 ))}
-                {!failed && (
+                {episode.id === 'play' ? games : !failed && (
                   <>
                     <p className="ah-text mt-4">
                       <span className="[@media(pointer:coarse)]:hidden">{episode.hint.fine}</span>
@@ -220,32 +274,13 @@ export default function Show() {
                     <button
                       type="button"
                       className="ah-act button bg-signal-deep text-white"
-                      onKeyDown={(event) => {
-                        if (event.repeat || (event.key !== ' ' && event.key !== 'Enter')) return;
-                        event.preventDefault();
-                        stage.current?.hold(true);
-                      }}
-                      onKeyUp={() => stage.current?.hold(false)}
-                      onBlur={() => stage.current?.hold(false)}
-                      // Screen readers click without pressing any key.
-                      onClick={() => {
-                        stage.current?.hold(true);
-                        setTimeout(() => stage.current?.hold(false), 250);
-                      }}
+                      {...press}
                     >
                       {episode.action}
                     </button>
                   </>
                 )}
               </div>
-              {episode.id === 'play' && (
-                <p
-                  className="ah-text ah-words absolute bottom-[calc(var(--letterbox)+2rem)] max-w-[58rem] pr-[var(--gutter)]"
-                  style={{ '--in': 'clamp(0, calc((var(--p) - 0.6) * 12), 1)', '--leave': 0.97 } as CSSProperties}
-                >
-                  <span>On rotation: {ON_ROTATION.join(', ')}.</span>
-                </p>
-              )}
             </div>
           </section>
         ))}
@@ -257,10 +292,18 @@ export default function Show() {
                 Credits
               </h2>
               <dl className="space-y-2.5 md:space-y-4">
-                {CREDITS.map(({ role, name }) => (
+                {CREDITS.map(({ role, name, href }) => (
                   <div key={role}>
                     <dt className="text-white/80">{role}</dt>
-                    <dd className="text-lg font-extrabold leading-tight tracking-tight [font-stretch:115%] md:text-2xl">{name}</dd>
+                    <dd className="text-lg font-extrabold leading-tight tracking-tight [font-stretch:115%] md:text-2xl">
+                      {href ? (
+                        <a href={href} target="_blank" rel="noopener" className="link">
+                          {name}
+                        </a>
+                      ) : (
+                        name
+                      )}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -287,7 +330,7 @@ export default function Show() {
       </main>
 
       <nav className="ah-bar" aria-label="Episodes" inert={introOpen}>
-        <ol className="flex gap-3 sm:gap-7">
+        <ol className="flex gap-1 sm:gap-7">
           {EPISODES.map(({ id, label }) => (
             <li key={id}>
               <button id={`step-${id}`} type="button" className="ah-step" aria-current={current === id} onClick={() => go(id)} aria-label={label}>
@@ -305,6 +348,8 @@ export default function Show() {
           ))}
         </p>
       </nav>
+
+      {trailer && <Trailer game={trailer} onClose={() => watch(null)} />}
 
       <TitleSequence onSound={() => turnSound(true)} onOpenChange={setIntroOpen} />
     </>

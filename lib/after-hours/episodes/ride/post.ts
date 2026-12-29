@@ -1,8 +1,9 @@
 import {
-  HalfFloatType,
   LinearFilter,
   RGBAFormat,
+  RGBFormat,
   UnsignedByteType,
+  UnsignedInt101111Type,
   Vector2,
   WebGLRenderTarget,
   type Texture,
@@ -78,6 +79,8 @@ ${NOISE}
 uniform sampler2D tScene, tInfo, tBloom, tBrush;
 uniform vec2 uRes;
 uniform float uInkWidth, uBloom, uDim;
+/** Darkens the corner that holds the words: strength, and 1 for a tall screen. */
+uniform vec2 uWords;
 
 // Ink sits where the part, or the direction it faces, changes across the pixel.
 float ink(vec2 uv) {
@@ -120,6 +123,10 @@ void main() {
   c *= 1.0 + tooth * 0.045;
   vec2 q = uv - 0.5;
   c *= 1.0 - 0.42 * smoothstep(0.28, 0.80, length(q * vec2(1.0, 0.92)));
+  float corner = mix(
+    (1.0 - smoothstep(0.26, 0.60, uv.x)) * smoothstep(0.22, 0.66, uv.y),
+    smoothstep(0.42, 0.72, uv.y), uWords.y);
+  c *= 1.0 - uWords.x * corner;
   vec3 display = linearToSRGB(c);
   outColor = vec4(display, dot(display, vec3(0.299, 0.587, 0.114)));
 }
@@ -181,18 +188,20 @@ void main() {
 }
 `;
 
-const half = { type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false } as const;
+/** 32 bits a pixel with enough range for lamps; nothing here needs alpha. */
+const light = { type: UnsignedInt101111Type, format: RGBFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false } as const;
 
 export function createPost(shared: Uniforms, low: boolean) {
-  const scene = new WebGLRenderTarget(4, 4, { ...half, count: 2, depthBuffer: true });
+  const scene = new WebGLRenderTarget(4, 4, { ...light, count: 2, depthBuffer: true });
   scene.textures[1].type = UnsignedByteType;
-  const mirror = new WebGLRenderTarget(4, 4, { ...half, depthBuffer: true });
-  const smearA = new WebGLRenderTarget(4, 4, half);
-  const smearB = new WebGLRenderTarget(4, 4, half);
+  scene.textures[1].format = RGBAFormat;
+  const mirror = new WebGLRenderTarget(4, 4, { ...light, depthBuffer: true });
+  const smearA = new WebGLRenderTarget(4, 4, light);
+  const smearB = new WebGLRenderTarget(4, 4, light);
   const levels = low ? 4 : 5;
-  const downs = Array.from({ length: levels }, () => new WebGLRenderTarget(4, 4, half));
+  const downs = Array.from({ length: levels }, () => new WebGLRenderTarget(4, 4, light));
   // The glow is gathered back only to quarter size; the finest level adds cost, not light.
-  const ups = Array.from({ length: levels - 2 }, () => new WebGLRenderTarget(4, 4, half));
+  const ups = Array.from({ length: levels - 2 }, () => new WebGLRenderTarget(4, 4, light));
   const smear = new FullscreenPass(SMEAR, { tMap: { value: null }, uStep: { value: 0 }, uTop: { value: 1 } });
   const down = new FullscreenPass(DOWN, { tMap: { value: null }, uTexel: { value: new Vector2() }, uFirst: { value: 0 } });
   const up = new FullscreenPass(UP, { tMap: { value: null }, tAdd: { value: null }, uTexel: { value: new Vector2() }, uMix: { value: 1 } });
@@ -205,8 +214,9 @@ export function createPost(shared: Uniforms, low: boolean) {
     uInkWidth: { value: 1.2 },
     uBloom: { value: 0.5 },
     uDim: shared.uDim,
+    uWords: { value: new Vector2() },
   });
-  const inked = new WebGLRenderTarget(4, 4, { ...half, type: UnsignedByteType });
+  const inked = new WebGLRenderTarget(4, 4, { ...light, type: UnsignedByteType, format: RGBAFormat });
   const smooth = new FullscreenPass(`#define STEPS ${low ? 4 : 8}\n${SMOOTH}`, {
     tMap: { value: inked.texture },
     uRes: compose.uniforms.uRes,
@@ -222,13 +232,13 @@ export function createPost(shared: Uniforms, low: boolean) {
     crisp: mirror.texture as Texture,
     smeared: smearB.texture as Texture,
     resize(width: number, height: number) {
-      const cap = low ? 0.72e6 : 2.0e6;
+      const cap = low ? 0.72e6 : 1.85e6;
       const scale = Math.min(low ? 0.85 : 1, Math.sqrt(cap / (width * height)));
       const w = Math.max(2, Math.round(width * scale));
       const h = Math.max(2, Math.round(height * scale));
       scene.setSize(w, h);
       inked.setSize(w, h);
-      const m = low ? 0.4 : 0.46;
+      const m = 0.38;
       mirror.setSize(Math.round(w * m), Math.round(h * m));
       smearA.setSize(Math.round(w * m), Math.round(h * 0.25));
       smearB.setSize(Math.round(w * m), Math.round(h * 0.25));
@@ -237,6 +247,10 @@ export function createPost(shared: Uniforms, low: boolean) {
       shared.uResolution.value.set(w, h);
       compose.uniforms.uRes.value.set(w, h);
       compose.uniforms.uInkWidth.value = Math.max(0.8, h / 1000);
+    },
+    /** The words sit top left on wide screens and across the top on tall ones. */
+    words(strength: number, tall: boolean) {
+      compose.uniforms.uWords.value.set(strength, tall ? 1 : 0);
     },
     /** Only what lies below the horizon can be seen in the road, so only that is drawn. `horizon` is 0..1 up the frame. */
     limitMirror(horizon: number) {

@@ -6,6 +6,7 @@ import {
 } from '@/config/certification-data.config';
 import Link from 'next/link';
 import CertificateList, { CertificateButton } from './Certificates';
+import SectionHead from './SectionHead';
 
 const LEADS = ['generative-ai-leader', 'best-use-of-blockchain'];
 const leads = LEADS.map((id) => FEATURED_CERTIFICATIONS.find((item) => item.id === id)).filter((item) => item !== undefined);
@@ -20,22 +21,17 @@ const EDUCATION = [
 
 export default function Proof() {
   return (
-    <section id="certificates" data-surface className="on-ink shell relative border-t border-seam pb-24 pt-24 lg:pb-36 lg:pt-36" aria-labelledby="certificates-title">
-      <div className="grid gap-8 lg:grid-cols-12">
-        <h2 id="certificates-title" className="t-section lg:col-span-8">
-          Certified, awarded, still studying.
-        </h2>
-        <p className="t-lead text-ash lg:col-span-4 lg:self-end">
-          Next is the Google Cloud Associate Cloud Engineer exam. Open any certificate below to read it.
-        </p>
-      </div>
+    <section id="certificates" data-surface className="on-paper shell relative pb-24 pt-24 lg:pb-36 lg:pt-36" aria-labelledby="certificates-title">
+      <SectionHead id="certificates-title" title="Certified, awarded, still studying.">
+        Next is the Google Cloud Associate Cloud Engineer exam. Open any certificate below to read it.
+      </SectionHead>
 
       <div className="mt-14 grid gap-10 md:grid-cols-2 lg:mt-20">
         {leads.map((item) => {
           const size = item.previewSize ?? DEFAULT_PREVIEW_SIZE;
           return (
             <CertificateButton key={item.id} certificate={item} size={size}>
-              <span className="mt-5 block text-2xl font-extrabold leading-tight tracking-tight [font-stretch:114%] lg:text-3xl">
+              <span className="mt-5 block text-2xl font-semibold leading-tight tracking-tight lg:text-3xl">
                 {item.title}
               </span>
               <span className="mt-1 block text-ash">
@@ -48,15 +44,15 @@ export default function Proof() {
         })}
       </div>
 
-      <h3 className="mt-20 text-xl font-bold text-field [font-stretch:112%]">Recent courses, LinkedIn Learning</h3>
+      <h3 className="mt-20 text-xl font-semibold tracking-tight">Recent courses, LinkedIn Learning</h3>
       <CertificateList certificates={courses} />
       <p className="mt-10">
-        <Link href="/certifications" className="link text-field">
+        <Link href="/certifications" className="link text-accent">
           See all {CERTIFICATIONS.length} certificates
         </Link>
       </p>
 
-      <h3 className="mt-20 text-xl font-bold text-field [font-stretch:112%]">Education</h3>
+      <h3 className="mt-20 text-xl font-semibold tracking-tight">Education</h3>
       <dl className="mt-4 grid gap-x-10 gap-y-5 sm:grid-cols-2">
         {EDUCATION.map(({ school, course }) => (
           <div key={school} className="border-t border-seam pt-3">

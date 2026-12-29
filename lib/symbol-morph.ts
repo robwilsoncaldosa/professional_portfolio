@@ -1,5 +1,5 @@
-// Morphing glyphs shared by the intro, the theme shuffle and the small
-// animated marks around the site.
+// Morphing glyphs shared by the title sequence, the door between the two
+// sides and the After Hours episodes.
 //
 // A glyph is a set of closed outlines: filled pieces ("outers", clockwise)
 // and cut-outs ("holes", counter-clockwise, so the default nonzero fill
@@ -78,12 +78,6 @@ export function glyph(outers: Point[][], holes: Point[][] = []): Glyph {
   };
 }
 
-const transform = (contour: Point[], scale = 1, dx = 0, dy = 0, angle = 0): Point[] => {
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  return contour.map(([x, y]) => [(x * cos - y * sin) * scale + dx, (x * sin + y * cos) * scale + dy]);
-};
-
 /** Corner-cutting smoothing: turns a rough polygon into soft curves. */
 function chaikin(points: Point[], iterations = 3): Point[] {
   let current = points;
@@ -104,30 +98,6 @@ const circle = (cx: number, cy: number, r: number, segments = 64): Point[] =>
     return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
   });
 
-const rect = (x0: number, y0: number, x1: number, y1: number): Point[] => [
-  [x0, y0],
-  [x1, y0],
-  [x1, y1],
-  [x0, y1],
-];
-
-const polar = (radius: (angle: number) => number, segments = 240): Point[] =>
-  Array.from({ length: segments }, (_, i) => {
-    const theta = (i / segments) * Math.PI * 2 - Math.PI / 2;
-    const r = radius(theta);
-    return [r * Math.cos(theta), r * Math.sin(theta)];
-  });
-
-const starVertices = (points: number, outer: number, inner: number, cx = 0, cy = 0): Point[] =>
-  Array.from({ length: points * 2 }, (_, i) => {
-    const angle = -Math.PI / 2 + (i * Math.PI) / points;
-    const r = i % 2 === 0 ? outer : inner;
-    return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
-  });
-
-const regularVertices = (sides: number, radius: number): Point[] =>
-  starVertices(sides, radius, radius).filter((_, i) => i % 2 === 0);
-
 const plusVertices = (cx: number, cy: number, arm: number, half: number): Point[] => [
   [cx - half, cy - arm],
   [cx + half, cy - arm],
@@ -143,33 +113,9 @@ const plusVertices = (cx: number, cy: number, arm: number, half: number): Point[
   [cx - half, cy - half],
 ];
 
-// A four-point "AI sparkle": concave curves between the tips.
-const sparkle = (cx: number, cy: number, size: number): Point[] =>
-  polar((t) => size / Math.pow(Math.abs(Math.cos(t)) ** 0.55 + Math.abs(Math.sin(t)) ** 0.55, 1 / 0.55)).map(
-    ([x, y]) => [x + cx, y + cy]
-  );
-
-const heartOutline = (): Point[] => {
-  const raw = Array.from({ length: 240 }, (_, i): Point => {
-    const t = (i / 240) * Math.PI * 2;
-    return [16 * Math.sin(t) ** 3, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))];
-  });
-  const ys = raw.map((p) => p[1]);
-  const mid = (Math.min(...ys) + Math.max(...ys)) / 2;
-  return raw.map(([x, y]) => [x / 17, (y - mid) / 17]);
-};
-
 // ── The glyphs ─────────────────────────────────────────────────────
 
-export const HEART = glyph([heartOutline()]);
-export const SPARK = glyph([sparkle(0, 0, 1.05)]);
-export const HEXAGON = glyph([regularVertices(6, 1)]);
-export const CIRCLE = glyph([circle(0, 0, 0.9)]);
 export const PLUS = glyph([plusVertices(0, 0, 0.95, 0.3)]);
-export const TRIANGLE = glyph([transform(regularVertices(3, 1.1), 1, 0, 0.18)]);
-export const DIAMOND = glyph([regularVertices(4, 1.05)]);
-export const STAR5 = glyph([starVertices(5, 1.05, 0.45)]);
-export const STAR8 = glyph([starVertices(8, 1, 0.72)]);
 
 /** Coding: </> */
 export const CODE = glyph([
@@ -206,62 +152,22 @@ export const MOTORCYCLE = glyph(
   [circle(-0.6, 0.4, 0.17, 40), circle(0.62, 0.4, 0.17, 40)]
 );
 
-/** Fitness: a dumbbell, tilted for energy. */
-export const DUMBBELL = glyph([
-  transform(
-    [
-      [-1, -0.24], [-0.82, -0.24], [-0.82, -0.5], [-0.56, -0.5], [-0.56, -0.1], [0.56, -0.1], [0.56, -0.5],
-      [0.82, -0.5], [0.82, -0.24], [1, -0.24], [1, 0.24], [0.82, 0.24], [0.82, 0.5], [0.56, 0.5], [0.56, 0.1],
-      [-0.56, 0.1], [-0.56, 0.5], [-0.82, 0.5], [-0.82, 0.24], [-1, 0.24],
-    ],
-    1,
-    0,
-    0,
-    -Math.PI / 6
-  ),
-]);
-
-/** AI: the familiar sparkle trio. */
-export const SPARKLES = glyph([sparkle(-0.2, 0.12, 0.78), sparkle(0.58, -0.58, 0.36), sparkle(0.64, 0.6, 0.24)]);
-
-/** AI: a chip with pins. */
-export const CHIP = glyph(
+/** Fitness: chin over the bar. One outline from the bar down to the feet, with a gap inside each bent arm. */
+const ARM_GAP: Point[] = [[-0.54, -0.28], [-0.2, -0.28], [-0.32, -0.08], [-0.55, 0.1]];
+export const PULL_UP = glyph(
   [
-    rect(-0.56, -0.56, 0.56, 0.56),
-    ...[-0.28, 0.28].flatMap((o) => [
-      rect(o - 0.08, -0.92, o + 0.08, -0.6),
-      rect(o - 0.08, 0.6, o + 0.08, 0.92),
-      rect(-0.92, o - 0.08, -0.6, o + 0.08),
-      rect(0.6, o - 0.08, 0.92, o + 0.08),
-    ]),
+    [
+      [-1.05, -0.5], [1.05, -0.5], [1.05, -0.28], [0.78, -0.28], [0.82, 0.3], [0.58, 0.44], [0.28, 0.2], [0.27, 0.5],
+      [0.3, 1.05], [0.08, 1.05], [0, 0.62], [-0.08, 1.05], [-0.3, 1.05], [-0.27, 0.5], [-0.28, 0.2], [-0.58, 0.44],
+      [-0.82, 0.3], [-0.78, -0.28], [-1.05, -0.28],
+    ],
+    circle(0, -0.8, 0.25, 40),
   ],
-  [rect(-0.26, -0.26, 0.26, 0.26)]
+  [ARM_GAP, ARM_GAP.map(([x, y]): Point => [-x, y])]
 );
-
-/** AI: a small neural net, three nodes linked by a triangular band. */
-const NET_NODES: Point[] = [[0, -0.62], [0.64, 0.48], [-0.64, 0.48]];
-const NET_CENTER = centroid(NET_NODES);
-export const NETWORK = glyph(
-  [...NET_NODES.map(([x, y]) => circle(x, y, 0.3)), NET_NODES],
-  [NET_NODES.map(([x, y]) => [NET_CENTER[0] + (x - NET_CENTER[0]) * 0.7, NET_CENTER[1] + (y - NET_CENTER[1]) * 0.7] as Point)]
-);
-
-/** Cloud: three puffs on a flat base (Google Cloud, Cloud Run). */
-export const CLOUD = glyph([
-  circle(0.02, -0.2, 0.5),
-  circle(-0.48, 0.12, 0.36),
-  circle(0.52, 0.1, 0.38),
-  chaikin(rect(-0.66, 0.06, 0.72, 0.48), 2),
-]);
 
 /** Intro + personal marks: coding → gaming → riding → fitness → "+" */
-export const PERSONAL_SYMBOLS: Glyph[] = [CODE, GAMEPAD, MOTORCYCLE, DUMBBELL, PLUS];
-
-/** Everything the theme shuffle can land on. */
-export const THEME_SYMBOLS: Glyph[] = [
-  HEART, SPARK, HEXAGON, CIRCLE, PLUS, TRIANGLE, DIAMOND, STAR5, STAR8,
-  CODE, GAMEPAD, MOTORCYCLE, DUMBBELL, SPARKLES, CHIP, CLOUD, NETWORK,
-];
+export const PERSONAL_SYMBOLS: Glyph[] = [CODE, GAMEPAD, MOTORCYCLE, PULL_UP, PLUS];
 
 // ── Blending ───────────────────────────────────────────────────────
 

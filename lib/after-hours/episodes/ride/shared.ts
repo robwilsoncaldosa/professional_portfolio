@@ -23,9 +23,25 @@ import { NOISE } from '../../glsl';
 export const PATH_START = -170;
 export const PATH_STEP = 2;
 export const PATH_COUNT = 512;
-export const LAMP_GAP = 28;
-export const TOWER_GAP = 168;
-export const ROAD_HALF = 4.6;
+export const LAMP_GAP = 30;
+/** Half width of the coast road and of the street in Pasil. */
+export const ROAD_HALF = 8;
+export const STREET_HALF = 3;
+/** The street runs from the quay to the coast road, which it meets at u = 0. */
+export const STREET_LENGTH = 74;
+/** Where the scooter is parked, in metres before the coast road. */
+export const PARKED = 36;
+
+/** Warm lights in the street: [lateral, height, along, strength]. */
+export const STREET_LIGHTS: readonly (readonly [number, number, number, number])[] = [
+  [2.35, 2.15, -38.2, 1.25],
+  [-2.7, 2.5, -45.5, 0.8],
+  [2.6, 2.6, -52.5, 0.75],
+  [-2.6, 2.6, -31.6, 0.95],
+  [2.6, 2.5, -17.5, 0.85],
+  [-2.2, 4.4, -66, 1.1],
+  [-2.6, 2.6, -8, 0.7],
+];
 
 const linear = (hex: string) => new Color(hex);
 export const glslColor = (hex: string) => {
@@ -86,9 +102,12 @@ export function createUniforms() {
     uShadeLow: { value: new Color() },
     uShadeMid: { value: new Color() },
     uShadeTop: { value: new Color() },
-    /** Light that comes in under the rising garage door: open height, strength, distance of the door ahead of the bike. */
-    uDoor: { value: new Vector3() },
+    /** How far the houses shade the bike, 0 on the open road. */
     uInside: { value: 1 },
+    /** Metres to the place where the street meets the coast road; negative once it is behind. */
+    uPasil: { value: PARKED },
+    /** Start and end of Talisay, in metres ahead. */
+    uBay: { value: new Vector2(1e5, 1e5) },
     uHead: { value: 0 },
     uTail: { value: 0 },
     uDash: { value: 0 },
@@ -97,8 +116,7 @@ export function createUniforms() {
     uBike: { value: new Vector4() },
     uSpeed: { value: 0 },
     uRush: { value: 0 },
-    uBridge: { value: new Vector2(1e5, 1e5) },
-    uSea: { value: -2.4 },
+    uSea: { value: -1.9 },
     uResolution: { value: new Vector2(1, 1) },
   };
 }
@@ -111,9 +129,9 @@ precision highp int;
 precision highp sampler2D;
 #define PI 3.14159265
 uniform sampler2D tBrush, tRamp, tPath;
-uniform float uS, uCamS, uTime, uFlip, uNight, uDim, uInside, uHead, uTail, uDash, uSpeed, uRush, uSea;
-uniform vec2 uDrift, uBridge, uResolution;
-uniform vec3 uEye, uSun, uKey, uShadeLow, uShadeMid, uShadeTop, uDoor;
+uniform float uS, uCamS, uTime, uFlip, uNight, uDim, uInside, uHead, uTail, uDash, uSpeed, uRush, uSea, uPasil;
+uniform vec2 uDrift, uBay, uResolution;
+uniform vec3 uEye, uSun, uKey, uShadeLow, uShadeMid, uShadeTop;
 uniform vec4 uLamp, uBike;
 ${NOISE}
 vec4 pathAt(float s) {
@@ -121,6 +139,8 @@ vec4 pathAt(float s) {
   int i = int(f);
   return mix(texelFetch(tPath, ivec2(i, 0), 0), texelFetch(tPath, ivec2(i + 1, 0), 0), fract(f));
 }
+// 1 inside Talisay, easing in and out over a few metres.
+float bayAt(float s) { return smoothstep(0.0, 24.0, s - uBay.x) * (1.0 - smoothstep(-24.0, 0.0, s - uBay.y)); }
 vec3 roadPos(float s, float lat, float y) {
   vec4 p = pathAt(s);
   return vec3(p.x + cos(p.z) * lat, y, p.y + sin(p.z) * lat);
@@ -161,23 +181,42 @@ VARY float vPool;
 flat VARY vec4 vMat;
 `;
 
+const glslLights = `const vec4 LIGHTS[${STREET_LIGHTS.length}] = vec4[](${STREET_LIGHTS.map((l) => `vec4(${l.map((v) => v.toFixed(2)).join(', ')})`).join(', ')});`;
+
+/** Painted pools from the street's own lamps, for a point in street space (lateral, height, along). */
+export const STREET_GLOW = /* glsl */ `
+${glslLights}
+float streetGlow(vec3 p, vec3 n) {
+  float sum = 0.0;
+  for (int i = 0; i < ${STREET_LIGHTS.length}; i++) {
+    vec3 to = LIGHTS[i].xyz - p;
+    float d2 = dot(to, to);
+    sum += LIGHTS[i].w * (0.35 + 0.65 * max(dot(n, to) / sqrt(d2 + 0.01), 0.0)) / (1.0 + d2 * 0.22);
+  }
+  return sum;
+}
+`;
+
 /** Shared by the bike, the rider and every prop: stepped light, coloured shadow, one crisp highlight. */
 export const CEL_FRAGMENT = /* glsl */ `
 ${COMMON}
 ${AIR}
 ${CEL_VARYINGS.replaceAll('VARY', 'in')}
+#ifdef STREET
+${STREET_GLOW}
+#endif
 uniform float uInk, uHaze, uHero, uSignal;
 layout(location = 0) out vec4 gColor;
 layout(location = 1) out vec4 gInfo;
 
-// Indoors a mirror only finds light where it looks out through the open door.
+// Between the houses a mirror finds only the strip of sky overhead and the two open ends.
 vec3 mirrorSky(vec3 r) {
   float s = sunSide(r);
   vec3 up = skyRamp(max(r.y, 0.0) * 1.1 + 0.02, s) * 1.15;
   vec3 low = mix(uShadeLow * 0.7, vec3(0.012, 0.012, 0.03), 0.5);
   vec3 c = mix(low, up, cut(r.y, 0.02));
-  float out2 = uDoor.y * smoothstep(-0.05, 0.35, dot(r.xz, vec2(uBike.z, -uBike.w))) * soft(uDoor.x * 0.20 - 0.06 - r.y, 0.0, 0.05);
-  return mix(c, c * mix(0.03, 0.85, out2), uInside);
+  float side = abs(dot(r.xz, vec2(uBike.w, uBike.z)));
+  return c * mix(1.0, 0.16 + 0.84 * soft(r.y - side * 0.85, 0.02, 0.05), uInside);
 }
 
 void main() {
@@ -192,6 +231,9 @@ void main() {
   // Brush grain nudges every threshold so terminators look painted, not computed.
   vec2 grainUv = vObj.zy * vec2(0.55, 0.9) + vObj.x * vec2(0.31, 0.47);
   float grain = (texture(tBrush, grainUv).g - 0.5) * (vMat.w < 0.5 ? 0.38 : 0.8);
+#ifdef STREET
+  grain *= 0.6;
+#endif
 
   if (uHero > 0.5 && kind > 0.5 && kind < 1.5 && vMat.y < 0.32) {
     // Cloth gathers: a wandering ripple along each sleeve and leg tips the normal.
@@ -209,66 +251,69 @@ void main() {
   float facing = max(dot(N, V), 0.0);
   float fres = 1.0 - facing;
 
-  // Dusk key, low over the sea.
+  // Dusk key, low over the mountains. In the street it only reaches the roofs.
   float key = dot(N, uSun) + grain * 0.16;
   float keyStep = 0.55 * cut(key, 0.16) + 0.45 * cut(key, 0.56);
-  light += uKey * keyStep * (1.0 - uInside);
+  // Bronze must stay bronze: on the bike and the rider the evening sun keeps its strength but gives up most of its orange.
+  float keyLuma = dot(uKey, vec3(0.2126, 0.7152, 0.0722));
+  vec3 sun = mix(uKey, mix(vec3(keyLuma), uKey, kind < 0.5 ? 0.22 : 0.42) * (kind < 0.5 ? 0.62 : 0.80), uHero);
+#ifdef STREET
+  float sunlit = 0.05 + 0.95 * soft(vWorld.y + grain * 0.8, 5.0, 0.12);
+#else
+  float sunlit = 1.0 - 0.90 * uInside * uHero;
+#endif
+  light += sun * keyStep * sunlit;
   float rim = cut(fres * (0.55 + 0.45 * clamp(dot(N, uSun) + 0.35, 0.0, 1.0)) + grain * 0.05, 0.60);
-  light += uKey * rim * 0.85 * (1.0 - uInside) * uHero;
-
-  // Garage door: the sun reaches only as high as the shutter has risen.
-  vec3 doorDir = normalize(vec3(uBike.z, 0.0, -uBike.w) + vec3(0.0, 0.16, 0.0));
-  float ahead = uDoor.z - dot(vWorld.xz - uBike.xy, vec2(uBike.z, -uBike.w));
-  float reach = uDoor.x - (vWorld.y + max(ahead, 0.0) * 0.16) + grain * 0.035;
-  float doorLit = cut(reach, 0.0) * uDoor.y;
-  float dk = dot(N, doorDir) + grain * 0.14;
-  light += ${glslColor('#ffc4a0')} * 1.6 * doorLit * (0.5 * cut(dk, 0.12) + 0.5 * cut(dk, 0.62));
+  light += sun * rim * 0.95 * (1.0 - 0.86 * uInside) * uHero;
 
   // The street lamp going over. Hero objects get its direction, props a painted pool.
   float lk = dot(N, uLamp.xyz) + grain * 0.14;
   vec3 lampTone = ${glslColor('#ffc27a')};
   light += lampTone * uHero * uLamp.w * (0.45 * cut(lk, 0.25) + 0.75 * cut(lk, 0.68));
+#ifdef STREET
+  float glow = streetGlow(vec3(vObj.x, vObj.y, -vObj.z), N * vec3(1.0, 1.0, -1.0)) + grain * 0.10;
+  light *= 0.92;
+  light += lampTone * (0.30 * soft(glow, 0.16, 0.05) + 0.62 * soft(glow, 0.40, 0.06) + 1.05 * soft(glow, 0.82, 0.10));
+#else
   light += lampTone * (1.0 - uHero) * vPool * (0.35 + 0.9 * cut(N.y + grain * 0.2, 0.35));
+#endif
 
   vec3 color = albedo * light;
 
   vec3 R = reflect(-V, N);
   if (kind < 0.5) {
-    // Matte titanium: a wide soft plane change and a thin bright edge.
+    // Metallic lacquer: the flake lifts a warm copper where a plane faces the sky, the clear coat adds a thin cool edge.
     float plane = cut(R.y * 0.6 + R.x * 0.25 + grain * 0.12, 0.42);
-    color += albedo * uShadeTop * plane * 0.38;
+    color += albedo * mix(vec3(1.0), vec3(1.28, 0.98, 0.80), uHero) * uShadeTop * plane * 0.42;
+    color += mirrorSky(R) * gloss * uHero * (0.030 + 0.16 * pow(fres, 3.0));
     vec3 h = normalize(uSun + V);
-    color += uKey * gloss * 0.5 * cut(pow(max(dot(N, h), 0.0), 26.0), 0.5) * (1.0 - uInside);
+    color += mix(sun, uKey, 0.30) * gloss * 0.42 * cut(pow(max(dot(N, h), 0.0), 26.0), 0.5) * sunlit;
     vec3 hl = normalize(uLamp.xyz + V);
     color += lampTone * gloss * uLamp.w * uHero * 0.9 * cut(pow(max(dot(N, hl), 0.0), 34.0), 0.5);
-    vec3 hd = normalize(doorDir + V);
-    color += ${glslColor('#ffc58c')} * gloss * doorLit * 0.9 * cut(pow(max(dot(N, hd), 0.0), 22.0), 0.5);
   } else if (kind < 1.5) {
     vec3 hl = normalize(uLamp.xyz + V);
     color += lampTone * gloss * 0.28 * uLamp.w * uHero * cut(pow(max(dot(N, hl), 0.0), 18.0), 0.5);
-    vec3 hd = normalize(doorDir + V);
-    color += ${glslColor('#ff9a5c')} * gloss * 0.35 * doorLit * cut(pow(max(dot(N, hd), 0.0), 12.0), 0.5);
     color += uShadeTop * gloss * 0.10 * cut(fres, 0.72);
   } else if (kind < 2.5) {
     float band = R.y + grain * 0.1;
     vec3 m = mix(uShadeLow * 0.5, uShadeTop * 1.35, cut(band, 0.05));
     m = mix(m, uShadeMid * 0.6, cut(band, 0.42));
-    m += uKey * 0.35 * cut(dot(R, uSun), 0.80) * (1.0 - uInside);
+    m += uKey * 0.35 * cut(dot(R, uSun), 0.80) * sunlit;
     color = min(albedo * (m * 1.2 + min(light, vec3(1.6)) * 0.45), vec3(0.95));
   } else if (kind < 3.5) {
     color = albedo * light * 0.6 + mirrorSky(R) * (0.22 + 0.78 * pow(fres, 2.0)) * gloss;
     // Two slanted wipes of light, the shorthand for glass in ink drawing.
     float wipe = fract((vObj.x + vObj.y * 0.8 + 0.03) / 0.4) * 0.4;
-    color += mix(skyRamp(0.10, 0.5), vec3(0.30, 0.36, 0.55), max(uInside, uNight)) * uHero * 0.30 * mix(1.0, 0.10 + 0.6 * uDoor.y, uInside) * (cut(0.024 - abs(wipe - 0.030), 0.0) + cut(0.005 - abs(wipe - 0.068), 0.0));
+    color += mix(skyRamp(0.10, 0.5), vec3(0.30, 0.36, 0.55), max(uInside * 0.8, uNight)) * uHero * 0.30 * mix(1.0, 0.35, uInside) * (cut(0.024 - abs(wipe - 0.030), 0.0) + cut(0.005 - abs(wipe - 0.068), 0.0));
     color += lampTone * uLamp.w * uHero * 1.6 * cut(dot(R, uLamp.xyz), 0.955);
   } else {
     float l = vMat.z;
     if (kind < 4.5) {
       // Projector lens: dark bowl, hot core when switched on.
       vec3 bowl = mix(vec3(0.05, 0.055, 0.075), mirrorSky(R), 0.35 + 0.5 * fres);
-      color = mix(bowl, mix(vec3(1.0, 0.98, 0.92), vec3(0.72, 0.86, 1.0), cut(fres, 0.5)) * 5.5 * l, uHead);
+      color = mix(bowl, mix(vec3(1.0, 0.98, 0.92), vec3(0.72, 0.86, 1.0), cut(fres, 0.5)) * 4.2 * l, uHead);
     } else if (kind < 5.5) {
-      color = mix(vec3(0.16, 0.17, 0.2), vec3(0.86, 0.93, 1.0) * 3.2 * l, uHead);
+      color = mix(vec3(0.16, 0.17, 0.2), vec3(0.80, 0.90, 1.0) * 1.7 * l, uHead);
     } else if (kind < 6.5) {
       color = mix(vec3(0.16, 0.008, 0.012), vec3(1.0, 0.045, 0.035) * 4.2 * l, uTail);
       color += vec3(1.0, 0.35, 0.22) * uTail * l * 1.1 * cut(facing, 0.9);
@@ -340,6 +385,7 @@ void main() {
   vec3 n = normal;
   float s = 0.0;
   float pool = -1.0;
+  vec3 dye = vec3(1.0);
   ${place}
   vec4 at = pathAt(s);
   vec3 right = vec3(cos(at.z), 0.0, sin(at.z));
@@ -347,10 +393,10 @@ void main() {
   vWorld = vec3(at.x, 0.0, at.y) + right * p.x + vec3(0.0, p.y, 0.0) + back * p.z;
   vNormal2 = right * n.x + vec3(0.0, n.y, 0.0) + back * n.z;
   vObj = vec3(p.x, p.y, p.z + s + uS) * 0.4;
-  vTint = aTint;
+  vTint = aTint * dye;
   vMat = aMat;
   float gap = abs(fract((s - p.z + uS) / ${LAMP_GAP.toFixed(1)} + 0.5) - 0.5) * ${LAMP_GAP.toFixed(1)};
-  vPool = exp(-gap * gap / 22.0) * mix(0.55, 1.1, uNight) * step(p.y, 6.5) * smoothstep(-6.0, 2.0, p.x + 2.0);
+  vPool = exp(-gap * gap / 22.0) * mix(0.55, 1.1, uNight) * step(p.y, 6.5);
   if (pool >= 0.0) vPool = pool;
   gl_Position = s > 9e5 ? vec4(2.0, 2.0, 2.0, 1.0) : project(vWorld);
 }
@@ -358,10 +404,11 @@ void main() {
 
 export function celMaterial(
   shared: Uniforms,
-  options: { ink?: number; haze?: number; hero?: boolean; vertexShader?: string } = {}
+  options: { ink?: number; haze?: number; hero?: boolean; street?: boolean; vertexShader?: string } = {}
 ) {
   return new ShaderMaterial({
     glslVersion: GLSL3,
+    defines: options.street ? { STREET: 1 } : {},
     vertexShader: options.vertexShader ?? CEL_VERTEX,
     fragmentShader: CEL_FRAGMENT,
     uniforms: {

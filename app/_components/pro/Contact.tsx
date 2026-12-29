@@ -11,8 +11,8 @@ const LINKS = [
 export default function Contact() {
   return (
     <footer id="contact">
-      <section data-surface className="on-field shell flex min-h-[78svh] flex-col justify-between gap-16 pb-12 pt-24 lg:pt-36" aria-labelledby="contact-title">
-        <h2 id="contact-title" className="t-loud max-w-[11ch] text-[clamp(3rem,9.2vw,10rem)]">
+      <section data-surface className="on-paper shell flex min-h-[70svh] flex-col justify-between gap-16 border-t border-seam pb-14 pt-24 lg:pt-36" aria-labelledby="contact-title">
+        <h2 id="contact-title" className="t-display max-w-[13ch] text-[clamp(2.6rem,7vw,7rem)]">
           Always happy to talk about good work.
         </h2>
         <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-8">
@@ -32,7 +32,7 @@ export default function Contact() {
       <DoorLink to="after-hours" className="tear group relative block overflow-hidden bg-black text-white">
         <span data-surface className="shell block bg-black py-14 text-white lg:py-20">
           <span className="block text-lg font-medium text-white/70">That was the day job.</span>
-          <span className="t-loud relative mt-3 inline-block text-[clamp(2.8rem,10.5vw,11.5rem)]">
+          <span className="relative mt-3 inline-block text-[clamp(2.8rem,10.5vw,11.5rem)] font-[850] leading-[0.88] tracking-[-0.045em] [font-stretch:125%]">
             After Hours
             <span aria-hidden className="tear-a">After Hours</span>
             <span aria-hidden className="tear-b">After Hours</span>

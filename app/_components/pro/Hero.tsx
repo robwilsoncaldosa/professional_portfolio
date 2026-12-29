@@ -1,7 +1,8 @@
+import type { CSSProperties } from 'react';
 import { CERTIFICATIONS } from '@/config/certification-data.config';
 import { EXPERIENCES } from '@/config/experience-data.config';
 import { SITE } from '@/config/site.config';
-import HeroRelief from './HeroRelief';
+import PinPortrait from './PinPortrait';
 
 const current = EXPERIENCES[0];
 const credential = CERTIFICATIONS.find(({ id }) => id === 'generative-ai-leader');
@@ -14,51 +15,47 @@ const FACTS = [
   { term: 'Awarded', text: `${award?.title}, ${award?.issuedAt.slice(0, 4)}` },
 ];
 
+const at = (i: number) => ({ '--i': i }) as CSSProperties;
+
 export default function Hero() {
   return (
-    <section data-surface className="on-field relative isolate overflow-hidden" aria-label="Introduction">
-      <div className="shell flex flex-col pt-[var(--header)] side:min-h-[calc(100svh-7.25rem)]">
-        <HeroRelief />
+    <section data-surface className="on-paper relative isolate overflow-hidden" aria-label="Introduction">
+      <div className="shell flex flex-col pt-[var(--header)] side:min-h-[calc(100svh-6.5rem)]">
+        <PinPortrait />
 
-        <div className="relative z-10 mt-auto max-w-[62rem] pt-[clamp(14rem,32svh,30rem)] side:pt-6">
-          <h1 className="arrive text-xl font-bold leading-tight tracking-tight side:max-w-[44vw] lg:text-2xl">
+        <div className="relative z-10 mt-auto pb-10 pt-[clamp(15rem,36svh,31rem)] side:pb-[min(3.5rem,6svh)] side:pt-6">
+          <h1 className="arrive t-lead font-semibold side:max-w-[44vw]">
             Rob Caldosa, {SITE.role} in Cebu
           </h1>
-          <p className="mt-4 text-[clamp(2.5rem,13.4vw,8rem)] side:mt-[min(1.75rem,3svh)] side:text-[min(7.1vw,12svh,8rem)]">
-            <span className="t-loud say-loud block">Anyone</span>
-            <span className="t-loud say-loud block" style={{ '--i': 1 } as React.CSSProperties}>
-              can prompt.
+          <p className="t-display mt-4 text-[clamp(2.6rem,11.6vw,6.6rem)] side:mt-[min(1.5rem,3svh)] side:text-[min(5.2vw,11svh,5.8rem)]">
+            <span className="arrive block text-ash" style={at(1)}>
+              Anyone can prompt.
             </span>
-            <span className="t-precise arrive mt-[0.14em] block">
+            <span className="arrive block" style={at(2)}>
               The work is <br />
               what comes after.
             </span>
           </p>
-        </div>
-
-        <div className="relative z-10 mt-7 pb-10 side:mt-[min(2.75rem,4svh)] side:max-w-[min(34rem,41vw)] side:pb-[min(2.75rem,4svh)]">
-          <div className="arrive" style={{ '--i': 1 } as React.CSSProperties}>
-            <p className="t-lead">
-              I build financial software with React, Next.js, Node.js and Google Cloud. Claude Code and Codex help me
-              move faster. What is correct, safe and kind to use is still my job.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <a href={SITE.resume} target="_blank" rel="noopener" className="button button-solid">
-                Read my resume
-              </a>
-              <a href={`mailto:${SITE.email}`} className="button button-line">
-                Email me
-              </a>
-            </div>
+          <p className="arrive t-lead mt-6 max-w-[34rem] text-ash side:mt-[min(1.75rem,3.5svh)] side:max-w-[min(33rem,41vw)]" style={at(3)}>
+            I build financial software with React, Next.js, Node.js and Google Cloud. Claude Code and Codex help me move
+            faster. What is correct, safe and kind to use is still my job.
+          </p>
+          <div className="arrive mt-7 flex flex-wrap gap-3" style={at(4)}>
+            <a href="#experience" className="button button-solid">
+              See my experience
+            </a>
+            <a href={SITE.resume} target="_blank" rel="noopener" className="button button-soft">
+              Read my resume
+            </a>
           </div>
         </div>
       </div>
 
-      <dl data-surface className="shell relative z-10 grid gap-x-10 gap-y-4 bg-ink py-6 text-bone sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="shell relative z-10 grid gap-x-10 gap-y-4 bg-paper pb-8 sm:grid-cols-2 lg:grid-cols-4">
         {FACTS.map(({ term, text }) => (
-          <div key={term}>
-            <dt className="t-term text-field">{term}</dt>
-            <dd className="font-medium">{text}</dd>
+          <div key={term} className="border-t border-seam pt-3">
+            <dt className="text-ash">{term}</dt>
+            <dd className="font-semibold leading-snug">{text}</dd>
           </div>
         ))}
       </dl>

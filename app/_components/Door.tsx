@@ -24,7 +24,7 @@ export default function Door() {
       const node = root.current;
       if (!node || node.dataset.busy) return;
       node.dataset.busy = '1';
-      setCover(to === 'after-hours' ? '#000' : 'var(--field)');
+      setCover(to === 'after-hours' ? '#000' : 'var(--paper)');
       const glyph = to === 'after-hours' ? PERSONAL_SYMBOLS[Math.floor(Math.random() * PERSONAL_SYMBOLS.length)] : PLUS;
       const href = to === 'after-hours' ? '/after-hours' : '/';
       router.prefetch(href);

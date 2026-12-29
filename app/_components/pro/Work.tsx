@@ -1,22 +1,23 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { FEATURED_PROJECTS, OTHER_PROJECTS } from '@/config/project-data.config';
+import SectionHead from './SectionHead';
 
 type Featured = (typeof FEATURED_PROJECTS)[number];
 
-function Shots({ project, priority }: { project: Featured; priority: boolean }) {
+function Shots({ project }: { project: Featured }) {
   const phones = project.shots.every((shot) => shot.height > shot.width);
   if (phones) {
     return (
-      <div className="uncover overflow-hidden bg-[#12203f]">
-        <div className="flex items-start justify-center gap-[6%] px-[8%] pt-[9%]">
+      <div className="uncover overflow-hidden rounded-xl bg-tint">
+        <div className="flex items-start justify-center gap-[6%] px-[8%] pt-[8%]">
           {project.shots.map((shot, index) => (
             <Image
               key={shot.src}
               {...shot}
               alt={shot.alt}
               sizes="(min-width: 1024px) 24vw, 40vw"
-              className={`aspect-[39/62] w-[42%] rounded-t-[1.4rem] object-cover object-top ${index ? 'mt-[9%]' : ''}`}
+              className={`aspect-[39/56] w-[38%] rounded-t-[1.2rem] object-cover object-top ${index ? 'mt-[8%]' : ''}`}
             />
           ))}
         </div>
@@ -26,15 +27,15 @@ function Shots({ project, priority }: { project: Featured; priority: boolean }) 
   const [main, second] = project.shots;
   return (
     <div className="relative">
-      <div className="uncover overflow-hidden">
-        <Image {...main} alt={main.alt} priority={priority} sizes="(min-width: 1024px) 64vw, 100vw" className="h-auto w-full" />
+      <div className="uncover overflow-hidden rounded-xl">
+        <Image {...main} alt={main.alt} sizes="(min-width: 1024px) 60vw, 100vw" className="h-auto w-full" />
       </div>
       {second && (
         <Image
           {...second}
           alt={second.alt}
-          sizes="(min-width: 1024px) 34vw, 60vw"
-          className="absolute -bottom-[9%] right-[4%] h-auto w-[52%] shadow-[0_1.5rem_4rem_rgb(0_0_0/0.45)]"
+          sizes="(min-width: 1024px) 30vw, 56vw"
+          className="absolute -bottom-[8%] right-[-3%] h-auto w-[48%] rounded-lg shadow-[0_1.25rem_3rem_rgb(12_18_16/0.22)]"
         />
       )}
     </div>
@@ -43,52 +44,39 @@ function Shots({ project, priority }: { project: Featured; priority: boolean }) 
 
 export default function Work() {
   return (
-    <section id="work" data-surface className="on-ink relative" aria-labelledby="work-title">
-      <div className="shell grid gap-8 pb-16 pt-24 lg:grid-cols-12 lg:pb-24 lg:pt-36">
-        <h2 id="work-title" className="t-section lg:col-span-8">
-          Work you can check for yourself.
-        </h2>
-        <p className="t-lead text-ash lg:col-span-4 lg:self-end">
-          Four products: what was wrong, what I did and what they do now. The source is linked for every one.
-        </p>
-      </div>
+    <section id="work" data-surface className="on-paper shell relative py-24 lg:py-36" aria-labelledby="work-title">
+      <SectionHead id="work-title" title="Work you can check for yourself.">
+        Four products: what was wrong, what I did and what they do now. The source is linked for every one.
+      </SectionHead>
 
-      <div className="space-y-28 lg:space-y-44">
+      <div className="mt-14 space-y-24 lg:mt-20 lg:space-y-36">
         {FEATURED_PROJECTS.map((project, index) => {
           const flip = index % 2 === 1;
           return (
-            <article key={project.id} className="grid gap-y-8 lg:grid-cols-12 lg:gap-x-10" aria-labelledby={`${project.id}-name`}>
-              <div className={`lg:col-span-8 ${flip ? 'lg:order-2 lg:col-start-5' : ''}`}>
-                <Shots project={project} priority={index === 0} />
+            <article key={project.id} className="grid gap-x-10 gap-y-8 lg:grid-cols-12 xl:gap-x-16" aria-labelledby={`${project.id}-name`}>
+              <div className={`lg:col-span-8 ${flip ? 'lg:order-2' : ''} ${project.shots.length > 1 ? 'pb-[5%] lg:pb-0' : ''}`}>
+                <Shots project={project} />
               </div>
-              <div
-                className={`px-[var(--gutter)] lg:col-span-4 lg:self-end ${
-                  flip ? 'lg:col-start-1 lg:row-start-1 lg:pr-0' : 'lg:pl-0'
-                } ${project.shots.length > 1 && project.shots[0].width > project.shots[0].height ? 'pt-[6%] lg:pt-0' : ''}`}
-              >
+              <div className="lg:col-span-4 lg:self-center">
                 <h3 id={`${project.id}-name`} className="t-name">
                   {project.name}
                 </h3>
-                <p className="mt-2 font-medium text-ash">
-                  {[project.madeAt, project.year].filter(Boolean).join(', ')}
-                </p>
-                {project.award && <p className="mt-4 text-lg font-bold leading-snug text-field">{project.award}</p>}
-                <dl className="mt-7 space-y-4">
-                  <div>
-                    <dt className="t-term">The problem</dt>
-                    <dd className="text-ash">{project.problem}</dd>
-                  </div>
-                  <div>
-                    <dt className="t-term">My part</dt>
-                    <dd className="text-ash">{project.role}</dd>
-                  </div>
-                  <div>
-                    <dt className="t-term">What it does now</dt>
-                    <dd className="text-ash">{project.result}</dd>
-                  </div>
+                <p className="mt-1 text-ash">{[project.madeAt, project.year].filter(Boolean).join(', ')}</p>
+                {project.award && <p className="mt-3 font-semibold leading-snug text-accent">{project.award}</p>}
+                <dl className="mt-6 space-y-3.5">
+                  {[
+                    { term: 'The problem', text: project.problem },
+                    { term: 'My part', text: project.role },
+                    { term: 'What it does now', text: project.result },
+                  ].map(({ term, text }) => (
+                    <div key={term}>
+                      <dt className="font-semibold">{term}</dt>
+                      <dd className="text-ash">{text}</dd>
+                    </div>
+                  ))}
                 </dl>
-                <p className="mt-6 font-semibold">{project.skills.join(', ')}</p>
-                <ul className="mt-6 flex flex-wrap gap-x-7 gap-y-3 text-field">
+                <p className="mt-5 font-semibold">{project.skills.join(', ')}</p>
+                <ul className="mt-5 flex flex-wrap gap-x-7 gap-y-3 text-accent">
                   {project.links.map(({ label, href }) => (
                     <li key={href}>
                       <a href={href} target="_blank" rel="noopener noreferrer" className="link" aria-label={`${label}: ${project.name}`}>
@@ -103,14 +91,12 @@ export default function Work() {
         })}
       </div>
 
-      <div className="shell py-24 lg:py-36">
-        <p className="t-lead max-w-3xl">
-          {OTHER_PROJECTS.length} more, from a web point of sale to enterprise tax software.{' '}
-          <Link href="/projects" className="link whitespace-nowrap text-field">
-            See every project
-          </Link>
-        </p>
-      </div>
+      <p className="t-lead mt-20 max-w-3xl lg:mt-28">
+        {OTHER_PROJECTS.length} more, from a web point of sale to enterprise tax software.{' '}
+        <Link href="/projects" className="link whitespace-nowrap text-accent">
+          See every project
+        </Link>
+      </p>
     </section>
   );
 }

@@ -20,19 +20,19 @@ export default function ProjectsPage() {
         {byYear.map((project) => (
           <li key={project.id} className="grid gap-x-10 gap-y-3 border-t border-seam py-7 lg:grid-cols-12">
             <div className="lg:col-span-4">
-              <h2 className="text-2xl font-extrabold leading-tight tracking-tight [font-stretch:116%] lg:text-3xl">{project.name}</h2>
+              <h2 className="text-2xl font-semibold leading-tight tracking-tight lg:text-3xl">{project.name}</h2>
               <p className="mt-1 text-ash">
                 {[project.year, project.madeAt, project.isTeam && 'team project'].filter(Boolean).join(', ')}
               </p>
             </div>
             <div className="lg:col-span-5">
               <p>{project.description}</p>
-              {project.award && <p className="mt-2 font-bold text-field">{project.award}</p>}
+              {project.award && <p className="mt-2 font-semibold text-accent">{project.award}</p>}
               <p className="mt-2 font-semibold text-ash">{project.skills.join(', ')}</p>
             </div>
             <div className="lg:col-span-3 lg:text-right">
               {project.links.length > 0 ? (
-                <ul className="flex flex-wrap gap-x-6 gap-y-2 text-field lg:justify-end">
+                <ul className="flex flex-wrap gap-x-6 gap-y-2 text-accent lg:justify-end">
                   {project.links.map(({ label, href }) => (
                     <li key={href}>
                       <a href={href} target="_blank" rel="noopener noreferrer" className="link" aria-label={`${label}: ${project.name}`}>

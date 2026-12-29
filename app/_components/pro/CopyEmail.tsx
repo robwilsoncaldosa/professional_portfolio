@@ -20,10 +20,10 @@ export default function CopyEmail({ email }: { email: string }) {
 
   return (
     <div>
-      <a href={`mailto:${email}`} className="link break-all text-[clamp(1.2rem,2.4vw,2.2rem)] font-bold tracking-tight">
+      <a href={`mailto:${email}`} className="link break-all text-[clamp(1.2rem,2.4vw,2.2rem)] font-semibold tracking-tight">
         {email}
       </a>
-      <button type="button" onClick={copy} className="mt-4 block min-h-11 font-bold underline decoration-2 underline-offset-4">
+      <button type="button" onClick={copy} className="mt-4 block min-h-11 font-semibold underline decoration-2 underline-offset-4">
         {copied ? 'Copied' : 'Copy address'}
       </button>
       <p role="status" className="sr-only">

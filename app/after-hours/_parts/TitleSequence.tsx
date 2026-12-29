@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { INTRO_KEY, SIGNAL } from '@/config/after-hours.config';
 import { PERSONAL_SYMBOLS, blendGlyphs, easeInOut, toPath } from '@/lib/symbol-morph';
-import { CUE, playSting } from './sting';
+import { CUE, loadSting, playSting } from './sting';
 
 type Phase = 'gate' | 'playing' | 'closing' | 'gone';
 
@@ -142,10 +142,17 @@ export default function TitleSequence({
             Hours
           </p>
           <div className="mt-10 flex flex-wrap justify-center gap-3">
-            <button type="button" autoFocus onClick={() => play(true)} className="button bg-signal-deep text-white">
+            <button
+              type="button"
+              autoFocus
+              onPointerEnter={loadSting}
+              onKeyDown={loadSting}
+              onClick={() => play(true)}
+              className="button bg-signal-deep text-white"
+            >
               Play with sound
             </button>
-            <button type="button" onClick={() => play(false)} className="button button-line">
+            <button type="button" onClick={() => play(false)} className="button bg-white/15 text-white">
               Play muted
             </button>
           </div>

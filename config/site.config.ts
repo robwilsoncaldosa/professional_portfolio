@@ -16,10 +16,10 @@ export const SITE = {
 } as const;
 
 export const NAV = [
+  { id: "experience", label: "Experience" },
   { id: "work", label: "Work" },
-  { id: "career", label: "Career" },
-  { id: "approach", label: "Approach" },
-  { id: "stack", label: "Stack" },
+  { id: "skills", label: "Skills" },
+  { id: "approach", label: "AI" },
   { id: "certificates", label: "Certificates" },
   { id: "contact", label: "Contact" },
 ] as const;

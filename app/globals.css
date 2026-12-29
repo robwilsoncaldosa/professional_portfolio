@@ -2,47 +2,32 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Registered so the field and ink can fade when the theme changes. */
-@property --field {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #ff5c1a;
-}
-@property --ink {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #140a05;
-}
-
 @layer base {
+  /* Daylight. The other side of the site is the night. */
   :root {
-    --field: #ff5c1a;
-    --ink: #140a05;
-    --bone: #f8efe8;
-    --ash: color-mix(in oklab, var(--bone) 70%, var(--ink));
-    --seam: color-mix(in oklab, var(--bone) 18%, var(--ink));
+    --paper: #f4f5f3;
+    --tint: #e6e9e5;
+    --ink: #0c1210;
+    --ash: #525d57;
+    --seam: #d3d8d2;
+    --accent: #00623f;
     --out: cubic-bezier(0.23, 1, 0.32, 1);
     --in-out: cubic-bezier(0.77, 0, 0.175, 1);
-    --gutter: clamp(1.25rem, 4vw, 4.5rem);
+    --gutter: clamp(1.25rem, 5vw, 6rem);
     --header: 4rem;
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   html {
-    background: var(--ink);
+    background: var(--paper);
     scroll-padding-top: var(--header);
     -webkit-text-size-adjust: 100%;
-    transition: --field 500ms var(--out), --ink 500ms var(--out);
-  }
-  /* The reveal already animates the swap; a second fade under it would smear. */
-  html.theme-vt {
-    transition: none;
   }
 
   body {
     margin: 0;
-    background: var(--ink);
-    color: var(--bone);
+    background: var(--paper);
+    color: var(--ink);
     font-family: var(--font-mona), system-ui, sans-serif;
     font-size: 1.0625rem;
     line-height: 1.55;
@@ -68,14 +53,14 @@
     text-decoration: none;
   }
   ::selection {
-    background: var(--bone);
-    color: var(--ink);
+    background: var(--accent);
+    color: var(--paper);
   }
   html:has(dialog[open]) {
     overflow: hidden;
   }
   :focus-visible {
-    outline: 3px solid var(--ring, currentColor);
+    outline: 2px solid var(--ring, currentColor);
     outline-offset: 4px;
     border-radius: 2px;
   }
@@ -83,83 +68,65 @@
 
 @layer components {
   /* Surfaces: the page only ever stands on one of these. */
-  .on-field {
-    --ring: var(--ink);
-    background: var(--field);
+  .on-paper {
+    --ring: var(--accent);
+    background: var(--paper);
     color: var(--ink);
   }
-  .on-field ::selection {
-    background: var(--ink);
-    color: var(--field);
-  }
   .on-ink {
-    --ring: var(--bone);
+    --ring: var(--paper);
+    --ash: #a9b3ad;
+    --seam: #2c3531;
+    --accent: #5fd6a4;
     background: var(--ink);
-    color: var(--bone);
+    color: var(--paper);
   }
 
   .shell {
-    padding-inline: var(--gutter);
+    padding-inline: max(var(--gutter), calc((100vw - 92rem) / 2));
   }
 
-  /* One family, two voices. Loud is wide and heavy, precise is narrow. */
-  .t-loud {
-    font-stretch: 125%;
-    font-weight: 850;
-    letter-spacing: -0.045em;
-    line-height: 0.88;
-  }
-  .t-precise {
-    font-stretch: 75%;
-    font-weight: 560;
-    letter-spacing: -0.035em;
-    line-height: 0.92;
-  }
-  .t-section {
-    font-stretch: 118%;
-    font-weight: 780;
-    font-size: clamp(2.1rem, 5vw, 5.25rem);
-    letter-spacing: -0.042em;
+  .t-display {
+    font-weight: 620;
+    letter-spacing: -0.05em;
     line-height: 0.96;
   }
+  .t-section {
+    font-weight: 600;
+    font-size: clamp(2rem, 3.9vw, 3.9rem);
+    letter-spacing: -0.042em;
+    line-height: 1.03;
+  }
   .t-name {
-    font-stretch: 122%;
-    font-weight: 800;
-    font-size: clamp(2rem, 4vw, 4rem);
-    letter-spacing: -0.04em;
-    line-height: 0.95;
+    font-weight: 620;
+    font-size: clamp(1.6rem, 2.4vw, 2.4rem);
+    letter-spacing: -0.034em;
+    line-height: 1.08;
   }
   .t-lead {
-    font-size: clamp(1.2rem, 1.6vw, 1.55rem);
-    line-height: 1.38;
-    font-weight: 460;
-    letter-spacing: -0.012em;
-  }
-  .t-term {
-    font-stretch: 100%;
-    font-weight: 700;
-    font-size: 1rem;
+    font-size: clamp(1.125rem, 1.35vw, 1.3rem);
+    line-height: 1.48;
+    letter-spacing: -0.01em;
   }
 
   /* Text links draw their underline from the left. */
   .link {
-    background: linear-gradient(currentColor, currentColor) 0 100% / 100% 2px no-repeat;
+    background: linear-gradient(currentColor, currentColor) 0 100% / 100% 1.5px no-repeat;
     padding-bottom: 0.12em;
-    font-weight: 650;
+    font-weight: 600;
     transition: background-size 420ms var(--out);
   }
 
   .button {
     display: inline-flex;
-    min-height: 3.25rem;
+    min-height: 3rem;
     align-items: center;
     justify-content: center;
     gap: 0.6rem;
-    padding: 0 1.6rem;
-    font-weight: 700;
-    font-stretch: 108%;
+    padding: 0 1.4rem;
+    font-weight: 620;
     letter-spacing: -0.01em;
-    border-radius: 0.3rem;
+    border-radius: 0.5rem;
     transition: transform 160ms var(--out), background-color 200ms var(--out), color 200ms var(--out);
   }
   .button:active {
@@ -167,91 +134,60 @@
   }
   .button-solid {
     background: var(--ink);
-    color: var(--field);
+    color: var(--paper);
   }
-  .button-line {
-    box-shadow: inset 0 0 0 2px currentColor;
+  .button-soft {
+    background: var(--tint);
+    color: var(--ink);
   }
 
   @media (hover: hover) {
     .link:hover {
-      background-size: 0 2px;
+      background-size: 0 1.5px;
       background-position: 100% 100%;
     }
     .button-solid:hover {
-      background: var(--bone);
-      color: var(--ink);
+      background: var(--accent);
     }
-    .button-line:hover {
-      background: var(--ink);
-      color: var(--field);
+    .button-soft:hover {
+      background: var(--seam);
     }
   }
 }
 
 /* ── Arrival ─────────────────────────────────────────────────────── */
 
-@keyframes say-loud {
-  from { font-stretch: 75%; transform: translateY(0.28em); opacity: 0; }
-}
 @keyframes arrive {
   from { transform: translateY(1.25rem); opacity: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .say-loud {
-    animation: say-loud 1100ms var(--out) both;
+  .arrive {
+    animation: arrive 900ms var(--out) both;
     animation-delay: calc(var(--i, 0) * 90ms);
   }
-  .arrive {
-    animation: arrive 800ms var(--out) both;
-    animation-delay: calc(320ms + var(--i, 0) * 80ms);
-  }
 
-  /* Scroll-linked: the work screenshots uncover as they enter. Browsers
-     without view timelines simply show them. */
+  /* Scroll-linked: screenshots uncover as they enter. Browsers without view
+     timelines simply show them. */
   @supports (animation-timeline: view()) {
     @keyframes uncover {
-      from { clip-path: inset(0 0 72% 0); }
-      to { clip-path: inset(0); }
+      from { clip-path: inset(0 0 60% 0 round 0.75rem); }
+      to { clip-path: inset(0 round 0.75rem); }
     }
     @keyframes settle {
-      from { transform: scale(1.14); }
+      from { transform: scale(1.1); }
       to { transform: none; }
     }
     .uncover {
       animation: uncover linear both;
       animation-timeline: view();
-      animation-range: entry 0% entry 85%;
+      animation-range: entry 0% entry 80%;
     }
     .uncover > * {
       animation: settle linear both;
       animation-timeline: view();
-      animation-range: entry 0% cover 55%;
+      animation-range: entry 0% cover 50%;
     }
   }
-}
-
-/* ── Career: each employer slides over the last ──────────────────── */
-
-/* Only where a whole panel fits in the window; otherwise the next one would
-   cover lines nobody has read yet. */
-@media (min-width: 1024px) and (min-height: 47rem) {
-  .career-panel {
-    position: sticky;
-    top: var(--header);
-    min-height: calc(100svh - var(--header));
-  }
-}
-
-/* ── Theme shuffle ───────────────────────────────────────────────── */
-
-html.theme-vt::view-transition-old(root),
-html.theme-vt::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-html.theme-vt::view-transition-new(root) {
-  z-index: 1;
 }
 
 /* ── After Hours door in the footer ──────────────────────────────── */
@@ -284,9 +220,6 @@ html.theme-vt::view-transition-new(root) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    transition: none;
-  }
   .link, .button {
     transition: none;
   }

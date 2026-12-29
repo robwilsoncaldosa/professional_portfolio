@@ -1,10 +1,16 @@
-/**
- * Work history, newest first. Each employer gets a full-bleed colour field
- * in the Career section, so `field` and `text` must pass WCAG AA together.
- */
+/** One image with every employer's logo, so the pin wall needs a single texture. */
+export const LOGO_SHEET = { src: "/logos/wall.webp", width: 2048, height: 1155 } as const;
+
+export interface LogoCell {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Work history, newest first. */
 export interface ExperienceConfig {
   id: "mlhuillier" | "accenture" | "dna-micro" | "prince-retail";
-  /** Set huge in the Career section. */
   shortName: string;
   company: string;
   title: string;
@@ -14,14 +20,14 @@ export interface ExperienceConfig {
   points: string[];
   skills: string[];
   href?: string;
-  field: string;
-  text: string;
+  /** Where the logo sits on the sheet, in its pixels. */
+  logo: LogoCell;
 }
 
 export const EXPERIENCES: readonly ExperienceConfig[] = [
   {
     id: "mlhuillier",
-    shortName: "M Lhuillier",
+    shortName: "M\u00a0Lhuillier",
     company: "Technology Group M Lhuillier Financial Services, Inc.",
     title: "Senior Software Developer",
     period: "Feb 2026 to now",
@@ -34,8 +40,7 @@ export const EXPERIENCES: readonly ExperienceConfig[] = [
       "Use Claude Code, Codex and Gemini CLI daily for exploration, refactoring and test drafts, with human review on every change",
     ],
     skills: ["React", "Next.js", "Node.js", "Docker", "Google Cloud", "Cloud Run", "Claude Code", "Codex", "Gemini CLI"],
-    field: "#d8101f",
-    text: "#ffffff",
+    logo: { x: 16, y: 16, w: 2016, h: 210 },
   },
   {
     id: "accenture",
@@ -53,12 +58,11 @@ export const EXPERIENCES: readonly ExperienceConfig[] = [
     ],
     skills: ["C#", "ASP.NET Core", "MS SQL", "Docker", "Azure", "Kafka", "Microservices", "Angular"],
     href: "https://www.accenture.com/ph-en",
-    field: "#8a00db",
-    text: "#ffffff",
+    logo: { x: 1460, y: 440, w: 504, h: 540 },
   },
   {
     id: "dna-micro",
-    shortName: "DNA Micro",
+    shortName: "DNA\u00a0Micro",
     company: "DNA Micro Software Inc",
     title: "Full Stack Developer",
     period: "2024 to 2025",
@@ -71,8 +75,7 @@ export const EXPERIENCES: readonly ExperienceConfig[] = [
     ],
     skills: ["React", "Next.js", "TypeScript", "JavaScript", "Node.js", "Tailwind CSS", "Storybook"],
     href: "https://www.dnamicro.com/",
-    field: "#4089fd",
-    text: "#04101f",
+    logo: { x: 16, y: 400, w: 1400, h: 235 },
   },
   {
     id: "prince-retail",
@@ -89,7 +92,6 @@ export const EXPERIENCES: readonly ExperienceConfig[] = [
     ],
     skills: ["C#", ".NET Core", "JavaScript", "jQuery", "Bootstrap"],
     href: "https://www.princeretail.com/",
-    field: "#fee057",
-    text: "#171202",
+    logo: { x: 16, y: 659, w: 480, h: 480 },
   },
 ];

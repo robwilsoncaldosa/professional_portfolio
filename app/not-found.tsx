@@ -8,8 +8,8 @@ export default function NotFound() {
   return (
     <>
       <SiteHeader home={false} />
-      <main id="content" data-surface className="on-field shell flex min-h-svh flex-col justify-end gap-8 pb-16 pt-32">
-        <h1 className="t-loud max-w-[10ch] text-[clamp(3rem,11vw,12rem)]">Nothing shipped here.</h1>
+      <main id="content" data-surface className="on-paper shell flex min-h-svh flex-col justify-end gap-8 pb-16 pt-32">
+        <h1 className="t-display max-w-[11ch] text-[clamp(2.8rem,9vw,8.5rem)]">Nothing shipped here.</h1>
         <p className="t-lead max-w-xl">This address does not match a page. It may be an old link from the previous version of the site.</p>
         <p>
           <Link href="/" className="button button-solid">

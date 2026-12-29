@@ -169,9 +169,9 @@ vec4 towers(float az, float el, float cell, float tall, float seed) {
   float id = floor(az / cell);
   float f = fract(az / cell);
   float h = hash21(vec2(id, seed));
-  // Downtown on the left of the bay, a smaller port district nearer the bridge.
+  // The city stands behind the right shoulder, thinning out toward the south.
   float at = id * cell;
-  float cluster = exp(-pow((at + 0.52) / 0.20, 2.0)) + 0.62 * exp(-pow((at + 0.02) / 0.10, 2.0)) + 0.35 * exp(-pow((at + 1.25) / 0.22, 2.0));
+  float cluster = exp(-pow((at - 2.12) / 0.30, 2.0)) + 0.55 * exp(-pow((at - 1.55) / 0.16, 2.0)) + 0.30 * exp(-pow((at - 1.0) / 0.12, 2.0));
   float height = tall * (0.16 + 0.84 * h * h) * (0.20 + 0.80 * cluster);
   float inset = 0.06 + 0.16 * hash21(vec2(id, seed + 4.0));
   float step2 = hash21(vec2(id, seed + 9.0)) > 0.6 && el > height * 0.8 ? 0.18 : 0.0;
@@ -216,29 +216,49 @@ void main() {
   float star = smoothstep(0.11, 0.03, length(fract(sg) - 0.2 - 0.6 * sc)) * step(0.86, hash21(floor(sg) + 5.0));
   c += vec3(0.75, 0.85, 1.0) * star * smoothstep(0.55, 1.0, uNight) * smoothstep(0.10, 0.30, el) * (1.0 - bank * 0.9) * (0.3 + 0.7 * sc.x);
 
-  if (el < 0.16) {
+  if (el < 0.24) {
     vec3 air = skyRamp(0.05, side);
     float wob = (b.g - 0.5) * 0.004;
-    float far1 = 0.018 + 0.135 * pow(ridge(az, 2.6, 3.0), 1.5) * smoothstep(-2.5, -0.9, az) * (1.0 - smoothstep(0.15, 0.95, az));
-    float far2 = 0.008 + 0.052 * ridge(az, 3.9, 9.0) * (1.0 - smoothstep(-0.5, 0.45, az));
-    vec3 m1 = mix(mix(air, ${glslColor('#6d3c78')}, 0.55), ${glslColor('#15244f')}, uNight * 0.85);
-    vec3 m2 = mix(mix(air, ${glslColor('#472a62')}, 0.72), ${glslColor('#0e1a3d')}, uNight * 0.9);
-    c = mix(c, m1, cut(far1 - el + wob, 0.0));
-    c = mix(c, m2, cut(far2 - el + wob, 0.0));
-    // City across the channel.
-    float town = smoothstep(-1.9, -1.2, az) * (1.0 - smoothstep(0.12, 0.36, az));
-    vec4 t1 = towers(az, el, 0.0105, 0.074 * town, 1.0);
-    vec4 t2 = towers(az + 0.004, el, 0.0072, 0.030 * town, 6.0);
-    vec3 wall1 = mix(mix(air, ${glslColor('#3d2558')}, 0.78), ${glslColor('#0b1533')}, uNight * 0.9);
-    vec3 wall2 = mix(mix(air, ${glslColor('#2b1c48')}, 0.88), ${glslColor('#080f27')}, uNight * 0.9);
-    c = mix(c, wall1, t1.x);
-    c += t1.y * mix(vec3(1.0, 0.55, 0.22), vec3(0.75, 0.85, 1.0), step(0.78, t1.z)) * (0.55 + 0.6 * uNight);
-    c = mix(c, wall2, t2.x);
-    c += t2.y * mix(vec3(1.0, 0.60, 0.26), vec3(1.0, 0.85, 0.6), t2.z) * (0.7 + 0.7 * uNight);
-    // Shore lamps right on the waterline.
-    float bead = fract(az * 210.0);
-    float shore = smoothstep(0.32, 0.12, length(vec2(bead - 0.5, (el - 0.0022) * 210.0))) * step(0.3, hash11(floor(az * 210.0)));
-    c += vec3(1.0, 0.55, 0.22) * 1.6 * shore * smoothstep(-2.2, -1.4, az) * (1.0 - smoothstep(0.5, 0.9, az));
+    // Cebu's spine of mountains fills the right-hand side; the sun has just gone behind it.
+    float land = smoothstep(-0.16, 0.42, az) * (1.0 - smoothstep(2.55, 3.05, az));
+    float foot = smoothstep(-0.16, 0.10, az) * (1.0 - smoothstep(2.80, 3.05, az));
+    float far1 = 0.012 * foot + (0.055 + 0.150 * pow(ridge(az, 2.6, 3.0), 1.4)) * land;
+    float far2 = 0.006 * foot + (0.022 + 0.085 * ridge(az, 4.3, 9.0)) * smoothstep(-0.10, 0.62, az) * (1.0 - smoothstep(2.6, 3.1, az));
+    vec3 m1 = mix(mix(air, ${glslColor('#5c2f72')}, 0.68), ${glslColor('#15244f')}, uNight * 0.85);
+    vec3 m2 = mix(mix(air, ${glslColor('#33205a')}, 0.84), ${glslColor('#0c1738')}, uNight * 0.92);
+    float back = step(0.0001, foot);
+    c = mix(c, m1, cut(far1 - el + wob, 0.0) * back);
+    float near2 = cut(far2 - el + wob, 0.0) * back;
+    c = mix(c, m2, near2);
+    // House lights climb the slopes in crooked strings.
+    vec2 hg = vec2(az * 150.0, el * 170.0 + sin(az * 31.0) * 2.2);
+    vec2 hc = hash22(floor(hg));
+    float climb = el / max(far2, 0.004);
+    float house = smoothstep(0.24, 0.08, length(fract(hg) - 0.25 - 0.5 * hc)) * step(0.60 + 0.36 * climb, hash21(floor(hg) + 3.0));
+    c += mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.86, 0.62), step(0.7, hc.y)) * house * near2 * (0.25 + 1.15 * uNight);
+    // Trees and rooftops along the edge of the reclaimed land.
+    float trees = (0.0035 + 0.0125 * ridge(az, 34.0, 41.0)) * smoothstep(-0.12, 0.40, az) * (1.0 - smoothstep(2.5, 2.9, az));
+    c = mix(c, mix(${glslColor('#2a1c42')}, ${glslColor('#070d22')}, uNight * 0.9), cut(trees - el + wob * 0.6, 0.0) * back);
+    // A low island across the channel to the north-east, where the bridge goes.
+    float isle = 0.0035 + 0.011 * ridge(az, 5.0, 21.0) * smoothstep(-3.0, -2.7, az) * (1.0 - smoothstep(-2.05, -1.7, az));
+    float onIsle = cut(isle - el + wob * 0.5, 0.0) * step(az, -1.6);
+    c = mix(c, mix(mix(air, ${glslColor('#5a3a78')}, 0.55), ${glslColor('#101c42')}, uNight * 0.85), onIsle);
+    if (az > 0.7) {
+      float town = smoothstep(0.75, 1.3, az) * (1.0 - smoothstep(2.62, 2.9, az));
+      vec4 t1 = towers(az, el, 0.0125, 0.078 * town, 1.0);
+      vec4 t2 = towers(az + 0.004, el, 0.0086, 0.034 * town, 6.0);
+      vec3 wall1 = mix(mix(air, ${glslColor('#3d2558')}, 0.78), ${glslColor('#0b1533')}, uNight * 0.9);
+      vec3 wall2 = mix(mix(air, ${glslColor('#2b1c48')}, 0.88), ${glslColor('#080f27')}, uNight * 0.9);
+      c = mix(c, wall1, t1.x);
+      c += t1.y * mix(vec3(1.0, 0.55, 0.22), vec3(0.75, 0.85, 1.0), step(0.78, t1.z)) * (0.55 + 0.6 * uNight);
+      c = mix(c, wall2, t2.x);
+      c += t2.y * mix(vec3(1.0, 0.60, 0.26), vec3(1.0, 0.85, 0.6), t2.z) * (0.7 + 0.7 * uNight);
+    }
+    // Lamps on the waterline: the island, and the shore of Talisay ahead.
+    float bead = fract(az * 170.0);
+    float where = max(smoothstep(-2.95, -2.75, az) * (1.0 - smoothstep(-1.95, -1.7, az)) * 0.7, smoothstep(-0.50, -0.30, az) * (1.0 - smoothstep(0.35, 0.7, az)) * uNight);
+    float shore = smoothstep(0.34, 0.12, length(vec2(bead - 0.5, (el - 0.0030) * 170.0))) * step(0.36, hash11(floor(az * 170.0)));
+    c += vec3(1.0, 0.55, 0.22) * 1.6 * shore * where;
   }
   c *= uDim;
   gColor = vec4(c, 1.0);

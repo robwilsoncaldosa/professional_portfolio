@@ -1,190 +1,185 @@
-/**
- * The ink pass. Everything is cut from three flat inks at full resolution:
- * paper, black and red. "Tone" only ever decides how wide a stroke is.
- * `sp` is the page in units of its height, origin in the middle.
- */
-export const INK_FRAGMENT = /* glsl */ `
-precision highp float;
-precision highp int;
-in vec2 vUv;
-out vec4 outColor;
+import { BODY } from './body.glsl';
+import { INKS } from './inks.glsl';
 
-uniform sampler2D tA, tB, tNoise;
+/**
+ * The ink pass of one panel. Everything is cut from flat inks at full
+ * resolution; "tone" only ever decides how wide a stroke is. `sp` is the
+ * page in units of its height, origin in the middle.
+ */
+export const INK_FRAGMENT = /* glsl */ `${INKS}
+uniform sampler2D tA, tB;
 uniform vec3 uCam, uCamX, uCamY, uCamZ, uLight;
-uniform vec4 uLens;
-uniform vec3 uHip, uTorsoUp, uTorsoFront, uArmDown, uElbow, uShoulder, uHipJoint, uThighDown, uKnee, uShankDown, uHead, uHeadUp, uHeadFront, uGrip;
-uniform vec4 uBar;
-uniform vec2 uRes;
+uniform vec2 uQuad[4];
 /** x hatch spacing in metres, y outline width in pixels, z strain 0..1, w tremble offset */
 uniform vec4 uPen;
-/** x focus lines 0..1, y text zone turned 0..1, z draw-in 0..1, w flood 0..1 */
-uniform vec4 uStory;
-/** Half plane that holds the text: xy normal, z rest offset, w offset when turned */
-uniform vec4 uSafe;
-/** Smaller on phones. x widths, y inverse heights */
-uniform vec2 uRange;
+/** x 0 paper or 1 black, y border width (0 when the panel fills the page), z rain, w seconds */
+uniform vec4 uPanel;
+/** Page position, radius, presence */
 uniform vec4 uSun;
-uniform vec2 uFocus;
-/** Opening brush stroke: ends of the bar on the page, then progress, half width, erosion */
-uniform vec4 uStrokeEnds;
-uniform vec3 uStroke;
-/** Impact: page position, age 0..1, on/off */
-uniform vec4 uShock;
-/** Pointer blots: page position, age in seconds (negative = none), seed */
-uniform vec4 uBlots[3];
-uniform vec4 uDust;
-/** Page x of both plates, amount, page y */
-uniform vec4 uSpatter;
-
-const vec3 PAPER = vec3(0.913, 0.888, 0.835);
-const vec3 INK = vec3(0.0022, 0.002, 0.0022);
-const vec3 RED = vec3(1.0, 0.0137, 0.0467);
-
-vec4 N(vec2 p) { return texture(tNoise, p); }
-float hash(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
-vec2 hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
-/** Same with a known gradient: one unit of e is k pixels. */
-float aak(float e, float k) { return clamp(e * k + 0.5, 0.0, 1.0); }
-float aa(float e) { return clamp(e / max(fwidth(e), 1e-5) + 0.5, 0.0, 1.0); }
-vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+/** x shift, y 0 roofs only or 1 with palms and wires (-1 for nothing), z drift of the clouds, w where it ends on the left */
+uniform vec4 uTown;
+/** x strain, y smile */
+uniform vec2 uFace;
+/** x how much of the scene is inked in, y the brush stroke that becomes the bar, z how far that has worn off */
+uniform vec3 uDraw;
+/** Both ends of the bar on the page */
+uniform vec4 uStroke;
+/** Feet hitting the ground: page position, age 0..1, amount */
+uniform vec4 uPuff;
+${BODY}
 vec3 ray(vec2 uv) {
   vec2 s = uv * 2.0 - 1.0;
   return normalize(uCamZ * uLens.x + uCamX * (s.x * uLens.y - uLens.z) + uCamY * (s.y - uLens.w));
 }
 
-/** Focus lines close in from the page edges until nothing white is left. */
-float pageInk(vec2 sp) {
-  if (uStory.x <= 0.0) return 0.0;
-  if (uStory.x >= 1.0 && uStory.y >= 1.0) return 1.0;
-  vec2 d = (sp - uFocus) * vec2(0.86, 1.0);
-  float turn = atan(d.y, d.x) / 6.2831853 + 0.5;
-  float r = length(d);
-  float ink = 0.0;
-  // Towards the text every spike runs out to its own point.
-  float room = dot(sp, uSafe.xy) - mix(uSafe.z, uSafe.w, uStory.y);
-  for (int k = 0; k < 2; k++) {
-    float count = k == 0 ? 74.0 : 131.0;
-    float a = turn * count + float(k) * 0.37;
-    float id = mod(floor(a), count);
-    float h = hash(id + 11.0 * float(k)), h2 = hash(id * 1.7 + 5.0);
-    float start = mix(1.35, -1.1, uStory.x) + (h - 0.5) * 0.85;
-    float w = clamp((r - start) / mix(0.5, 1.1, h2), 0.0, 1.0);
-    w = min(w, (room - 0.02 - 0.3 * h2 * h2) / 0.42);
-    float wide = w * 0.64 - 0.02;
-    // Nothing thinner than the pen: hairlines would only read as grey.
-    float drawn = step(1.3, wide * r * 12.566 / count * uRes.y);
-    ink = max(ink, drawn * aa(wide - abs(fract(a) - 0.5) + (N(vec2(r * 0.6, id * 0.13)).b - 0.5) * 0.12 * w));
+/** Coconut palm: a trunk that leans, fronds that droop. */
+float palm(vec2 q, float h, float lean, float seed, float k) {
+  if (abs(q.x - lean * 0.6) > 0.13 || q.y > h + 0.08 || q.y < -0.01) return 0.0;
+  float t = clamp(q.y / h, 0.0, 1.0);
+  float ink = aak(0.0042 * (1.25 - 0.55 * t) - abs(q.x - lean * t * t), k) * step(q.y, h);
+  vec2 d = q - vec2(lean, h);
+  for (int i = 0; i < 9; i++) {
+    float turn = mix(-0.35, 3.5, (float(i) + 0.6 * hash(seed + float(i))) / 9.0);
+    vec2 dir = vec2(cos(turn), sin(turn));
+    float len = 0.07 + 0.025 * hash(seed + float(i) * 3.0);
+    float s = clamp(dot(d, dir), 0.0, len);
+    s = clamp(dot(d + vec2(0.0, 7.0 * s * s), dir), 0.0, len);
+    float leaf = 0.35 + 0.65 * abs(fract(s * 190.0) * 2.0 - 1.0);
+    ink = max(ink, aak(0.0115 * leaf * sin(3.1416 * min(s / len + 0.08, 1.0)) - length(d + vec2(0.0, 7.0 * s * s) - dir * s), k));
   }
   return ink;
 }
 
-/** One peak: x half-lit face (0 lit, 1 shade), y coverage. */
-vec2 peak(vec2 q, float x, float h, float w, float seed) {
-  float rough = N(vec2(q.x * 0.7 + seed, seed)).g - 0.5;
-  float e = h * (1.0 - abs(q.x - x) / w) + rough * 0.045 - q.y;
-  float crest = q.x - x - (N(vec2(q.y * 1.4, seed * 1.7)).g - 0.5) * 0.09 - (h - q.y) * 0.12;
-  // Strokes fall from the summit.
-  float drop = h - q.y;
-  float fan = (q.x - x) / (drop + 0.03) + (N(q * 0.9 + seed).g - 0.5) * 0.55;
-  float stroke = N(vec2(drop * 0.8 + seed, fan * 0.42 + seed)).b;
-  float shade = crest > 0.0 ? 1.0 - aa(stroke - 0.66 - drop * 1.1) : aa(stroke - 0.56 + drop * 1.5);
-  return vec2(shade, aa(e));
+/** The neighbourhood behind the bar: roofs, palms, a power pole and its wires. x solid, y thin, z cut out */
+vec3 town(vec2 q, float k) {
+  float solid_ = 0.0, thin = 0.0, cut = 0.0;
+  float c = floor(q.x / 0.15), f = fract(q.x / 0.15);
+  vec2 h = hash2(vec2(c + 40.0, 3.0));
+  float wall = 0.026 + 0.045 * h.x;
+  float gable = h.y < 0.5 ? 1.0 - abs(2.0 * f - 1.0) : h.y < 0.75 ? f : 1.0 - f;
+  float top = wall + 0.032 * gable + (N(vec2(q.x * 0.8, 0.3)).g - 0.5) * 0.008;
+  solid_ = aak(top - q.y, k);
+  // Eaves, corrugated iron, one or two lit windows.
+  cut = aak(0.0011 - abs(q.y - wall - 0.002), k) * step(q.y, top - 0.004);
+  float sheet = abs(fract(f * 17.0) - 0.5) * 2.0;
+  cut = max(cut, aa(0.34 - sheet - 0.35 * step(0.6, hash(c * 3.0))) * step(wall + 0.006, q.y) * step(q.y, top - 0.0035) * step(0.35, h.x));
+  vec2 pane = abs(vec2((f - 0.3 - 0.4 * h.y) * 0.15, q.y - wall * 0.52)) - vec2(0.0075, 0.0062);
+  cut = max(cut, aak(-max(pane.x, pane.y), k) * step(0.4, hash(c + 9.0)) * step(0.0009, abs((f - 0.3 - 0.4 * h.y) * 0.15)));
+  if (uTown.y < 0.5) return vec3(solid_, thin, cut);
+  thin = max(palm(q - vec2(-0.215, 0.0), 0.2, 0.03, 2.0, k), max(palm(q - vec2(0.42, 0.0), 0.255, -0.05, 5.0, k), palm(q - vec2(0.5, 0.0), 0.17, 0.045, 9.0, k)));
+  for (int i = 0; i < 2; i++) {
+    float x = i == 0 ? 0.27 : -0.52, tall = i == 0 ? 0.33 : 0.25;
+    vec2 p = q - vec2(x, 0.0);
+    float pole = max(abs(p.x) - 0.0026, p.y - tall);
+    pole = min(pole, max(abs(p.x) - 0.026, abs(p.y - tall + 0.02) - 0.0017));
+    pole = min(pole, max(abs(p.x) - 0.019, abs(p.y - tall + 0.045) - 0.0015));
+    if (i == 0) pole = min(pole, max(abs(p.x - 0.0085) - 0.0052, abs(p.y - tall + 0.085) - 0.0125));
+    thin = max(thin, aak(-pole, k));
+  }
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i), lower = fi < 2.0 ? 0.0 : 0.025;
+    float side = mod(fi, 2.0) * 0.036 - 0.018;
+    float t = (q.x - side + 0.52) / 0.79;
+    float right = 0.31 - lower + 0.002, left = 0.23 - lower;
+    // Between the poles, then on to the next one outside the picture.
+    float y = t < 1.0 ? mix(left, right, t) - (0.17 + 0.03 * fi) * t * (1.0 - t) : right - (t - 1.0) * (0.13 + 0.02 * fi);
+    thin = max(thin, aak(0.62 / k - abs(q.y - y), k) * step(0.0, t));
+  }
+  return vec3(solid_, thin, cut);
 }
 
-/** A drop that hit the page: uneven body, a few long runs, loose satellites. */
-float blot(vec2 d, float size, float seed) {
-  float r = length(d);
-  float turn = atan(d.y, d.x) / 6.2831853 + 0.5;
-  // Sampled on a circle in noise space, so the outline closes.
-  vec2 ringed = vec2(cos(turn * 6.2831853), sin(turn * 6.2831853));
-  float lobes = N(ringed * 0.21 + seed * 0.37).r;
-  float body = size * (0.42 + 1.5 * lobes * lobes);
-  float ink = aa(body - r);
-  float n = 17.0;
-  float s = turn * n;
-  vec2 h = hash2(vec2(mod(floor(s), n), floor(seed * 13.0)));
-  float reach = size * (0.9 + 2.6 * h.x * h.x);
-  float across = (fract(s) - 0.5) * 6.2831853 / n * r;
-  float run = size * 0.1 * h.y * h.y * smoothstep(reach, body * 0.5, r);
-  float drop = size * 0.2 * h.y * h.y * step(0.45, h.y);
-  ink = max(ink, aa(run - abs(across)) * step(0.55, h.y) * step(r, reach));
-  return max(ink, aak(drop - length(vec2(across, (r - reach) * 0.55)), uRes.y) * step(0.0004, drop));
+float rain(vec2 sp, float layer) {
+  vec2 q = mat2(0.985, 0.174, -0.174, 0.985) * sp;
+  float g = 0.021 + 0.008 * layer;
+  float c = floor(q.x / g);
+  float h = hash(c + 57.0 * layer);
+  float y = q.y * (2.3 - 0.5 * layer) + uPanel.w * (3.4 + h) + h * 17.0;
+  float r = floor(y);
+  vec2 h2 = hash2(vec2(c, r + 31.0 * layer));
+  float len = 0.2 + 0.4 * h2.y;
+  float along = fract(y) / len;
+  float w = (0.8 + 0.7 * h2.x) / uRes.y * (1.0 - 0.6 * along);
+  return aak(w - abs(q.x - (c + 0.3 + 0.4 * h2.x) * g), uRes.y) * step(along, 1.0) * step(1.0 - 0.62 * uPanel.z, h2.y);
 }
 
 void main() {
   vec2 sp = (vUv - 0.5) * vec2(uLens.y, 1.0);
-
-  // A hand draws these edges: warp every lookup by a few pixels, and shake it under load.
+  float inside_ = 1e3;
+  for (int i = 0; i < 4; i++) {
+    vec2 e = normalize(uQuad[(i + 1) % 4] - uQuad[i]), v = sp - uQuad[i];
+    inside_ = min(inside_, v.x * e.y - v.y * e.x);
+  }
   vec4 wob = N(sp * 1.7);
   vec4 wob2 = N(sp * 0.9 + 0.5);
-  vec2 warp = (vec2(wob.g, wob2.g) - 0.5) * 0.0042 + (N(sp * 2.1 + uPen.w).rg - 0.5) * 0.0052 * uPen.z;
-  vec2 uv = vUv + warp * vec2(1.0 / uLens.y, 1.0);
+  inside_ += (wob.g - 0.5) * 0.004;
+  bool framed = uPanel.y > 0.0;
+  if (framed && inside_ < -0.002) discard;
 
-  float page = pageInk(sp);
-  vec3 ground = mix(PAPER, INK, page);
-  vec3 line = mix(INK, PAPER, page);
+  // A hand draws these edges: warp every lookup by a few pixels, and shake it under load.
+  vec2 warp = (vec2(wob.g, wob2.g) - 0.5) * 0.0036 + (N(sp * 2.1 + uPen.w).rg - 0.5) * 0.0045 * uPen.z;
+  vec2 uv = vUv + warp * vec2(1.0 / uLens.y, 1.0);
+  float night = uPanel.x;
+  vec3 ground = mix(PAPER, INK, night);
+  vec3 line = mix(INK, PAPER, night);
   vec3 col = ground;
 
   vec3 rd = ray(uv);
   vec3 flatRay = normalize(vec3(rd.x, 0.0, rd.z));
   float horizon = rd.y / max(dot(rd, flatRay), 1e-3);
-  float draw = uStory.z;
+  float draw = uDraw.x;
 
-  // Sun.
+  // Sun: a flat disc that dissolves into dots towards the horizon, crossed by thin clouds.
   vec2 sd = sp - uSun.xy;
   float sr = length(sd);
-  float bristle = N(vec2(sp.x * 0.45 + 0.2, sp.y * 0.8)).b;
-  float sunEdge = uSun.z - sr + (wob.g - 0.5) * 0.012;
-  float sun = aa(sunEdge) * aa(uSun.w * 1.3 - (sd.y / uSun.z * 0.5 + 0.5) - (bristle - 0.5) * 0.5 - 0.12);
-  // It dissolves into dots towards the horizon.
-  mat2 screen = mat2(0.7071, -0.7071, 0.7071, 0.7071);
-  float pitch = 0.0125;
-  vec2 cell = screen * sd / pitch;
-  float fade = smoothstep(-0.18, -0.95, sd.y / uSun.z);
-  float screenDot = aa((1.0 - fade) * 0.98 - length(fract(cell) - 0.5) + step(fade, 0.02));
-  sun *= screenDot;
-  // Cloud bars cut through it.
-  float cut = 0.0;
-  if (sr < uSun.z * 1.1) for (int i = 0; i < 4; i++) {
-    float fi = float(i);
-    vec2 c = vec2(uSun.z * (hash(fi + 3.0) * 1.9 - 0.95), uSun.z * (-0.12 - 0.23 * fi));
-    float half_ = uSun.z * (0.5 + 0.5 * hash(fi + 8.0));
-    vec2 q = sd - c;
-    float e = 0.0105 * (1.0 + 0.25 * fi) * (1.0 - pow(abs(q.x) / half_, 2.0)) - abs(q.y + (N(vec2(sp.x * 0.5, fi * 0.27)).r - 0.5) * 0.02);
-    cut = max(cut, aa(e + (wob.g - 0.5) * 0.006));
+  float sun = 0.0;
+  if (uSun.w > 0.0 && sr < uSun.z * 1.1 && horizon > 0.0) {
+    sun = aa(uSun.z - sr + (wob.g - 0.5) * 0.012) * aa(uSun.w * 1.3 - (sd.y / uSun.z * 0.5 + 0.5) - (N(vec2(sp.x * 0.45 + 0.2, sp.y * 0.8)).b - 0.5) * 0.5 - 0.12);
+    float fade = smoothstep(-0.25, -0.98, sd.y / uSun.z);
+    vec2 cell = mat2(0.7071, -0.7071, 0.7071, 0.7071) * sd / 0.0115;
+    sun *= aa((1.0 - fade) * 0.98 - length(fract(cell) - 0.5) + step(fade, 0.02));
+    for (int i = 0; i < 4; i++) {
+      float fi = float(i);
+      vec2 q = sd - vec2(uSun.z * (hash(fi + 3.0) * 1.9 - 0.95) + uTown.z * (0.4 + 0.3 * fi), uSun.z * (0.02 - 0.24 * fi));
+      float half_ = uSun.z * (0.45 + 0.45 * hash(fi + 8.0));
+      float e = 0.028 * uSun.z * (1.0 + 0.25 * fi) * (1.0 - pow(abs(q.x) / half_, 2.0)) - abs(q.y + (N(vec2(sp.x * 0.5, fi * 0.27)).r - 0.5) * 0.02);
+      sun *= 1.0 - aa(e + (wob.g - 0.5) * 0.006);
+    }
   }
-  sun *= 1.0 - cut;
-  col = mix(col, RED, sun * step(0.0, horizon));
+  col = mix(col, RED, sun);
 
-  // Broken horizon of mountains, lit from the left, kept clear of the figure.
-  vec2 mq = vec2((sp.x - uFocus.x) / uRange.x, horizon * uRange.y);
-  float grown = smoothstep(0.1, 0.8, draw);
-  if (mq.y > -0.01 && mq.y < 0.3 && grown > 0.0) for (int i = 0; i < 5; i++) {
-    vec3 m = i == 0 ? vec3(0.74, 0.21, 0.34) : i == 1 ? vec3(-0.37, 0.09, 0.15) : i == 2 ? vec3(0.4, 0.13, 0.22) : i == 3 ? vec3(0.93, 0.13, 0.26) : vec3(-0.2, 0.05, 0.12);
-    vec2 k = peak(mq, m.x, m.y * grown, m.z, float(i) * 0.171 + 0.05);
-    col = mix(col, mix(PAPER, INK, k.x), k.y * step(0.0, horizon) * step(0.01, grown));
+  float ahead = dot(rd, uCamZ);
+  vec2 tq = vec2(dot(rd, uCamX) / ahead + uTown.x, horizon);
+  float grown = smoothstep(0.35, 1.0, draw);
+  if (uTown.y >= 0.0 && tq.y > -0.01 && tq.y < 0.36 && grown > 0.0) {
+    vec3 houses = town(vec2(tq.x, tq.y / grown), uLens.x * uRes.y * 0.5) * step(0.0, horizon);
+    // The brush stops before it reaches the words.
+    houses *= aa(sp.x - uTown.w + (N(vec2(sp.x * 0.3, sp.y * 0.9)).b - 0.5) * 0.12);
+    // Thin things are cut out of whatever is behind them.
+    col = mix(col, mix(line, INK, sun), houses.y);
+    col = mix(col, INK, houses.x);
+    col = mix(col, PAPER, houses.z * houses.x);
+    // By night only their outline is left.
+    col = mix(col, PAPER, houses.x * (1.0 - houses.x) * 4.0 * night * step(sun, 0.5));
   }
 
-  // G-buffer.
-  // Upsample from texels of the same form only, so edges never bleed.
+  // Upsample the G-buffer from texels of the same form only, so edges never bleed.
   ivec2 size = textureSize(tB, 0);
   vec2 tx = uv * vec2(size) - 0.5;
-  ivec2 corner = ivec2(floor(tx));
-  vec2 f = fract(tx);
-  ivec2 nearest = clamp(corner + ivec2(step(0.5, f)), ivec2(0), size - 1);
+  ivec2 corner_ = ivec2(floor(tx));
+  vec2 fr = fract(tx);
+  ivec2 nearest = clamp(corner_ + ivec2(step(0.5, fr)), ivec2(0), size - 1);
   vec4 a0 = texelFetch(tA, nearest, 0), b0 = texelFetch(tB, nearest, 0);
-  // Before the iron arrives the G-buffer is not drawn and may hold an old frame.
-  int id = uBar.w > 0.5 ? int(b0.w + 0.5) : 0;
-  bool body0 = id >= 1 && id <= 11;
+  int code = int(b0.w + 0.5), side = code >> 4, id = code & 15;
+  bool body0 = id >= 1 && id <= 12;
   vec4 a = vec4(0.0), b = vec4(0.0);
   float total = 0.0;
   for (int i = 0; i < 4; i++) {
     ivec2 o = ivec2(i & 1, i >> 1);
-    ivec2 at = clamp(corner + o, ivec2(0), size - 1);
+    ivec2 at = clamp(corner_ + o, ivec2(0), size - 1);
     vec4 ai = texelFetch(tA, at, 0), bi = texelFetch(tB, at, 0);
-    bool bodyI = bi.w > 0.5 && bi.w < 11.5;
-    vec2 w2 = mix(1.0 - f, f, vec2(o));
-    float w = w2.x * w2.y * (bodyI == body0 && (!body0 || abs(ai.w - a0.w) < 0.05) ? 1.0 : 0.0);
+    int idi = int(bi.w + 0.5) & 15;
+    vec2 w2 = mix(1.0 - fr, fr, vec2(o));
+    float w = w2.x * w2.y * ((idi >= 1 && idi <= 12) == body0 && (!body0 || abs(ai.w - a0.w) < 0.05) ? 1.0 : 0.0);
     a += ai * w;
     b += bi * w;
     total += w;
@@ -193,268 +188,226 @@ void main() {
   b = total > 1e-3 ? b / total : b0;
   float t = a.w;
   float mpp = t * 2.0 / (uLens.x * uRes.y);
+  float ppm = 1.0 / mpp;
   vec3 p = uCam + rd * t;
 
-  // Floor: shadows are solid; on the black page only the light around the feet is drawn.
-  float floorMask = step(horizon, 0.0);
+  // Ground: shadows are solid; by night only the light around his feet is drawn.
   vec3 fp = uCam + rd * (uCam.y / max(-rd.y, 1e-3));
   vec4 fn = N(vec2(fp.x * 0.16 + fp.z * 0.05, fp.z * 0.55));
-  float sh = id == 12 ? b.y : 1.0;
-  float nearby = step(length(fp.xz), 3.4);
-  float dark = aa(0.45 - sh + (fn.b - 0.5) * 0.5) * nearby;
-  float pool = smoothstep(2.3, 0.2, length(fp.xz - vec2(0.0, 0.1)));
-  pool *= smoothstep(-0.05, 0.4, dot(sp, uSafe.xy) - uSafe.z);
+  float sh = id == GROUND ? b.y : 1.0;
+  float dark = aa(0.45 - sh + (fn.b - 0.5) * 0.5) * step(length(fp.xz), 4.0);
+  float pool = smoothstep(2.1, 0.2, length(fp.xz - vec2(uHip.x, uHip.z)));
   float lit = aa(pool * 1.05 - fn.b * 0.9 - 0.12) * (1.0 - dark) * step(0.05, pool);
-  vec3 floorCol = mix(mix(PAPER, INK, dark), mix(INK, PAPER, lit), page);
-  float inked = aa(draw * 3.4 - length(fp.xz) - (fn.b - 0.5) * 1.2);
-  col = mix(col, floorCol, floorMask * mix(inked, 1.0, step(0.999, draw)));
+  // Worn concrete: a few cracks and pebbles.
+  float crack = aa(0.012 - abs(N(fp.xz * 0.11 + 0.3).r - 0.5) + (fn.g - 0.62) * 0.05) * step(length(fp.xz), 2.6);
+  vec3 floorCol = mix(mix(PAPER, INK, max(dark, crack)), mix(INK, PAPER, lit * (1.0 - crack)), night);
+  float inked = aa(draw * 5.0 - length(fp.xz) - (fn.b - 0.5) * 1.2);
+  col = mix(col, floorCol, step(horizon, 0.0) * mix(inked, 1.0, step(0.999, draw)));
 
-  // Impact: ink thrown out from under the plates, behind the figure.
-  float drops = 0.0, bloody = 0.0;
-  if (uShock.w > 0.001) {
-    vec2 d = (sp - uShock.xy) * vec2(0.66, 1.0);
-    float r = length(d), ease = 1.0 - pow(1.0 - uShock.z, 2.6);
-    float room = smoothstep(-0.02, 0.22, dot(sp, uSafe.xy) - uSafe.z);
-    float spikes = 0.0;
+  // What jumps up when he lands.
+  if (uPuff.w > 0.0) {
     for (int k = 0; k < 2; k++) {
-      float n = k == 0 ? 90.0 : 150.0;
-      float s2 = (atan(d.y, d.x) / 6.2831853 + 0.5) * n;
-      float i2 = mod(floor(s2), n), h = hash(i2 + 3.0 + float(k) * 31.0), h2 = hash(i2 * 2.3 + 9.0);
-      float head = ease * mix(0.3, 1.45, h * h);
-      float tail = mix(0.0, 1.35, pow(uShock.z, 1.1)) * mix(0.6, 1.1, h2);
-      float along2 = (r - tail) / max(head - tail, 1e-3);
-      float w = head > tail ? 0.46 * smoothstep(0.85, 0.45, uShock.z) * smoothstep(0.0, 0.9, along2) * sqrt(max(1.0 - pow(max(along2, 0.0), 14.0), 0.0)) * step(along2, 1.0) : 0.0;
-      float wide = w * room - 0.03;
-      spikes = max(spikes, aa(wide - abs(fract(s2) - 0.5)) * step(1.5, wide * r * 12.566 / n * uRes.y));
-      vec2 h3 = hash2(vec2(i2, 5.0 + float(k)));
-      float reach = head * (1.06 + 0.4 * h3.x);
-      float size = 0.0105 * h3.y * h3.y * h3.y * (1.0 - 0.4 * uShock.z) * room;
-      size = min(size, r * 2.6 / n);
-      float drop = aak(size - length(vec2((fract(s2) - 0.5) * r * 6.2831853 / n, (r - reach) * 0.6)), uRes.y) * step(0.001, size);
-      drops = max(drops, drop);
-      bloody = max(bloody, drop * step(0.72, h2));
-    }
-    col = mix(col, PAPER, spikes);
-  }
-
-  // Spatter where the plates came down.
-  if (uSpatter.z > 0.0 && dot(sp, uSafe.xy) > uSafe.z) {
-    for (int k = 0; k < 2; k++) {
-      float g = k == 0 ? 0.034 : 0.013;
+      float g = k == 0 ? 0.026 : 0.012;
       vec2 c = floor(sp / g);
       vec2 h = hash2(c + 90.0 + 31.0 * float(k));
       vec2 centre = (c + 0.25 + 0.5 * h) * g;
-      vec2 l = centre - vec2(uSpatter.x, uSpatter.w), r = centre - vec2(uSpatter.y, uSpatter.w);
-      float near = max(smoothstep(0.26, 0.05, length(l * vec2(0.8, 1.0))), smoothstep(0.3, 0.05, length(r * vec2(0.8, 1.0)))) * smoothstep(0.0, 0.16, dot(centre, uSafe.xy) - uSafe.z);
-      float chance = fract(h.x * 17.3 + h.y * 5.1);
-      float size = g * (0.05 + 0.24 * pow(fract(h.y * 9.7), 3.0)) * step(1.0 - near * 0.34 * uSpatter.z, chance);
-      col = mix(col, line, aak(size - length((sp - centre) * vec2(1.0, 1.0 + 0.5 * h.x)), uRes.y) * step(0.0002, size));
+      vec2 from_ = centre - uPuff.xy;
+      float ring = length(from_ * vec2(0.62, 1.5)) / (0.05 + 0.17 * uPuff.z);
+      float near = smoothstep(1.0, 0.55, ring) * step(-0.03, from_.y);
+      float size_ = g * (0.06 + 0.26 * pow(fract(h.y * 9.7), 3.0)) * step(1.0 - near * 0.5 * uPuff.w, fract(h.x * 17.3 + h.y * 5.1));
+      col = mix(col, line, aak(size_ - length(sp - centre), uRes.y) * step(0.0002, size_));
     }
   }
 
-  // Opening stroke: one loaded brush, left to right.
-  vec2 sa = uStrokeEnds.xy, sb = uStrokeEnds.zw;
-  vec2 dir = sb - sa;
-  float len = length(dir);
-  dir /= len;
-  vec2 sq = vec2(dot(sp - sa, dir), dot(sp - sa, vec2(-dir.y, dir.x)));
-  float s01 = sq.x / len;
-  float hair = N(vec2(sq.x * 0.2 + 0.1, sq.y * 1.3 + 0.4)).b;
-  float swell = 0.86 + 0.2 * sin(s01 * 4.4 + 0.9) + 0.3 * smoothstep(0.16, 0.02, s01);
-  float width = uStroke.y * swell * sqrt(clamp((s01 + 0.03 + (hair - 0.5) * 0.05) * 26.0, 0.0, 1.0));
-  float body = width - abs(sq.y + 0.01 * sin(s01 * 3.0)) + (N(vec2(sq.x * 0.5, 0.2)).r - 0.5) * 0.02 * step(0.002, width) - 0.001;
-  // The brush runs dry on the way: hairs part from the edges inwards.
-  float rim01 = abs(sq.y) / max(uStroke.y, 1e-3);
-  float dry = smoothstep(0.22, 1.05, s01) * 0.42 + rim01 * 0.12 + uStroke.z * 0.75;
-  float brush = aa(body) * aa(hair - 0.24 - dry) * aa(uStroke.x * 1.16 - s01 - (hair - 0.35) * 0.3);
-  col = mix(col, INK, brush * step(0.0001, uStroke.x));
+  // The first mark on the page: one loaded brush, left to right. It is the bar.
+  if (uDraw.y > 0.0 && uDraw.z < 1.0) {
+    vec2 dir = uStroke.zw - uStroke.xy;
+    float len = length(dir);
+    dir /= len;
+    vec2 sq = vec2(dot(sp - uStroke.xy, dir), dot(sp - uStroke.xy, vec2(-dir.y, dir.x)));
+    float s01 = sq.x / len;
+    float hair = N(vec2(sq.x * 0.2 + 0.1, sq.y * 1.3 + 0.4)).b;
+    float width = 0.024 * (0.86 + 0.2 * sin(s01 * 4.4 + 0.9) + 0.3 * smoothstep(0.16, 0.02, s01)) * sqrt(clamp((s01 + 0.03 + (hair - 0.5) * 0.05) * 26.0, 0.0, 1.0));
+    float dry = smoothstep(0.22, 1.05, s01) * 0.42 + abs(sq.y) / 0.024 * 0.12 + uDraw.z * 0.8;
+    float brush = aa(width - abs(sq.y + 0.008 * sin(s01 * 3.0)) - 0.001) * aa(hair - 0.24 - dry) * aa(uDraw.y * 1.16 - s01 - (hair - 0.35) * 0.3);
+    col = mix(col, INK, brush);
+  }
+  if (uPanel.z > 0.0) col = mix(col, line, rain(sp, 1.0));
 
-  // ---------------------------------------------------------------- figure
-  float solid = id >= 1 && id <= 11 ? 1.0 : 0.0;
-  vec3 pf = vec3(abs(p.x), p.yz);
-  vec3 nf = vec3(a.x * sign(p.x), a.yz);
+  // ---------------------------------------------------------------- him
+  float solid = body0 ? 1.0 : 0.0;
+  float out_ = side == 0 ? 1.0 : -1.0;
   vec3 origin = uHip, axis = uTorsoUp;
-  float bend = 2.2, weight = 0.0, freq = 1.0;
-  if (id == 2 || id == 3 || id == 4) { origin = uElbow; axis = uArmDown; }
-  else if (id == 5) { origin = uKnee; axis = uThighDown; }
-  else if (id == 6) { origin = uKnee; axis = uShankDown; }
-  else if (id == 7) { origin = vec3(0.0); axis = normalize(vec3(0.25, 0.25, 1.0)); weight = 0.4; }
-  else if (id == 8) { origin = uHead; axis = normalize(uHeadUp + uHeadFront * 0.5); weight = 0.42; }
-  else if (id == 9) { origin = uHead; axis = normalize(uHeadFront - uHeadUp * 0.3); weight = 0.5; }
-  else if (id >= 10) { origin = vec3(0.0); axis = vec3(1.0, 0.0, 0.0); bend = 0.0; }
-  float u = dot(pf - origin, axis);
+  float bend = 2.2, weight = 0.0;
+  // Bent over, the shirt rides up on his lap instead of hanging down between his thighs.
+  float ridden = 0.1 * smoothstep(0.1, 0.7, dot(uThigh[0] + uThigh[1], uTorsoFront) * 0.5);
+  if (id == SHIRT) {
+    vec3 q = torsoSpace(p);
+    if (q.y < hemLine(q.x) + ridden) id = SEAT;
+  }
+  bool skin = id == ARM || id == HAND || id == LEG || id == HEAD;
+  if (id == SLEEVE) { origin = uShoulder[side]; axis = uUpper[side]; }
+  else if (id == ARM) { origin = uElbow[side]; axis = dot(p - origin, uFore[side]) > 0.0 ? uFore[side] : uUpper[side]; }
+  else if (id == HAND) { origin = uHand[side]; axis = uHandDir[side]; }
+  else if (id == SHORTS) { origin = uHipJoint[side]; axis = uThigh[side]; }
+  else if (id == LEG) { origin = uKnee[side]; axis = dot(p - origin, uShank[side]) > 0.0 ? uShank[side] : uThigh[side]; }
+  else if (id == SHOE) { origin = uAnkle[side]; axis = normalize(uToe[side] + 0.3 * uSole[side]); }
+  else if (id == HEAD) { origin = uHead; axis = normalize(uHeadUp + uHeadFront * 0.5); }
+  else if (id == HAIR) { origin = uHead; axis = normalize(uHeadFront - uHeadUp * 0.3); }
+  else if (id == IRON) { origin = vec3(0.0); axis = p.y > uBar.x - 0.03 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0); bend = 0.0; }
+  else if (id == STEP) { origin = vec3(0.0); axis = normalize(vec3(0.2, 1.0, 0.0)); bend = 0.0; }
+  float u = dot(p - origin, axis);
 
   float key = dot(a.xyz, uLight);
-  float tone = smoothstep(-0.05, 0.85, key) * smoothstep(0.1, 0.55, b.y);
-  tone *= mix(0.35, 1.0, smoothstep(0.25, 0.8, b.z));
+  float tone = smoothstep(-0.05, 0.8, key) * smoothstep(0.1, 0.55, b.y);
+  tone *= mix(0.45, 1.0, smoothstep(0.2, 0.75, b.z));
   vec3 rimDir = normalize(uCamX * 0.78 + vec3(0.0, 0.42, 0.0) + uCamZ * 0.42);
-  float rim = smoothstep(0.5, 0.8, dot(a.xyz, rimDir)) * smoothstep(0.3, 0.6, b.z);
+  float rim = smoothstep(0.5, 0.8, dot(a.xyz, rimDir)) * smoothstep(0.3, 0.6, b.z) * mix(0.55, 1.0, night);
 
   vec3 base = PAPER;
-  if (id == 1) {
-    float along = dot(pf - uHip, uTorsoUp);
-    float belt = aa(0.052 - abs(along - 0.105));
-    base = mix(base, RED, belt);
-    float shorts = aa(0.055 - along);
-    weight = mix(0.0, 0.62, shorts);
-    if (nf.z > 0.0 || dot(nf, uTorsoFront) > 0.0) {
-      // Buckle and drawstring say which way he faces.
-      float bx = pf.x, by = along - 0.105;
-      float plate = max(bx - 0.034, abs(by) - 0.031);
-      base = mix(base, PAPER, aa(-plate));
-      weight = mix(weight, plate > -0.007 || (bx < 0.004 && by > -0.02) ? 1.5 : -1.0, aa(-plate) * belt);
-      float lace = abs(bx - 0.008 - 0.012 * sin(along * 24.0 + 1.0)) - 0.0028;
-      weight = mix(weight, -1.0, aa(-lace) * step(along, 0.052) * step(-0.045, along));
+  // Lines a hand would add: seams, folds, the face.
+  float drawn = 0.0, wiped = 0.0;
+  if (id == SHIRT) {
+    vec3 q = torsoSpace(p);
+    float ahead_ = dot(a.xyz, uTorsoFront), m = abs(q.x), up_ = q.y + 0.01 * sin(q.x * 40.0);
+    float stretch = uBuild.z * 12.0;
+    // Soft cloth: the front stays light, so chest and belly never read as cut muscle.
+    weight = -0.1 - 0.22 * smoothstep(0.2, 0.7, ahead_);
+    drawn = aak(0.0028 - abs(q.y - hemLine(q.x) - ridden - 0.012), ppm);
+    float collar = length(vec2(q.x, (q.z - 0.004) * 1.05));
+    float open_ = step(0.35, q.y);
+    base = mix(base, SKIN, aak(0.082 - collar, ppm) * open_);
+    drawn = max(drawn, aak(0.0034 - abs(collar - 0.082), ppm) * open_);
+    if (ahead_ > -0.1) {
+      // The cloth pulls from the armpits, and across the belly.
+      drawn = max(drawn, stroke(vec2(q.x, up_), vec2(0.142, 0.345), vec2(0.07, 0.25 - 0.03 * stretch), 0.0062, ppm));
+      drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.14, 0.35), vec2(0.06, 0.29 - 0.05 * stretch), 0.0062, ppm));
+      drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.146, 0.29), vec2(0.095, 0.21), 0.0052, ppm));
+      drawn = max(drawn, stroke(vec2(q.x, up_), vec2(0.158, 0.05), vec2(0.075, 0.018), 0.0056, ppm));
+      drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.158, 0.07), vec2(0.09, 0.03), 0.0056, ppm));
+      drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.15, 0.0), vec2(0.06, -0.026), 0.005, ppm));
+    } else {
+      drawn = max(drawn, stroke(vec2(m, up_), vec2(0.13, 0.34), vec2(0.04, 0.27), 0.006, ppm));
+      drawn = max(drawn, stroke(vec2(q.x, up_), vec2(0.14, 0.06), vec2(0.03, 0.015), 0.006, ppm));
+      drawn = max(drawn, stroke(vec2(-q.x, up_), vec2(0.13, 0.1), vec2(0.05, 0.03), 0.005, ppm));
     }
-  } else if (id == 5) {
-    weight = 0.62 * aa(0.232 - dot(pf - uHipJoint, uThighDown));
-  } else if (id == 7) {
-    float sole = aa(0.019 - p.y);
-    weight = mix(0.78, -1.0, sole);
-  } else if (id == 8) {
-    // The brow keeps the eyes black; only the planes that face the light survive.
-    vec3 v = pf - uHead;
-    float hy = dot(v, uHeadUp), hz = dot(v, uHeadFront);
-    float face = smoothstep(-0.03, 0.0, hz) * smoothstep(-0.12, -0.105, hy);
-    float socket = smoothstep(0.024, 0.016, abs(hy + 0.008)) * step(0.045, hz) * smoothstep(0.006, 0.014, pf.x);
-    float jaw = smoothstep(-0.052, -0.06, hy) * smoothstep(-0.1, -0.09, hy) * step(0.02, hz);
-    weight = mix(0.1, 0.08, face) + socket + jaw * 0.32;
-  } else if (id == 9) {
-    weight = 1.2;
-  } else if (id == 4) {
-    // Fingers.
-    vec2 k = vec2(pf.x - uGrip.x, p.y - uGrip.y);
-    float gap = abs(k.x - floor(k.x / 0.0225 + 0.5) * 0.0225);
-    weight = smoothstep(0.0032, 0.0014, gap) * step(k.y, 0.026) * step(abs(k.x), 0.034);
-    freq = 0.0;
+  } else if (id == SLEEVE) {
+    weight = -0.1;
+    drawn = aak(0.0028 - abs(u - SLEEVE_END + 0.014), ppm);
+  } else if (id == ARM || id == LEG) {
+    base = SKIN;
+    if (id == LEG && axis == uShank[side]) {
+      float sock = aak(u - 0.262, ppm);
+      base = mix(base, PAPER, sock);
+      drawn = aak(0.0026 - abs(u - 0.262), ppm);
+    }
+  } else if (id == HAND) {
+    base = SKIN;
+    vec3 h = handSpace(p, side, out_);
+    float gap = abs(h.x - floor(h.x / 0.021 + 0.5) * 0.021);
+    drawn = aak(0.0022 - gap, ppm) * step(abs(h.x), 0.034) * step(uBuild.y > 0.5 ? -0.012 : 0.024, h.y);
+  } else if (id == SEAT || id == SHORTS) {
+    weight = 0.56;
+    if (id == SHORTS) {
+      vec3 s = bone(p, origin, axis, uThighFront[side], out_);
+      // A stripe down the side says which way the leg points.
+      wiped = aak(0.0085 - abs(s.z + 0.004), ppm) * step(0.0, s.x);
+      wiped = max(wiped, aak(0.002 - abs(u - SHORTS_END + 0.02), ppm));
+    }
+  } else if (id == SHOE) {
+    vec3 s = shoeSpace(p, side, out_);
+    float sole = aak(0.023 - s.y, ppm);
+    weight = mix(0.58, -1.0, sole);
+    drawn = aak(0.0022 - abs(fract(s.z / 0.024) - 0.5) * 0.024, ppm) * step(s.y, 0.008) * step(0.45, -dot(a.xyz, uSole[side]));
+    wiped = aak(0.0026 - abs(fract((s.z - 0.02) / 0.022) - 0.5) * 0.022, ppm) * step(abs(s.x), 0.02) * step(0.02, s.z) * step(s.z, 0.09) * step(0.05, s.y);
+  } else if (id == HEAD) {
+    base = SKIN;
+    vec3 v = headSpace(p);
+    float mx = abs(v.x), grit = uFace.x, smile = uFace.y;
+    weight = -0.12 * smoothstep(0.0, 0.04, v.z);
+    if (v.z > 0.012 && v.y > -0.1) {
+      vec2 e = vec2(mx, v.y);
+      drawn = stroke(e, vec2(0.015, 0.031 - 0.011 * grit), vec2(0.052, 0.034 + 0.004 * grit), 0.0058, ppm);
+      drawn = max(drawn, stroke(e, vec2(0.02, 0.012 - 0.004 * grit), vec2(0.048, 0.008 + 0.002 * grit), 0.004, ppm));
+      drawn = max(drawn, aak(0.0068 * (1.0 - smoothstep(0.3, 0.6, grit)) - length(e - vec2(0.033, 0.0065)), ppm));
+      drawn = max(drawn, stroke(vec2(-v.x * out_, v.y), vec2(-0.006, -0.036), vec2(0.014, -0.032), 0.0036, ppm));
+      float bow = -0.064 + smile * 9.0 * mx * mx - grit * 4.0 * mx * mx;
+      float wide_ = 0.021 + 0.005 * smile + 0.004 * grit;
+      drawn = max(drawn, aak(0.0021 + 0.0055 * grit * (1.0 - pow(mx / wide_, 2.0)) - abs(v.y - bow), ppm) * step(mx, wide_));
+      wiped = aak(0.0036 * (1.0 - pow(mx / (wide_ * 0.85), 2.0)) - abs(v.y - bow), ppm) * step(mx, wide_ * 0.85) * smoothstep(0.5, 0.8, grit);
+    }
+  } else if (id == HAIR) {
+    weight = 1.5;
+    vec3 h = headSpace(p);
+    // A few strands catch the light.
+    float strand = abs(fract((h.x + h.y * 0.35) / 0.021) - 0.5) * 0.021;
+    wiped = aak(0.0024 - strand, ppm) * step(0.5, N(vec2(h.x * 3.0, 0.4)).a) * smoothstep(0.55, 0.62, key) * step(0.045, h.y);
+  } else if (id == IRON) {
+    weight = mix(0.42, -0.25, night);
+  } else if (id == STEP) {
+    weight = -0.05;
   }
 
-  // Plates: brushed bands across the rims, turned rings on the faces.
-  float ringInk = 0.0, isFace = 0.0;
-  if (id == 11) {
-    vec2 q = vec2(p.z - uGrip.z, p.y - uGrip.y + uBar.x * 0.62);
-    float r = length(q), turn = atan(q.y, q.x);
-    isFace = step(0.6, abs(nf.x)) * step(0.06, r);
-    float glint = 0.5 + 0.5 * cos(2.0 * (turn - 2.3 + uLight.x * 0.6));
-    // Seen at a slant, so thin rings need the true width of a pixel across them.
-    float w = 0.0085 * glint * glint * glint, k = 1.0 / max(fwidth(r), 1e-5);
-    ringInk = max(max(aak(w - abs(r - 0.285), k), aak(w * 0.8 - abs(r - 0.236), k)), max(aak(w * 0.9 - abs(r - 0.125), k), aak(w * 0.6 - abs(r - 0.1), k))) * step(1.6 / k, w);
-    u = turn * 0.31;
-    freq = 0.8;
-    weight = 0.4 + 1.4 * (1.0 - b.z);
-  }
-
-  float stripe = u / uPen.x * freq + dot(nf, axis) * bend;
+  float stripe = u / uPen.x + dot(a.xyz, axis) * bend;
   float saw = abs(fract(stripe) - 0.5) * 2.0;
   // Where strokes would fall closer than the pen is wide, the inker fills in.
   float crowded = step(0.27, fwidth(stripe));
-  float patch_ = N(pf.xy * 0.55 + pf.z * 0.4).r;
-  float feather = mix(0.18, 0.95, smoothstep(0.36, 0.62, patch_));
-  float darkness = 1.0 - max(tone, rim * 0.96) + weight + uPen.z * 0.1;
-  if (base.g < 0.1) { darkness = darkness * 0.62 - 0.1; feather = 0.25; }
+  float patch_ = N(vec2(u, dot(p - origin, uCamX)) * 0.55 + float(id) * 0.13).r;
+  float feather = id == IRON ? 0.0 : mix(0.18, 0.95, smoothstep(0.36, 0.62, patch_));
+  float darkness = 1.0 - max(tone, rim * 0.96) + weight + uPen.z * 0.06;
+  // A white shirt stays white however he bends: only the edges that turn from the eye take ink.
+  if (id == SHIRT || id == SLEEVE) darkness = min(darkness, mix(id == SLEEVE ? 0.2 : 0.8, -0.12, smoothstep(0.3, 0.72, dot(a.xyz, -rd))));
   float e = darkness - 0.5 - feather * (saw - 0.5) + (wob.g - 0.5) * 0.25;
-  float black = mix(aa(e), aa(darkness - 0.5), crowded);
-  vec3 body3 = mix(base, INK, black);
-  body3 = mix(body3, mix(INK, PAPER, ringInk), isFace);
-
-  // Strain: red ink creeps up the vessels, starting at the grip.
-  float across = dot(pf - origin, normalize(cross(axis, uCamZ)));
-  float path = u * 34.0 + float(id) * 1.7;
-  float v1 = abs(across - 0.013 - 0.011 * sin(path) - 0.004 * sin(path * 2.7));
-  float v2 = abs(across + 0.016 - 0.012 * sin(path * 0.8 + 2.0) - 0.003 * sin(path * 3.1));
-  float v3 = abs(across - 0.002 - 0.02 * sin(path * 0.55 + 4.0));
-  float reached = smoothstep(0.0, 0.25, (uPen.z - 0.45) * 2.2 - length(pf - uGrip) * 1.0);
-  float thick = 0.0034 * reached * (0.6 + 0.6 * wob.r);
-  float skin = (id == 8 ? 0.0 : id == 1 ? step(0.3, u) : id >= 2 && id <= 6 ? 1.0 : 0.0) * step(weight, 0.05);
-  float vein = max(aak(thick - v1, 1.0 / mpp), max(aak(thick * 0.8 - v2, 1.0 / mpp), aak(thick * 0.55 - v3, 1.0 / mpp)));
-  body3 = mix(body3, RED, vein * skin * step(0.01, reached) * step(0.32, dot(a.xyz, -rd)));
+  // The strokes jump at the knee and the elbow; no gradient to go by there.
+  bool joint = (id == ARM && abs(dot(p - origin, uFore[side])) < 2.0 * mpp) || (id == LEG && abs(dot(p - origin, uShank[side])) < 2.0 * mpp);
+  float black = joint ? step(0.0, e) : mix(aa(e), aa(darkness - 0.5), crowded);
+  vec3 body3 = mix(base, skin ? SHADE : INK, black);
+  // On skin the first shadow is brown, and only the deepest one is ink. Never on the face: ink there reads as a beard.
+  float deep = id == HAND ? 0.62 : 0.5;
+  if (skin && id != HEAD) body3 = mix(body3, INK, joint ? step(deep, e) : mix(aa(e - deep), aa(darkness - 0.5 - deep), crowded));
+  body3 = mix(body3, PAPER, wiped);
+  body3 = mix(body3, INK, drawn);
 
   // Contours. Outside: angular distance to the form in front. Inside: how far the surface has turned away.
   float facing = max(dot(a.xyz, -rd), 0.0);
-  float inside = facing * facing * (id >= 10 ? 0.012 : 0.03) / mpp;
+  float inside = facing * facing * (id == IRON ? 0.012 : 0.03) / mpp;
   float outside = b.x * uLens.x * uRes.y * 0.5;
-  float side = smoothstep(0.35, -0.5, key);
-  float pen = uPen.y * mix(0.55, 1.5, max(side, smoothstep(0.45, 0.7, wob2.r)));
+  float shaded = smoothstep(0.35, -0.5, key);
+  float pen = uPen.y * mix(0.55, 1.5, max(shaded, smoothstep(0.45, 0.7, wob2.r)));
   // Contours swell on the side away from the light, the white separation on the side facing it.
   vec2 away2 = vec2(dFdx(b.x), dFdy(b.x)) + 1e-7;
   float lee = dot(normalize(away2), normalize(vec2(dot(uLight, uCamX), dot(uLight, uCamY))));
-  float gutter = uPen.y * mix(0.25, 1.15, smoothstep(-0.7, 0.3, lee));
-  // The jaw melts into the shadow it throws on the chest.
-  gutter *= smoothstep(0.16, 0.24, length(pf - uHead));
-  if (solid < 0.5) gutter = uPen.y * 1.1 * smoothstep(0.35, 0.75, uStory.x);
+  float gutter = uPen.y * mix(0.1, 0.9, smoothstep(-0.7, 0.3, lee));
+  gutter *= smoothstep(0.16, 0.24, length(p - uHead));
+  if (!body0) gutter = uPen.y * mix(0.0, 1.05, night);
   // Broad surfaces turn slowly, so sharpen by the real gradient or the edge greys out.
-  float turnedAway = pen * (id >= 10 ? 0.55 : 0.8) - inside;
-  float inner = clamp(turnedAway / clamp(fwidth(turnedAway), 0.004, 1.0) + 0.5, 0.0, 1.0) * solid;
+  // A sleeve seen along the arm is all edge, and would fill up.
+  float turnedAway = pen * (id == IRON ? 0.55 : id == SLEEVE ? 0.4 : 0.8) - inside;
+  // Flat faces turn away all at once, so they have no such line.
+  bool flat_ = id == STEP || (id == IRON && p.y < 0.08);
+  float inner = flat_ ? 0.0 : clamp(turnedAway / clamp(fwidth(turnedAway), 0.004, 1.0) + 0.5, 0.0, 1.0) * solid;
   float outer = clamp(pen * 0.9 - outside + 0.5, 0.0, 1.0);
   float halo = clamp(pen * 0.9 + gutter - outside + 0.5, 0.0, 1.0);
-  if (id == 11) { outer = 0.0; halo = 0.0; }
-  float rimLine = 1.0 - smoothstep(0.2, 0.6, rim);
+  float rimLine = 1.0 - smoothstep(0.2, 0.6, rim) * night;
 
-  // Draw-in: contours run ahead of the blacks, outwards from the bar.
-  float away = length(pf.yz - uGrip.yz) + max(0.0, abs(p.x) - 1.0) * 0.4 + (wob.r - 0.5) * 0.35;
-  bool iron = id >= 10;
-  float lineIn = iron ? 1.0 : aa(draw * 1.9 - away);
-  float fillIn = iron ? 1.0 : aa(draw * 1.75 - 0.28 - away);
-
+  // Draw-in: contours run ahead of the blacks, down from the bar.
+  float away = max(uBar.x - p.y, 0.0) * 0.75 + (wob.r - 0.5) * 0.35;
+  float lineIn = aa(draw * 2.6 - away);
+  float fillIn = aa(draw * 2.4 - 0.35 - away);
   vec3 onBody = mix(ground, body3, fillIn);
   onBody = mix(onBody, INK, inner * rimLine * lineIn);
   col = mix(col, onBody, solid * max(fillIn, lineIn));
-  float present = max(uBar.z, uBar.w);
-  col = mix(col, PAPER, halo * present * (id >= 1 && id <= 11 ? fillIn : 1.0));
-  col = mix(col, INK, outer * present * mix(lineIn, 1.0, 1.0 - solid));
+  float begun = step(0.001, draw);
+  col = mix(col, PAPER, halo * begun * (body0 ? fillIn : 1.0));
+  col = mix(col, INK, outer * begun * (body0 ? lineIn : 1.0));
 
-  // ---------------------------------------------------------------- on top
-  // Chalk.
-  if (uDust.w > 0.001) {
-    for (int k = 0; k < 2; k++) {
-      float g = 0.016 + 0.017 * float(k);
-      vec2 q = sp + vec2(0.0, uDust.z * (0.6 + 0.5 * float(k)));
-      vec2 c = floor(q / g);
-      vec2 h = hash2(c + 40.0 * float(k));
-      vec2 centre = (c + 0.2 + 0.6 * h) * g;
-      float near = smoothstep(0.34, 0.02, length((centre - vec2(0.0, uDust.z * (0.6 + 0.5 * float(k))) - uDust.xy) * vec2(0.75, 1.0)));
-      float size = g * 0.15 * pow(fract(h.x * 7.3), 2.0) * step(1.0 - near * uDust.w * 0.6, h.y);
-      col = mix(col, PAPER, aak(size - length(q - centre), uRes.y) * step(0.0004, size));
-    }
+  if (uPanel.z > 0.0) col = mix(col, PAPER, rain(sp, 0.0));
+
+  float alpha = 1.0;
+  if (framed) {
+    col = mix(col, line, aak(uPanel.y - inside_, uRes.y));
+    alpha = aak(inside_, uRes.y);
   }
-
-  col = mix(col, mix(PAPER, RED, bloody), drops);
-
-  for (int i = 0; i < 3; i++) {
-    vec4 s = uBlots[i];
-    if (s.z < 0.0) continue;
-    float grow = 1.0 - exp(-s.z * 16.0);
-    float gone = smoothstep(1.4, 2.6, s.z);
-    float m = blot(sp - s.xy, 0.05 * uRange.x * grow, s.w) * aa(1.02 - gone * 1.4 - (1.0 - N(sp * 2.0).g) * step(0.001, gone));
-    col = mix(col, i == 1 ? RED : line, m);
-  }
-
-  // The flood: black rises from the bottom behind a white crest.
-  if (uStory.w > 0.0001) {
-    float q = uStory.w;
-    // Runs of ink climb ahead of the level.
-    float base2 = -0.62 + q * 1.3 + 0.05 * sin(sp.x * 2.3 + 1.0) + 0.02 * sin(sp.x * 6.1 + 4.0);
-    float d = sp.y - base2;
-    for (int k = 0; k < 3; k++) {
-      float cellX = floor(sp.x / 0.062) + float(k) - 1.0;
-      vec2 h2 = hash2(vec2(cellX, 17.0));
-      float r = mix(0.005, 0.02, h2.y * h2.y);
-      float top = base2 + 0.03 + 0.26 * pow(h2.x, 5.0) * smoothstep(0.0, 0.35, q);
-      float x0 = (cellX + 0.3 + 0.4 * h2.y) * 0.062;
-      float dc = length(vec2(sp.x - x0, max(sp.y - top, 0.0))) - r;
-      float hk = max(0.055 - abs(d - dc), 0.0) / 0.055;
-      d = min(d, dc) - hk * hk * 0.055 * 0.25;
-    }
-    float level = -d + (wob.g - 0.5) * 0.004;
-    float lip = 0.0045 + 0.009 * smoothstep(0.35, 0.65, wob2.r);
-    // Beads thrown off the crest.
-    float g = sp.x * 20.0;
-    vec2 h4 = hash2(vec2(floor(g), 3.0));
-    float bead = aak(0.0085 * h4.x * h4.x - length(vec2((fract(g) - 0.5) / 20.0, level + 0.03 + 0.07 * h4.y)), uRes.y) * step(0.3, h4.x);
-    col = mix(col, PAPER, max(aa(level + lip), bead) * (1.0 - step(0.999, q)));
-    col = mix(col, INK, aa(level));
-  }
-
-  outColor = vec4(toSRGB(clamp(col, 0.0, 1.0)), 1.0);
+  outColor = vec4(toSRGB(clamp(col, 0.0, 1.0)), alpha);
 }
 `;

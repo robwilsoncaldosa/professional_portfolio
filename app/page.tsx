@@ -2,8 +2,8 @@ import SiteHeader from './_components/pro/SiteHeader';
 import Hero from './_components/pro/Hero';
 import Work from './_components/pro/Work';
 import Approach from './_components/pro/Approach';
-import Career from './_components/pro/Career';
-import Stack from './_components/pro/Stack';
+import Experience from './_components/pro/Experience';
+import Skills from './_components/pro/Skills';
 import Proof from './_components/pro/Proof';
 import Contact from './_components/pro/Contact';
 import { CERTIFICATIONS } from '@/config/certification-data.config';
@@ -37,10 +37,10 @@ export default function Home() {
       <SiteHeader />
       <main id="content">
         <Hero />
+        <Experience />
         <Work />
-        <Career />
+        <Skills />
         <Approach />
-        <Stack />
         <Proof />
       </main>
       <Contact />

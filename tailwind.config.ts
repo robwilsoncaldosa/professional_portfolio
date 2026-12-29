@@ -6,11 +6,12 @@ export default {
   theme: {
     extend: {
       colors: {
-        field: "var(--field)",
+        paper: "var(--paper)",
+        tint: "var(--tint)",
         ink: "var(--ink)",
-        bone: "var(--bone)",
         ash: "var(--ash)",
         seam: "var(--seam)",
+        accent: "var(--accent)",
         signal: "#ff1f3d",
         /** Signal red dark enough to carry small white text (4.9:1). */
         "signal-deep": "#e0102c",
@@ -22,7 +23,7 @@ export default {
   },
   plugins: [
     // Hero only: portrait beside the text instead of above it. `BESIDE_TEXT`
-    // in lib/hero/relief.ts must say the same.
+    // in lib/pins/portrait.ts must say the same.
     plugin(({ addVariant }) => addVariant("side", "@media (orientation: landscape) and (min-width: 700px)")),
   ],
 } satisfies Config;
