@@ -58,7 +58,9 @@ export default function TitleSequence({
     try {
       seen = sessionStorage.getItem(INTRO_KEY) === '1';
     } catch {}
-    if ((seen && !forced) || window.scrollY > 40 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // A link to one part of the page goes straight there. Do not look at
+    // scrollY: coming from the home page it is still that page's position.
+    if ((seen && !forced) || location.hash || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- only the browser knows whether it was seen
       setPhase('gone');
       return;
