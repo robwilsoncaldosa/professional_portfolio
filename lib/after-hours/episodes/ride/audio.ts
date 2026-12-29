@@ -28,7 +28,7 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 export function createRideAudio(context: AudioContext, out: AudioNode, read: () => RideSound): EpisodeAudio {
   const sampler = createSampler(context, out);
-  const music = sampler.loop('ride-music');
+  const music = sampler.loop('ride-music', 0);
   const engine = sampler.loop('ride-engine', 0);
   const wind = sampler.loop('ride-wind');
   const sea = sampler.loop('ride-sea');
@@ -72,7 +72,7 @@ export function createRideAudio(context: AudioContext, out: AudioNode, read: () 
       wind.level(level * near * 0.32 * Math.min(pace, 1.3) ** 1.6, 0.5);
       sea.level(level * near * s.water * 0.30, 1.0);
       port.level(level * s.port * 0.38, 0.8);
-      music.level(level * mix(0.36, 0.5, 1 - s.port) * mix(1, 0.7, s.gone), 1.2);
+      music.level(level * mix(0.42, 0.54, 1 - s.port) * mix(1, 0.7, s.gone), 1.2);
     },
     dispose: () => sampler.dispose(),
   };

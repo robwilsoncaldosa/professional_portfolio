@@ -7,7 +7,7 @@ export function createEndingSound(context: AudioContext, out: AudioNode, mood: M
   const sampler = createSampler(context, out);
   const bed = sampler.loop('show-bed', 0);
   const breath = sampler.loop('dog-breath', 0.25);
-  bed.tone(700);
+  bed.tone(1600);
   void sampler.preload('dog-bark', 'dog-tail', 'play-torch');
   let count = 0;
 
@@ -20,7 +20,7 @@ export function createEndingSound(context: AudioContext, out: AudioNode, mood: M
       else sampler.shot('dog-tail', { gain: (noise === 'land' ? 0.6 : 0.5) * strength, rate: noise === 'land' ? 0.7 : vary, pan: -0.45 });
     },
     update(frame: Frame, level) {
-      bed.level(0.10 * level * frame.enter, 0.8);
+      bed.level(0.24 * level * frame.enter, 0.8);
       breath.level(level * (0.05 * frame.enter + 0.45 * mood.pant), 0.25);
     },
     dispose: () => sampler.dispose(),

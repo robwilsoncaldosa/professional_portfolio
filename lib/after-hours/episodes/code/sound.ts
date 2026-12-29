@@ -11,8 +11,6 @@ export interface Heard {
   rise: boolean;
   /** How much of an idea stands in the city, 0..1. */
   out: number;
-  /** Seconds into the music, so that his typing falls on the beat. Null while there is none. */
-  position: number | null;
 }
 
 const KEYS: SoundName[] = ['code-key-1', 'code-key-2', 'code-key-3', 'code-key-4', 'code-key-5', 'code-key-6'];
@@ -30,25 +28,21 @@ export function createSound(context: AudioContext, out: AudioNode, heard: Heard)
   wipe();
 
   return {
-    update(frame, level) {
-      heard.position = level > 0 ? music.position() : null;
-      // The groove opens up when an idea stands in the city.
-      music.level(0.4 + heard.out * 0.14, 0.8);
+    update() {
+      // The music opens up when an idea stands in the city.
+      music.level(0.52 + heard.out * 0.1, 0.8);
       music.tone(3800 + heard.out * heard.out * 14000);
       room.level(0.32 - heard.out * 0.1, 1.2);
       if (heard.key > 0) {
-        // Never the same key twice in a row: real keyboards do not repeat themselves.
+        // Under the music, a visitor's own key a little above his. Never the same one twice in a row: real keyboards do not repeat themselves.
         last = (last + 1 + Math.floor(Math.random() * (KEYS.length - 1))) % KEYS.length;
-        sampler.shot(KEYS[last], { gain: 0.2 + heard.key * 0.55, rate: 0.94 + Math.random() * 0.12, pan: (Math.random() - 0.5) * 0.5 });
+        sampler.shot(KEYS[last], { gain: 0.67 * heard.key ** 1.6, rate: 0.94 + Math.random() * 0.12, pan: (Math.random() - 0.5) * 0.5 });
       }
-      if (heard.enter) sampler.shot('code-enter', { gain: heard.rise ? 0.75 : 0.45, pan: 0.2 });
-      if (heard.rise) sampler.shot('code-rise', { gain: 0.7 });
-      if (heard.done) sampler.shot('code-done', { gain: 0.45 });
+      if (heard.enter) sampler.shot('code-enter', { gain: heard.rise ? 0.36 : 0.2, pan: 0.2 });
+      if (heard.rise) sampler.shot('code-rise', { gain: 0.5 });
+      if (heard.done) sampler.shot('code-done', { gain: 0.3 });
       wipe();
     },
-    dispose() {
-      heard.position = null;
-      sampler.dispose();
-    },
+    dispose: () => sampler.dispose(),
   };
 }

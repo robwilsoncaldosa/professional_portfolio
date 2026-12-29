@@ -131,13 +131,9 @@ export const createOpeningEpisode: EpisodeFactory = ({ renderer, quality, reduce
   });
 
   let tell: Tell | null = null;
-  let clock: (() => number | null) | null = null;
   const reels = new Reels((...event) => tell?.(...event));
   let aspect = 1;
   let beat = 0;
-  /** Without music the page's clock counts the beats, from this moment on. */
-  let since = 0;
-  let followed = false;
   const lampAim = new Vector2(-0.85, 0.75);
   const lampWay = lampAim.clone();
   const lampSpot = new Vector2();
@@ -172,20 +168,10 @@ export const createOpeningEpisode: EpisodeFactory = ({ renderer, quality, reduce
 
   const update = (frame: Frame) => {
     const { progress, leave, pointer, dt } = frame;
-    const music = clock?.() ?? null;
-    if (music === null) beat = (frame.time - since) * 2;
-    else {
-      // The loop starts over every sixteen seconds; the count goes on.
-      const ahead = ((((music * 2 - beat) % LOOP) + LOOP + 2) % LOOP) - 2;
-      const started = !followed;
-      beat += started ? ahead : Math.max(0, ahead);
-      since = frame.time - beat / 2;
-      if (started) reels.gather(beat);
-    }
-    followed = music !== null;
+    beat = frame.time * 2;
     reels.update(beat, dt, !reducedMotion && leave === 0);
 
-    // Slowly in and out over the length of the music, so that the picture never stands quite still.
+    // Slowly in and out over the length of the show, so that the picture never stands quite still.
     place(progress, reducedMotion ? 0 : 1 - Math.cos((beat / LOOP) * Math.PI * 2));
     const { x, y, d } = eyes;
     const unit = d / 100;
@@ -315,11 +301,10 @@ export const createOpeningEpisode: EpisodeFactory = ({ renderer, quality, reduce
     audio(context, out) {
       const sound = createOpeningSound(context, out);
       tell = sound.tell;
-      clock = sound.clock;
       return {
         update: sound.update,
         dispose() {
-          tell = clock = null;
+          tell = null;
           sound.dispose();
         },
       };

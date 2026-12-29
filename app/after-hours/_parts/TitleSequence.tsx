@@ -102,6 +102,8 @@ export default function TitleSequence({
       if (phase === 'playing' && !awake && t >= CUE.open - 250) {
         awake = true;
         onRest(null);
+        // Its music comes in under the last notes of the film.
+        if (heard.current) onStart();
       }
       if (phase === 'gate') time = [clock().digits, clock(1).digits];
       drawFilm({ ctx, width, height, family, time }, phase === 'gate' ? (t % 1000) * 0.5 : t);
@@ -109,7 +111,7 @@ export default function TitleSequence({
     };
     tick(began);
     return () => cancelAnimationFrame(frame);
-  }, [phase, finish, onRest]);
+  }, [phase, finish, onRest, onStart]);
 
   const play = (withSound: boolean) => {
     heard.current = withSound;

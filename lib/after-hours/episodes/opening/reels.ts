@@ -6,7 +6,7 @@ import { BANDS } from './paper';
 
 const ROB = 0, CODER = 1, WARRIOR = 2, RIDER = 3, LIFTER = 4;
 const FACES = 5;
-/** Length of the show in beats: the same sixteen seconds as the music. */
+/** Length of the show in beats: sixteen seconds. */
 export const LOOP = 32;
 
 interface Move {
@@ -70,7 +70,7 @@ interface Reel {
   age: number;
 }
 
-export type Tell = (event: 'roll' | 'lock', band: number, pressed: boolean) => void;
+export type Tell = (band: number, pressed: boolean) => void;
 
 /** In beats. One side takes 0.7 seconds, two take 0.85. */
 const rollTime = (sides: number) => 1.1 + sides * 0.3;
@@ -136,14 +136,6 @@ export class Reels {
     this.hold = first + BANDS * 0.5;
   }
 
-  /** The music has just started, somewhere else in the count: all bands come home to Rob on its first beats. */
-  gather(beat: number) {
-    this.last = beat;
-    const first = Math.ceil(beat + 1.3);
-    for (let band = 0; band < BANDS; band++) this.roll(band, this.near(band, ROB), first + (band % 3) * 0.5);
-    this.hold = first + 1.5;
-  }
-
   /** `running` is false while the scene leaves: whatever rolls still settles, nothing new starts. */
   update(beat: number, dt: number, running: boolean) {
     if (running && beat > this.hold) {
@@ -163,20 +155,18 @@ export class Reels {
       const swell = reel.age / 0.06;
       reel.hit = swell * Math.exp(1 - swell);
       if (!reel.rolling) continue;
-      const before = Math.floor(reel.turn * 2);
       const length = reel.end - reel.start;
       const t = clamp((beat - reel.start) / length);
       const { push } = reel;
       // Keeps the speed it had, however it was interrupted, and comes to rest at the end.
       reel.turn = reel.from + push * length * t * (1 - t * t * (6 - 8 * t + 3 * t * t)) + (reel.to - reel.from) * glide(t);
       reel.speed = push * (1 - t * t * (18 - 32 * t + 15 * t * t)) + ((reel.to - reel.from) / length) * 30 * t * t * (1 - t) * (1 - t);
-      if (Math.floor(reel.turn * 2) !== before) this.tell('roll', band, beat < this.hold);
       if (t < 1) continue;
       reel.turn = reel.to = reel.to % FACES;
       reel.speed = 0;
       reel.rolling = false;
       reel.age = 0;
-      this.tell('lock', band, beat < this.hold);
+      this.tell(band, beat < this.hold);
     }
   }
 }

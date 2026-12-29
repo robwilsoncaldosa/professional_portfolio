@@ -6,7 +6,7 @@ const PATH = '/after-hours/audio/';
 
 /** Every recording by name. The files are `<name>.mp3` in public/after-hours/audio. */
 export type SoundName =
-  | 'show-sting' | 'show-bed' | 'show-roll' | 'show-lock' | 'show-cut'
+  | 'show-sting' | 'show-bed' | 'show-lock' | 'show-cut'
   | 'meet-dots' | 'meet-screen' | 'meet-light' | 'meet-bar' | 'meet-eyes'
   | 'code-music' | 'code-room' | 'code-key-1' | 'code-key-2' | 'code-key-3' | 'code-key-4' | 'code-key-5' | 'code-key-6' | 'code-enter' | 'code-done' | 'code-rise'
   | 'play-bagani' | 'play-trash' | 'play-balay' | 'play-send' | 'play-clash-1' | 'play-clash-2' | 'play-clash-3'
@@ -15,8 +15,8 @@ export type SoundName =
   | 'lift-music' | 'lift-music-high' | 'lift-heart' | 'lift-in' | 'lift-out' | 'lift-effort' | 'lift-bar' | 'lift-land' | 'lift-done' | 'lift-room' | 'lift-snap'
   | 'dog-bark' | 'dog-breath' | 'dog-tail';
 
-/** Loops with a beat, in seconds. Browsers disagree by a few hundredths about how long an mp3 is, and that would trip the rhythm. */
-const PERIOD: Partial<Record<SoundName, number>> = { 'show-bed': 16, 'code-music': 38.4, 'lift-heart': 8.28 };
+/** Loops that were joined end to start, in seconds. Browsers disagree by a few hundredths about how long an mp3 is, and that would trip the music. */
+const PERIOD: Partial<Record<SoundName, number>> = { 'show-bed': 37.2, 'code-music': 37.47, 'ride-music': 41.4, 'lift-heart': 8.28 };
 
 /** What is unpacked at the moment. A minute of music takes 20 MB, so each recording goes when its last sampler does. */
 const shelves = new WeakMap<BaseAudioContext, Map<SoundName, { buffer: Promise<AudioBuffer | null>; users: number }>>();
@@ -41,8 +41,6 @@ export interface Loop {
   rate(value: number): void;
   /** Low-pass in Hz, for sounds behind a wall or far away. */
   tone(hz: number): void;
-  /** Seconds into the recording that are being heard now, or null before it plays. Only for `loop(name, 0)` at its own speed. */
-  position(): number | null;
 }
 
 export interface Shot {
@@ -57,7 +55,7 @@ export interface Shot {
 export interface Sampler {
   /**
    * Starts silent; call `level`. Loops overlap themselves, so the file needs no perfect seam.
-   * Pass 0 for a sound whose `rate` changes (an engine): it then repeats without a gap at any speed.
+   * Pass 0 for a sound whose end was joined to its start (music in `PERIOD`, an engine): it then repeats without a gap at any speed.
    */
   loop(name: SoundName, overlap?: number): Loop;
   shot(name: SoundName, options?: Shot): void;
@@ -110,7 +108,6 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
       nodes.push(filter, gain);
       let rate = 1;
       let current: AudioBufferSourceNode[] = [];
-      let round: { began: number; length: number } | null = null;
 
       void load(name).then((buffer) => {
         if (!buffer || gone) return;
@@ -120,7 +117,6 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
           source.loopStart = 0.06; // skips the silence mp3 adds at both ends
           const period = PERIOD[name];
           source.loopEnd = period ? source.loopStart + period : buffer.duration - 0.06;
-          round = { began: context.currentTime, length: source.loopEnd - source.loopStart };
           current = [source];
           return;
         }
@@ -154,7 +150,6 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
           for (const source of current) source.playbackRate.setTargetAtTime(value, context.currentTime, 0.08);
         },
         tone: (hz) => filter.frequency.setTargetAtTime(hz, context.currentTime, 0.1),
-        position: () => (round ? Math.max(0, context.currentTime - (context.outputLatency || 0) - round.began) % round.length : null),
       };
     },
 

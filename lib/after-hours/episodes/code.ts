@@ -170,7 +170,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
 
   let pages: Pages | null = null, pagesFor = 0;
   const look: Look = { focus: 5, blur: 1, film: 1, calm: 0, next: null, arrived: 0, time: 0 };
-  const heard: Heard = { key: 0, enter: false, done: false, rise: false, out: 0, position: null };
+  const heard: Heard = { key: 0, enter: false, done: false, rise: false, out: 0 };
   const hand: Hand = { x: 0, z: 0, weight: 0 };
   let pointerX = 0, pointerY = 0, moved = 0;
   /** How far the focus is drawn toward an idea. */
@@ -503,9 +503,8 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       const free = reducedMotion ? 0 : ramp(0.7, 1, enter) * (1 - ramp(0, 0.3, leave));
       aim(camera, view, aspect, (pointer.x * 0.16 + Math.sin(time * 0.23) * 0.03) * free, (pointer.y * 0.08 + Math.sin(time * 0.19 + 1) * 0.02) * free);
 
-      // His hands keep the beat of the music when there is music.
       clock += dt;
-      const step = Math.floor((heard.position ?? clock) / STROKE);
+      const step = Math.floor(clock / STROKE);
       if (step !== lastStroke && dt > 0 && enter > 0.8) stroke(step, heard.out > 0 && snippet !== 'press' && snippet !== 'spring');
       lastStroke = step;
       if (guestLeft > 0 && (guestLeft -= dt) <= 0) {

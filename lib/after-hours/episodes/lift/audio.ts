@@ -18,8 +18,8 @@ export interface Effort {
 }
 
 /**
- * The dream has a piano and then drums, more of both than a man's training
- * deserves. The tear stops all of it. Awake there is a room, a clock, his
+ * The dream has a piano and then low strings, more of both than a man's
+ * training deserves. The tear stops all of it. Awake there is a room, his
  * breath, and very little piano once he is on his feet.
  */
 export function createLiftAudio(context: AudioContext, out: AudioNode, him: Effort): EpisodeAudio {

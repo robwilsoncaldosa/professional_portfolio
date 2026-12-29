@@ -155,7 +155,7 @@ export default function Show() {
     const context = (audio.current ??= new AudioContext());
     void context.resume();
     const ahead = createSampler(context, context.destination);
-    void ahead.preload('show-bed', 'show-roll', 'show-lock');
+    void ahead.preload('show-bed', 'show-lock');
     return context;
   }, []);
   const startShow = useCallback(() => void turnSound(true), [turnSound]);
