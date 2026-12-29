@@ -5,80 +5,93 @@ import SectionHead from './SectionHead';
 
 type Featured = (typeof FEATURED_PROJECTS)[number];
 
-/** Same height for both pictures of a row, whatever is in them. */
 function Shots({ project }: { project: Featured }) {
   const phones = project.shots.every((shot) => shot.height > shot.width);
-  const [main] = project.shots;
-  return (
-    <div className="shot uncover h-[clamp(14rem,58vw,24rem)] overflow-hidden rounded-xl bg-tint lg:h-[clamp(20rem,29vw,30rem)]">
-      {phones ? (
-        <div className="flex h-full items-start justify-center gap-[7%] pt-[7%]">
+  if (phones) {
+    return (
+      <div className="uncover overflow-hidden rounded-xl bg-tint">
+        <div className="flex items-start justify-center gap-[6%] px-[8%] pt-[8%]">
           {project.shots.map((shot, index) => (
-            <Image key={shot.src} {...shot} alt={shot.alt} sizes="(min-width: 1024px) 18vw, 40vw" className={`h-auto w-[36%] rounded-t-[1.1rem] ${index ? 'mt-[9%]' : ''}`} />
+            <Image
+              key={shot.src}
+              {...shot}
+              alt={shot.alt}
+              sizes="(min-width: 1024px) 24vw, 40vw"
+              className={`aspect-[39/56] w-[38%] rounded-t-[1.2rem] object-cover object-top ${index ? 'mt-[8%]' : ''}`}
+            />
           ))}
         </div>
-      ) : (
-        <Image {...main} alt={main.alt} sizes="(min-width: 1024px) 58vw, 100vw" className="h-full w-full object-cover object-left-top" />
+      </div>
+    );
+  }
+  const [main, second] = project.shots;
+  return (
+    <div className="relative">
+      <div className="uncover overflow-hidden rounded-xl">
+        <Image {...main} alt={main.alt} sizes="(min-width: 1024px) 60vw, 100vw" className="h-auto w-full" />
+      </div>
+      {second && (
+        <Image
+          {...second}
+          alt={second.alt}
+          sizes="(min-width: 1024px) 30vw, 56vw"
+          className="absolute -bottom-[8%] right-[-3%] h-auto w-[48%] rounded-lg shadow-[0_1.25rem_3rem_rgb(12_18_16/0.22)]"
+        />
       )}
     </div>
   );
 }
 
-/** Straight after the first screen: four products, each understood in one look. The story is one click further. */
 export default function Work() {
   return (
-    <section id="work" data-surface className="on-paper shell relative pb-24 pt-20 lg:pb-32 lg:pt-28" aria-labelledby="work-title">
+    <section id="work" data-surface className="on-paper shell relative py-24 lg:py-36" aria-labelledby="work-title">
       <SectionHead id="work-title" title="Work you can check for yourself.">
-        Four products. The source is linked for every one.
+        Four products: what was wrong, what I did and what they do now. The source is linked for every one.
       </SectionHead>
 
-      <div className="mt-12 grid gap-x-10 gap-y-16 lg:mt-16 lg:grid-cols-12 lg:gap-y-24">
-        {FEATURED_PROJECTS.map((project, index) => (
-          <article
-            key={project.id}
-            // Wide and narrow change places from row to row.
-            className={index % 4 === 0 || index % 4 === 3 ? 'lg:col-span-7' : 'lg:col-span-5'}
-            aria-labelledby={`${project.id}-name`}
-          >
-            <Shots project={project} />
-            <div className="mt-6 flex flex-wrap items-baseline justify-between gap-x-6">
-              <h3 id={`${project.id}-name`} className="t-name">
-                {project.name}
-              </h3>
-              <p className="text-ash">{[project.madeAt, project.year].filter(Boolean).join(', ')}</p>
-            </div>
-            <p className="t-lead mt-2 max-w-[38rem]">{project.description}</p>
-            {project.award && <p className="mt-3 font-semibold text-accent">{project.award}</p>}
-            <p className="mt-3 text-ash">{project.skills.join(', ')}</p>
-            <ul className="mt-4 flex flex-wrap gap-x-7 gap-y-2 text-accent">
-              {project.links.map(({ label, href }) => (
-                <li key={href}>
-                  <a href={href} target="_blank" rel="noopener noreferrer" className="link" aria-label={`${label}: ${project.name}`}>
-                    {label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-            <details className="more mt-2">
-              <summary>The story behind it</summary>
-              <dl className="max-w-[38rem] space-y-3 pb-2 pt-1">
-                {[
-                  { term: 'The problem', text: project.problem },
-                  { term: 'My part', text: project.role },
-                  { term: 'What it does now', text: project.result },
-                ].map(({ term, text }) => (
-                  <div key={term}>
-                    <dt className="font-semibold">{term}</dt>
-                    <dd className="text-ash">{text}</dd>
-                  </div>
-                ))}
-              </dl>
-            </details>
-          </article>
-        ))}
+      <div className="mt-14 space-y-24 lg:mt-20 lg:space-y-36">
+        {FEATURED_PROJECTS.map((project, index) => {
+          const flip = index % 2 === 1;
+          return (
+            <article key={project.id} className="grid gap-x-10 gap-y-8 lg:grid-cols-12 xl:gap-x-16" aria-labelledby={`${project.id}-name`}>
+              <div className={`lg:col-span-8 ${flip ? 'lg:order-2' : ''} ${project.shots.length > 1 ? 'pb-[5%] lg:pb-0' : ''}`}>
+                <Shots project={project} />
+              </div>
+              <div className="lg:col-span-4 lg:self-center">
+                <h3 id={`${project.id}-name`} className="t-name">
+                  {project.name}
+                </h3>
+                <p className="mt-1 text-ash">{[project.madeAt, project.year].filter(Boolean).join(', ')}</p>
+                {project.award && <p className="mt-3 font-semibold leading-snug text-accent">{project.award}</p>}
+                <dl className="mt-6 space-y-3.5">
+                  {[
+                    { term: 'The problem', text: project.problem },
+                    { term: 'My part', text: project.role },
+                    { term: 'What it does now', text: project.result },
+                  ].map(({ term, text }) => (
+                    <div key={term}>
+                      <dt className="font-semibold">{term}</dt>
+                      <dd className="text-ash">{text}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="mt-5 font-semibold">{project.skills.join(', ')}</p>
+                <ul className="mt-5 flex flex-wrap gap-x-7 gap-y-3 text-accent">
+                  {project.links.map(({ label, href }) => (
+                    <li key={href}>
+                      <a href={href} target="_blank" rel="noopener noreferrer" className="link" aria-label={`${label}: ${project.name}`}>
+                        {label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </article>
+          );
+        })}
       </div>
 
-      <p className="t-lead mt-16 max-w-3xl lg:mt-20">
+      <p className="t-lead mt-20 max-w-3xl lg:mt-28">
         {OTHER_PROJECTS.length} more, from a web point of sale to enterprise tax software.{' '}
         <Link href="/projects" className="link whitespace-nowrap text-accent">
           See every project

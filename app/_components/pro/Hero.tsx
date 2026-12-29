@@ -3,7 +3,7 @@ import { CERTIFICATIONS } from '@/config/certification-data.config';
 import { EXPERIENCES } from '@/config/experience-data.config';
 import { SITE } from '@/config/site.config';
 import { writeTo } from './letters';
-import Portrait from './Portrait';
+import PinPortrait from './PinPortrait';
 
 const current = EXPERIENCES[0];
 const credential = CERTIFICATIONS.find(({ id }) => id === 'generative-ai-leader');
@@ -18,23 +18,31 @@ const FACTS = [
 
 const at = (i: number) => ({ '--i': i }) as CSSProperties;
 
-/** A photo on a field of colour, and one sentence that runs across both. */
 export default function Hero() {
   return (
     <section data-surface className="on-paper relative isolate overflow-hidden" aria-label="Introduction">
-      <Portrait />
+      <div className="shell flex flex-col pt-[var(--header)] side:min-h-[calc(100svh-6.5rem)]">
+        <PinPortrait />
 
-      <div className="shell relative flex flex-col side:min-h-[calc(100svh-7rem)] side:pt-[calc(var(--header)+min(4.5rem,8svh))]">
-        <div className="order-2 pt-6 side:order-1 side:w-[min(34rem,38vw)] side:pt-0">
-          <h1 className="arrive t-lead font-semibold">
+        <div className="pointer-events-none relative z-10 mt-auto pb-10 pt-[clamp(15rem,42svh,25rem)] side:pb-[min(3.5rem,6svh)] side:pt-6 [&_a]:pointer-events-auto">
+          <h1 className="arrive t-lead font-semibold side:max-w-[44vw]">
             {SITE.legalName}
             <span className="block text-ash">{SITE.role} in Cebu</span>
           </h1>
-          <p className="arrive t-lead mt-5 text-ash side:mt-[min(1.75rem,3.5svh)]" style={at(1)}>
+          <p className="t-display mt-4 text-[clamp(2.6rem,11.6vw,6.6rem)] side:mt-[min(1.5rem,3svh)] side:text-[min(5.2vw,11svh,5.8rem)]">
+            <span className="arrive block text-accent" style={at(1)}>
+              Anyone can prompt.
+            </span>
+            <span className="arrive block" style={at(2)}>
+              The work is <br />
+              what comes after.
+            </span>
+          </p>
+          <p className="arrive t-lead mt-6 max-w-[34rem] text-ash side:mt-[min(1.75rem,3.5svh)] side:max-w-[min(33rem,41vw)]" style={at(3)}>
             I build financial software with React, Next.js, Node.js and Google Cloud. Claude Code and Codex help me move
             faster. What is correct, safe and kind to use is still my job.
           </p>
-          <div className="arrive mt-7 flex flex-wrap gap-3" style={at(2)}>
+          <div className="arrive mt-7 flex flex-wrap gap-3" style={at(4)}>
             <a href={writeTo()} className="button button-solid">
               Email me
             </a>
@@ -43,19 +51,11 @@ export default function Hero() {
             </a>
           </div>
         </div>
-
-        <p
-          className="hero-line arrive t-display order-1 -mt-[1.12em] text-[min(9.7vw,5.2rem)] side:order-2 side:mb-[min(2.5rem,4.5svh)] side:mt-auto side:pt-10 side:text-[min(7vw,15svh,7.1rem)]"
-          style={at(3)}
-        >
-          <span className="block whitespace-nowrap">Anyone can prompt.</span>
-          <span className="mt-[0.22em] block side:mt-0 side:whitespace-nowrap">The work is what comes after.</span>
-        </p>
       </div>
 
-      <dl className="shell relative grid gap-x-10 gap-y-5 bg-paper pb-9 pt-10 sm:grid-cols-2 side:pt-7 lg:grid-cols-4">
+      <dl className="shell relative z-10 grid gap-x-10 gap-y-4 bg-paper pb-8 sm:grid-cols-2 lg:grid-cols-4">
         {FACTS.map(({ term, text }) => (
-          <div key={term}>
+          <div key={term} className="border-t border-seam pt-3">
             <dt className="text-ash">{term}</dt>
             <dd className="font-semibold leading-snug">{text}</dd>
           </div>

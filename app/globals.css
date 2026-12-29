@@ -13,8 +13,6 @@
     --accent: #6420ac;
     --field: #2a1139;
     --glow: #c9f26b;
-    /** Where the coloured field starts in the hero. */
-    --split: 57vw;
     --out: cubic-bezier(0.23, 1, 0.32, 1);
     --in-out: cubic-bezier(0.77, 0, 0.175, 1);
     --gutter: clamp(1.25rem, 5vw, 6rem);
@@ -237,45 +235,31 @@
   }
 }
 
-/* ── Hero: the photo and the line that crosses it ────────────────── */
+/* ── Hero: the pin portrait, above the words or beside them ──────── */
 
-/* The studio wall of the photo, carried on, with two coloured lights far out on it. */
-.field {
-  --x: 0.5;
-  --y: 0.5;
-  --lamp: #6b27b0;
-  background: #1c1a1b;
-}
-.field-light {
+.pin-portrait {
   position: absolute;
-  inset: -12%;
-  background:
-    radial-gradient(ellipse 62% 70% at 104% 12%, var(--lamp) 0, color-mix(in srgb, var(--lamp) 52%, transparent) 42%, transparent 100%),
-    radial-gradient(ellipse 60% 74% at -4% 78%, color-mix(in srgb, var(--lamp) 70%, #000) 0, color-mix(in srgb, var(--lamp) 34%, transparent) 45%, transparent 100%);
-  transform: translate(calc((var(--x) - 0.5) * -5%), calc((var(--y) - 0.5) * -5%));
+  inset-inline: 0;
+  top: var(--header);
+  height: clamp(14.5rem, 41svh, 24.5rem);
 }
-/* The photo ends at his right shoulder, so that side always meets the edge. */
-.field-photo {
+.pin-portrait img {
   position: absolute;
-  right: -1px;
   bottom: 0;
-  height: calc((100% - var(--header)) * 0.96);
-  width: auto;
-  max-width: none;
-}
-/* One sentence, two grounds: it changes colour exactly where the field ends. */
-.hero-line {
-  background: linear-gradient(180deg, var(--glow) 1.12em, var(--ink) 0);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: right bottom;
 }
 @media (orientation: landscape) and (min-width: 700px) {
-  .field-photo {
-    right: -7%;
+  .pin-portrait {
+    inset-block: 0;
+    left: auto;
+    width: 54%;
+    height: auto;
   }
-  .hero-line {
-    background-image: linear-gradient(90deg, var(--ink) calc(var(--split) - max(var(--gutter), (100vw - 92rem) / 2)), var(--glow) 0);
+  .pin-portrait img {
+    height: calc(100% - var(--header) - 0.75rem);
   }
 }
 

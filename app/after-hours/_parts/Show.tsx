@@ -273,7 +273,7 @@ export default function Show() {
                 Hours
               </h1>
               <p className="mt-6 max-w-[26rem] text-lg font-medium leading-snug md:text-xl">
-                What Rob Caldosa does when the work day is over.{' '}
+                What {SITE.mark} does when the work day is over.{' '}
                 {failed
                   ? 'The four episodes need WebGL, which this browser has switched off, so here is the short version.'
                   : 'Four episodes, one long cut, all drawn live in your browser. Scroll to start.'}

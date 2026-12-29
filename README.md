@@ -28,7 +28,7 @@ pnpm dev
 | --- | --- |
 | Name, title, email, links, menu | `config/site.config.ts` |
 | Projects, and which four are featured | `config/project-data.config.ts` |
-| Employers, and where their logo sits on `public/logos/wall.webp` | `config/experience-data.config.ts` |
+| Employers, and where their logo sits on `public/logos/pins.webp` | `config/experience-data.config.ts` |
 | Skills (each must be backed by a job, project or certificate) | `config/skills.config.ts` |
 | Certificates | `config/certification-data.config.ts` |
 | Colours | the first lines of `app/globals.css` |

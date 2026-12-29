@@ -57,7 +57,7 @@ export default function SiteHeader({ home = true }: { home?: boolean }) {
   return (
     <header
       ref={bar}
-      className="on-paper shell fixed inset-x-0 top-0 z-40 flex h-[var(--header)] items-center justify-between gap-6 transition-[background-color,color] duration-200 ease-out"
+      className="on-paper shell fixed inset-x-0 top-0 z-40 flex h-[var(--header)] items-center justify-between gap-2 min-[360px]:gap-3 transition-[background-color,color] duration-200 ease-out sm:gap-6"
     >
       <a
         href="#content"
@@ -65,8 +65,8 @@ export default function SiteHeader({ home = true }: { home?: boolean }) {
       >
         Skip to content
       </a>
-      <Link href="/" className="text-lg font-bold tracking-tight">
-        {SITE.name}
+      <Link href="/" className="whitespace-nowrap text-[clamp(0.8rem,4.2vw,1.125rem)] font-bold leading-7 tracking-tight">
+        {SITE.mark}
       </Link>
 
       <nav aria-label="Sections" className="hidden lg:block">
@@ -85,12 +85,12 @@ export default function SiteHeader({ home = true }: { home?: boolean }) {
         </ul>
       </nav>
 
-      <div className="flex items-center gap-2 sm:gap-5">
+      <div className="flex items-center gap-1 text-[clamp(0.875rem,4.4vw,1rem)] min-[360px]:gap-2 sm:gap-5">
         <DoorLink to="after-hours" className="hidden py-2 sm:block">
           <span className="link">After Hours</span>
         </DoorLink>
         {/* Always in reach, on every screen and at every point of the page. */}
-        <a href={writeTo()} className="inline-flex h-10 items-center rounded-lg bg-current px-4 font-semibold">
+        <a href={writeTo()} className="inline-flex h-10 items-center whitespace-nowrap rounded-lg bg-current px-2.5 font-semibold min-[360px]:px-3 sm:px-4">
           <span className="text-[var(--under,var(--paper))]">Email me</span>
         </a>
         <button
@@ -113,7 +113,7 @@ export default function SiteHeader({ home = true }: { home?: boolean }) {
       >
         <div className="shell flex min-h-full flex-col pb-8">
           <div className="flex h-[var(--header)] items-center justify-between">
-            <span className="text-lg font-bold tracking-tight">{SITE.name}</span>
+            <span className="text-lg font-bold tracking-tight">{SITE.mark}</span>
             <button type="button" className="-mr-2 min-h-11 px-2 font-semibold" onClick={() => menu.current?.close()}>
               Close
             </button>

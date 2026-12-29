@@ -22,8 +22,8 @@ export default {
     },
   },
   plugins: [
-    // Hero only: portrait beside the text instead of above it. `BESIDE_TEXT`
-    // in lib/pins/portrait.ts must say the same.
+    // Hero only: portrait beside the text instead of above it. `.pin-portrait`
+    // in app/globals.css must say the same.
     plugin(({ addVariant }) => addVariant("side", "@media (orientation: landscape) and (min-width: 700px)")),
   ],
 } satisfies Config;

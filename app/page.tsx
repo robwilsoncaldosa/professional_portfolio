@@ -38,10 +38,10 @@ export default function Home() {
       <SiteHeader />
       <main id="content">
         <Hero />
-        <Work />
         <Experience />
-        <Approach />
+        <Work />
         <Skills />
+        <Approach />
         <Proof />
       </main>
       <Contact />

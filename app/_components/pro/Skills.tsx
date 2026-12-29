@@ -7,7 +7,7 @@ import SectionHead from './SectionHead';
 export default function Skills() {
   const [shown, setShown] = useState<string | null>(null);
   return (
-    <section id="skills" data-surface className="on-paper shell py-20 lg:py-28" aria-labelledby="skills-title">
+    <section id="skills" data-surface className="on-paper shell py-24 lg:py-32" aria-labelledby="skills-title">
       <SectionHead id="skills-title" title="What I work with.">
         The highlighted ones I use at my job today. Pick any skill to see where I have used it.
       </SectionHead>
