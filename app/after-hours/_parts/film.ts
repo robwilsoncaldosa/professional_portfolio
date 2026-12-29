@@ -97,6 +97,8 @@ export interface Film {
   height: number;
   /** The show's typeface, as the browser knows it. */
   family: string;
+  /** What the clock says before and after it moves on, four digits each. */
+  time: [from: string, to: string];
 }
 
 /** A sheet of paper under one lamp. Painted once per size, because it fills the screen. */
@@ -117,7 +119,7 @@ function paper(width: number, height: number) {
 
 const widths = new Map<string, number>();
 
-export function drawFilm({ ctx, width, height, family }: Film, t: number) {
+export function drawFilm({ ctx, width, height, family, time }: Film, t: number) {
   // Half a screen height is 1, less on narrow screens so that everything fits.
   const u = Math.min(height / 2, width / 1.7);
   const halfWidth = width / 2 / u;
@@ -200,17 +202,17 @@ export function drawFilm({ ctx, width, height, family }: Film, t: number) {
   const clock = (colon: number) => {
     const turn = (from: number) => glide(t, from, CUE.flip) + 0.035 * pulse(t, CUE.flip, 60) * Math.cos((t - CUE.flip) / 70);
     const wide = (a: string, b: string, k: number) => mix(measure(a, SIZE, 0), measure(b, SIZE, 0), clamp(k));
-    const [tens, hour, ten, minute] = [measure('1', SIZE, 0), turn(1560), turn(1470), turn(1380)];
+    // Only the wheels that show something new turn, the last one first.
+    const [from, to] = time;
+    const turned = [1650, 1560, 1470, 1380].map((start, i) => (from[i] === to[i] ? 0 : turn(start)));
+    const across = turned.map((k, i) => wide(from[i], to[i], k));
     ctx.save();
     ctx.beginPath();
     // The window the wheels are seen through.
     ctx.rect(-3, -0.225, 6, 0.45);
     ctx.clip();
-    const left = -0.115 - wide('7', '8', hour);
-    type('1', left - tens, 0.2, SIZE, 'left', 0);
-    wheel('7', '8', hour, left);
-    wheel('5', '0', ten, 0.115);
-    wheel('9', '0', minute, 0.115 + wide('5', '0', ten));
+    const left = -0.115 - across[1];
+    [left - across[0], left, 0.115, 0.115 + across[2]].forEach((x, i) => wheel(from[i], to[i], turned[i], x));
     ctx.restore();
     ctx.globalAlpha = colon;
     dot(0, -0.11, 0.05);

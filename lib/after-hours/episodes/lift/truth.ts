@@ -1,12 +1,13 @@
 import { Vector2, Vector3 } from 'three';
 import { MEET } from '../../meet';
+import { now } from '../../now';
 import { mix, smooth } from './math';
 import { bake, blank, blend, either, flow, type Key } from './motion';
 import { ROD, halfway, holding, lifting, ready, sinking, stand, stride, tired, toBar, toBed } from './moves';
 import type { Moment } from './panel';
 import { between, gripping, solve } from './stance';
 import type { Hold } from './story';
-import { HANDS, UP, createView } from './view';
+import { UP, createView } from './view';
 
 /**
  * What was really going on. One room at night: the lamp, the bed, the doorway
@@ -179,7 +180,7 @@ export function createTruth() {
       view.ink(depth, page, pose.strain * 0.5, time, 0.1);
       panel.set(1, 0, 0, time);
       town.set(0, -1, tall ? 0.2 : -0.12 * aspect, tall ? -0.295 : -0.262);
-      hands.set(HANDS.hour, HANDS.minute + Math.floor(time / 60) * 0.105, Math.floor(time) * 0.10472);
+      hands.set(...now().hands);
       clock.set(tall ? 0 : 0.98, tall ? 2.34 : 1.72, 0.13, 0);
 
       // His shadow: at first it does what shadows do. Then it leans back to the bed, with both hands on him.

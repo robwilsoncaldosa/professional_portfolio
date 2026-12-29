@@ -140,7 +140,7 @@ export interface Shot {
   rain: boolean;
   /** Where the neighbourhood stands behind this view. `far`: only its roofs show. */
   town: { shift: number; far?: boolean } | null;
-  /** The clock never moves: on the pole in the street, or hanging into the panel at this point of it. */
+  /** Where the clock is: on the pole in the street, or hanging into the panel at this point of it. */
   clock: 'pole' | readonly [across: number, up: number];
   /** The end of his bed, always just inside the right edge: metres that show, metres behind him, degrees. */
   bed: readonly [shows: number, behind: number, turn: number];

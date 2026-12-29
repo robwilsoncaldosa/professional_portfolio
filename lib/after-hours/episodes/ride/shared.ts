@@ -78,7 +78,7 @@ export function createUniforms() {
     uTail: { value: 0 },
     uDash: { value: 0 },
     /** What the phone on the bar shows, as hours * 100 + minutes. */
-    uClock: { value: 1800 },
+    uClock: { value: 0 },
     /** 0..1, the crossbar turning into the bar that ends the ride. */
     uBar: { value: 0 },
     /** The lamp the bike is passing, as the bike sees it: direction and strength. */

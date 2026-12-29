@@ -189,7 +189,7 @@ void main() {
     col = mix(col, PAPER, houses.x * (1.0 - houses.x) * 4.0 * night * step(sun, 0.5));
   }
   if (!awake) {
-    // It is always the same time.
+    // However many days go by in the dream, it is always now.
     vec2 q = sp - uClock.xy;
     float seen = uClock.w > 1.5 ? draw : 1.0;
     if (uClock.w < 1.5) col = mix(col, line, aak(0.0011 - abs(q.x), uRes.y) * step(uClock.z, q.y));

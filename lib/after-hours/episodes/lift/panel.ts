@@ -1,6 +1,7 @@
 import { Vector2, Vector3 } from 'three';
 import type { Frame } from '../../types';
 import { MEET } from '../../meet';
+import { now } from '../../now';
 import { mix, smooth } from './math';
 import { BAR } from './moves';
 import { growPanel, placePanel, type Sheet } from './page';
@@ -43,7 +44,7 @@ function onThePole(view: PageView, shift: number) {
 /** One shot of the dream with its own body, camera and light. */
 export function createPanel(shot: Shot) {
   const view = createView();
-  const { pose, quad, build, bar, at, x, y, z, lens, light, panel, sun, town, face, dawn, puff, clock, bed, project } = view;
+  const { pose, quad, build, bar, at, x, y, z, lens, light, panel, sun, town, face, dawn, puff, clock, hands, bed, project } = view;
   const stance = blank();
   bar.set(shot.bar, 0.86, shot.bar > 0 ? 1 : 0, 1);
 
@@ -63,6 +64,7 @@ export function createPanel(shot: Shot) {
       this.visible = to > 0.002 && from < 0.998;
       this.full = grown >= 1;
       if (!this.visible) return;
+      hands.set(...now().hands);
 
       placePanel(quad, sheet, shot.slot, 0, 1);
       const slotX = (quad[0].x + quad[1].x + quad[2].x + quad[3].x) / 4;

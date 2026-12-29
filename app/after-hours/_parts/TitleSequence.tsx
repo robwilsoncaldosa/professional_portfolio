@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { INTRO_KEY } from '@/config/after-hours.config';
+import { now as clock } from '@/lib/after-hours/now';
 import { CUE, drawFilm } from './film';
 import { loadSting, playSting } from './sting';
 
@@ -9,7 +10,7 @@ export type Rest = 'loading' | 'asleep' | null;
 
 /**
  * A cold open, once per session. Browsers only allow sound after a click, so
- * the first screen stops the clock at 17:59 and asks how the visitor wants to
+ * the first screen shows the visitor's own time and asks how they want to
  * watch, and that click is what unlocks the audio.
  */
 export default function TitleSequence({
@@ -83,6 +84,8 @@ export default function TitleSequence({
     const family = getComputedStyle(node).fontFamily;
     void document.fonts.load(`900 expanded 100px ${family}`, '0123456789AFTEROUS').catch(() => {});
     const began = performance.now();
+    // The first screen keeps time. The film starts from the minute it was pressed in, and turns to the next.
+    let time: [string, string] = [clock().digits, clock(1).digits];
     let frame = 0;
     let awake = false;
     const tick = (now: number) => {
@@ -100,7 +103,8 @@ export default function TitleSequence({
         awake = true;
         onRest(null);
       }
-      drawFilm({ ctx, width, height, family }, phase === 'gate' ? (t % 1000) * 0.5 : t);
+      if (phase === 'gate') time = [clock().digits, clock(1).digits];
+      drawFilm({ ctx, width, height, family, time }, phase === 'gate' ? (t % 1000) * 0.5 : t);
       frame = requestAnimationFrame(tick);
     };
     tick(began);

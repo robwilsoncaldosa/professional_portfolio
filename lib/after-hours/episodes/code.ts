@@ -3,6 +3,7 @@ import {
   OneFactor, PerspectiveCamera, PlaneGeometry, Quaternion, RawShaderMaterial, RedFormat, Scene, Vector3, Vector4, WebGLRenderTarget, ZeroFactor,
   type IUniform, type Texture,
 } from 'three';
+import { now } from '../now';
 import type { Episode, EpisodeFactory, Frame } from '../types';
 import { Blocks, put4 } from './code/blocks';
 import { aim, viewAt, type View } from './code/camera';
@@ -58,7 +59,6 @@ interface Idea {
 /** How much stronger the monitor lights the city than it looks. */
 const POWER = 11;
 
-const CLOCK = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' });
 const UP = new Vector3(0, 1, 0);
 
 export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMotion }) => {
@@ -560,7 +560,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     render: draw,
 
     audio: (context, out) => createSound(context, out, heard),
-    readout: () => ({ time: CLOCK.format(new Date()), idea: ideas.find(({ out }) => out > 0.5)?.toy.name ?? '' }),
+    readout: () => ({ time: now().text, idea: ideas.find(({ out }) => out > 0.5)?.toy.name ?? '' }),
 
     dispose() {
       listening.abort();

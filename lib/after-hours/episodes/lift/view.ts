@@ -4,8 +4,6 @@ import { createQuad } from './panel-pass';
 import { createPose } from './stance';
 
 export const UP = new Vector3(0, 1, 0);
-/** Twenty to eleven, for as long as he dreams. */
-export const HANDS = { hour: ((10 + 40 / 60) / 12) * Math.PI * 2, minute: (40 / 60) * Math.PI * 2 } as const;
 
 /** One picture: a body, a camera, a light and a pen, ready to be lent to the shaders. */
 export function createView() {
@@ -30,7 +28,7 @@ export function createView() {
     dawn: new Vector4(1, 0, 1, 0),
     puff: new Vector4(0, 0, 0, 0),
     clock: new Vector4(),
-    hands: new Vector3(HANDS.hour, HANDS.minute, 0),
+    hands: new Vector3(),
     /** Where his own space lies in the room: x, z, sine and cosine of his heading */
     room: new Vector4(0, 0, 0, 1),
     /** Middle of the bed in the room, and its turn */

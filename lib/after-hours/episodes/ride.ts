@@ -1,4 +1,5 @@
 import { BufferGeometry, Color, Mesh, PerspectiveCamera, Scene, Vector3, type WebGLRenderTarget } from 'three';
+import { now } from '../now';
 import type { EpisodeFactory, Frame } from '../types';
 import { createRideAudio, type RideSound } from './ride/audio';
 import { createBike, type Bike } from './ride/bike';
@@ -58,7 +59,6 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   let first = true;
   let sprayClock = 0;
   let gust = 0;
-  let minutes = 0;
   /** Oncoming: metres along the road, own speed. */
   const traffic = [{ s: 150, v: 6, size: 1 }, { s: 236, v: 8, size: 1 }, { s: 318, v: 7, size: 1 }, { s: 430, v: 6.5, size: 1 }];
   const forward = new Vector3();
@@ -238,8 +238,7 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     const settle = ease(0.06, 0.28, enter);
     post.flare(lamp.x, lamp.y, mix(0.30 + 0.05 * ease(0, 0.14, enter), 0.05, settle), enter < 1 || p < 0.2 ? mix(1, 0.7 * lamp.straight ** 26, settle) : 0);
 
-    minutes = 4 + Math.floor(p * 33);
-    shared.uClock.value = 1800 + minutes;
+    shared.uClock.value = Number(now().digits);
 
     sound.speed = speed;
     sound.gas = gas;
@@ -383,7 +382,7 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       renderer.setClearColor(clear, alpha);
     },
     audio: (context, out) => createRideAudio(context, out, () => sound),
-    readout: () => ({ speed: `${Math.round(speed * 3.6)} km/h`, time: `18:${String(minutes).padStart(2, '0')}` }),
+    readout: () => ({ speed: `${Math.round(speed * 3.6)} km/h`, time: now().text }),
     dispose() {
       gone = true;
       rubbish.forEach((thing) => thing.dispose());
