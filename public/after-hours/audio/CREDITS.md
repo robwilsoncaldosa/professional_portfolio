@@ -23,13 +23,14 @@ Thank you anyway. Checked on 29 December 2026.
 |---|---|---|---|---|
 | show-sting | Tap on Wooden Table | zembacraftworks | https://freesound.org/people/zembacraftworks/sounds/427393/ | Taps on the title cues |
 | show-sting | Tapping Wood | 18hiltc | https://freesound.org/people/18hiltc/sounds/217388/ | |
-| show-sting, code-key, code-enter | Clatter wood 07, Clatter wood 08, Knock 6, Knocking 16 | Adam_N | https://freesound.org/people/Adam_N/sounds/349268/ · /349267/ · /148945/ · /349307/ | Very quiet under the keys |
+| show-sting | Clatter wood 07, Clatter wood 08, Knock 6, Knocking 16 | Adam_N | https://freesound.org/people/Adam_N/sounds/349268/ · /349267/ · /148945/ · /349307/ | Very quiet, under the taps |
 | show-sting | 2 A, 3 C (nylon guitar notes) | j_e_f_f_g | https://freesound.org/people/j_e_f_f_g/sounds/361576/ · /361573/ | |
 | show-sting | pressing a light toggle switch | hintringer | https://freesound.org/people/hintringer/sounds/249931/ | The light goes off |
 | show-sting, show-bed, code-room | Crickets on a hot summer night | macdaddyno1 | https://freesound.org/people/macdaddyno1/sounds/320061/ | Filtered, quiet |
 | show-bed, code-room | Country Night Ambiance | forfie | https://freesound.org/people/forfie/sounds/364993/ | Filtered, quiet |
 | code-room | Fan med far | Adam_N | https://freesound.org/people/Adam_N/sounds/330265/ | Filtered, joined into a loop |
-| code-key-1 to 4, code-enter | Typing Foley | Kevinflo | https://freesound.org/people/Kevinflo/sounds/91263/ | Five single presses, a little more body |
+| code-key-1 to 6 | Cherry MX Brown Mechanical Keyboard Sound | NickTHH | https://freesound.org/people/NickTHH/sounds/432432/ | Six single presses, less room noise |
+| code-enter | Enter | 13FPanska_Beringer_David | https://freesound.org/people/13FPanska_Beringer_David/sounds/379073/ | One press, less room noise |
 | play-balay | Gong_Hits_slow | jcdecha | https://freesound.org/people/jcdecha/sounds/235459/ | Slowed to about half |
 | play-balay | chimney wind 1 | Walter_Odington | https://freesound.org/people/Walter_Odington/sounds/26189/ | Filtered |
 | play-balay | Bugs at night Kauai | tec studios | https://freesound.org/people/tec%20studios/sounds/222640/ | Filtered, quiet |

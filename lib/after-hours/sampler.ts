@@ -7,7 +7,7 @@ const PATH = '/after-hours/audio/';
 /** Every recording by name. The files are `<name>.mp3` in public/after-hours/audio. */
 export type SoundName =
   | 'show-sting' | 'show-bed'
-  | 'code-music' | 'code-room' | 'code-key-1' | 'code-key-2' | 'code-key-3' | 'code-key-4' | 'code-enter' | 'code-done'
+  | 'code-music' | 'code-room' | 'code-key-1' | 'code-key-2' | 'code-key-3' | 'code-key-4' | 'code-key-5' | 'code-key-6' | 'code-enter' | 'code-done'
   | 'play-bagani' | 'play-trash' | 'play-balay' | 'play-send' | 'play-clash-1' | 'play-clash-2' | 'play-clash-3'
   | 'play-scoop-1' | 'play-scoop-2' | 'play-splash' | 'play-torch' | 'play-knock' | 'play-breath'
   | 'ride-music' | 'ride-engine' | 'ride-start' | 'ride-wind' | 'ride-sea' | 'ride-pasil' | 'ride-pass'

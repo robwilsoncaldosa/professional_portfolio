@@ -11,7 +11,7 @@ export interface Heard {
   out: number;
 }
 
-const KEYS: SoundName[] = ['code-key-1', 'code-key-2', 'code-key-3', 'code-key-4'];
+const KEYS: SoundName[] = ['code-key-1', 'code-key-2', 'code-key-3', 'code-key-4', 'code-key-5', 'code-key-6'];
 
 export function createSound(context: AudioContext, out: AudioNode, heard: Heard): EpisodeAudio {
   const sampler = createSampler(context, out);
