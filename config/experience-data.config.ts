@@ -1,4 +1,4 @@
-/** One image with every employer's logo in the page's own two inks. The pin wall and the plain fallback both use it. */
+/** One image with every employer's logo in its own colours. The pins and the plain fallback both use it. */
 export const LOGO_SHEET = { src: "/logos/pins.webp", width: 1416, height: 666 } as const;
 
 export interface LogoCell {

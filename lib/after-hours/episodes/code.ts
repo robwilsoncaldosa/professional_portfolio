@@ -260,11 +260,11 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       const { character } = strokes[typed++];
       if (character === '\n') {
         strike(city.enter, 3, 0);
-        heard.enter = true;
-      } else strike(nearest(legendFor(character)), 2.6, 0.5);
+        // He types in silence. Only the visitor's own keys can be heard.
+      } else strike(nearest(legendFor(character)), 2.6, 0);
     }
     if (typed === strokes.length) {
-      heard.done = true;
+      heard.done = !ROUTINE.includes(snippet);
       rest = 22;
     }
   };

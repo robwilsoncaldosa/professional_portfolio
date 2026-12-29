@@ -31,7 +31,7 @@ class Spring {
 /** Seconds: he crouches, barks, and hops twice, which takes him once around. */
 const TRICK = { bark: 0.14, up: 0.46, middle: 0.90, down: 1.36, end: 1.56, happy: 5.2 };
 
-export type Noise = 'bark' | 'tail' | 'land';
+export type Noise = 'bark' | 'land';
 
 export class Mood {
   readonly pose: Pose = { ...REST };
@@ -162,11 +162,9 @@ export class Mood {
     this.twitch += dt;
     pose.twitch = springs.twitch.to(this.twitch < 0.05 ? 2.2 : 0, dt);
 
-    // The tail beats the floor: a few lazy strokes and a rest, or as fast as it will go.
+    // The tail sweeps the floor without a sound: a few lazy strokes and a rest, or as fast as it will go.
     const drive = Math.max(0.55 * smooth(-0.35, 0.05, Math.sin(time * 0.9)), joy);
-    const strokes = Math.floor(this.beat);
     this.beat += dt * (1.9 + joy * 4.2);
-    if (Math.floor(this.beat) !== strokes && !busy && drive > 0.25) this.make('tail', 0.35 + 0.65 * joy);
     pose.wag = springs.wag.to(Math.sin(this.beat * Math.PI) * (0.55 + 0.75 * joy) * drive, dt);
     const up = Math.cos(this.beat * Math.PI);
     pose.lift = up * up * drive * (0.5 + 0.5 * joy) + air * 1.4;

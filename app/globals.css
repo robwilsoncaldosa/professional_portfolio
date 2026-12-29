@@ -3,16 +3,16 @@
 @tailwind utilities;
 
 @layer base {
-  /* Two hues and nothing else: pistachio and aubergine. The other side of the site is the night. */
+  /* Daylight: near-white paper, near-black ink and one green, so that the only other colours are the companies' own. The other side of the site is the night. */
   :root {
-    --paper: #eff4e4;
-    --tint: #dfe9cc;
-    --ink: #1f0d2b;
-    --ash: #5a4866;
-    --seam: #cdd9b7;
-    --accent: #6420ac;
-    --field: #2a1139;
-    --glow: #c9f26b;
+    --paper: #f4f5f3;
+    --tint: #e6e9e5;
+    --ink: #0c1210;
+    --ash: #525d57;
+    --seam: #d3d8d2;
+    --accent: #00623f;
+    --field: #0c1210;
+    --glow: #5fd6a4;
     --out: cubic-bezier(0.23, 1, 0.32, 1);
     --in-out: cubic-bezier(0.77, 0, 0.175, 1);
     --gutter: clamp(1.25rem, 5vw, 6rem);
@@ -92,9 +92,9 @@
   }
   .on-ink {
     --ring: var(--glow);
-    --ash: #c0b3cb;
-    --seam: #4b2c5f;
-    --tint: #3d1d50;
+    --ash: #a9b3ad;
+    --seam: #2c3531;
+    --tint: #1d2723;
     --accent: var(--glow);
     background: var(--field);
     color: var(--paper);
@@ -380,7 +380,7 @@ li:last-child > .career-line {
   margin: -1.625rem;
   border-radius: 50%;
   background: var(--glow)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231f0d2b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 7l-5 5 5 5M16 7l5 5-5 5'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230c1210' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 7l-5 5 5 5M16 7l5 5-5 5'/%3E%3C/svg%3E")
     center / 1.6rem no-repeat;
 }
 .touch-range {

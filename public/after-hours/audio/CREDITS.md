@@ -10,23 +10,18 @@ Thank you anyway. The rest was calculated for this site, note by note, and has n
 
 | File | What it is |
 |---|---|
-| show-sting | The music of the title film: plucked strings, a felt piano, a string pad and low notes in D |
-| meet-dots, meet-screen, meet-light, meet-bar, meet-eyes, show-cut | A breath and one to four plucked notes between two scenes |
+| show-sting | The music of the title film: detuned saws, distortion, falling bass notes, noise and struck metal, all in D minor |
+| show-bed, code-music, ride-music, play-bagani, play-trash | The music after it, from the same synthesizer. Everything in it swells, nothing is struck or plucked |
+| meet-dots, meet-screen, meet-light, meet-bar, meet-eyes, show-cut | A breath in and a low chord between two scenes |
 | show-lock | One soft low note, played at six pitches |
-| code-rise, code-done | A run of plucked notes, and three notes together |
+| code-rise, code-done | Five notes that open one after the other, and four together |
 | lift-music-high | Low strings that follow the bass of lift-music |
-| show-bed, code-music, ride-music | Only the string pad under the guitar, and the low piano notes in code-music. The guitars are below |
 
 ## Music
 
 | File | Recording | By | Page | What I changed |
 |---|---|---|---|---|
-| show-bed | A Scots Tune, Rowallan Lute Book, about 1620 | David-Sky Marchant | https://archive.org/details/AScotsTune-RowallenLuteBook1620_128 | Cut to its first part, the attacks softened, with my pad under it |
-| code-music | Lady Cassilles Lilt (traditional, Scottish) | David-Sky Marchant | https://archive.org/details/LadyCassillesLilt | Cut to its first part, slowed to 89%, the attacks softened, with my pad and low notes under it |
-| ride-music | Guitar, 26 April 2018 | Brylie Christopher Oxley | https://archive.org/details/BrylieChristopherOxleyGuitar20180426 | Cut to the livelier end, tuned down by a third of a semitone, with my pad under it |
 | lift-snap | War Drum Loop | PearceWilsonKing | https://freesound.org/people/PearceWilsonKing/sounds/274223/ | Single hits, slowed |
-| play-trash | Stay Quiet, from Relaxing Ukulele | Monplaisir | https://archive.org/details/Monplaisir-RelaxingUkulele | Cut |
-| play-bagani | Epic at the Jungle | Indieteur | https://opengameart.org/content/epic-at-the-jungle | Cut, the drums softened |
 | lift-music, lift-done | Aria da Capo, Open Goldberg Variations (J. S. Bach) | Kimiko Ishizaka | https://archive.org/details/OpenGoldbergVariations | Cut. lift-music is slowed to 84%, with the ring of the gong below very low under it. lift-done is the last chord, played faster so that it fits |
 
 ## Sounds
@@ -48,7 +43,6 @@ Thank you anyway. The rest was calculated for this site, note by note, and has n
 | ride-port | drawer open · drawer close | rpew1 | https://freesound.org/people/rpew1/sounds/108475/ · https://freesound.org/people/rpew1/sounds/108474/ | Filtered, quiet |
 | play-balay | chimney wind 1 | Walter_Odington | https://freesound.org/people/Walter_Odington/sounds/26189/ | Filtered |
 | play-balay | Bugs at night Kauai | tec studios | https://freesound.org/people/tec%20studios/sounds/222640/ | Filtered, quiet |
-| play-balay | Clock | derjuli | https://freesound.org/people/derjuli/sounds/426221/ | Slowed, comes and goes |
 | play-balay | Creak_floorboard 01 | Adam_N | https://freesound.org/people/Adam_N/sounds/164494/ | Far away |
 | play-balay | CHAIR, WOODEN SQUEAKS2 | rightpurdy | https://freesound.org/people/rightpurdy/sounds/159645/ | Far away |
 | play-send | scary conch shell | DreStortion | https://freesound.org/people/DreStortion/sounds/528598/ | Cut to one call |

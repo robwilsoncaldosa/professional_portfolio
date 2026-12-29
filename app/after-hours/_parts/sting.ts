@@ -1,5 +1,5 @@
-// The title film in sound. One recording, cut so that every hit lands on a cue
-// in film.ts. Sources are in public/after-hours/audio/CREDITS.md.
+// The title film in sound. One piece of music, written so that every hit lands
+// on a cue in film.ts. See public/after-hours/audio/CREDITS.md.
 
 const FILE = '/after-hours/audio/show-sting.mp3';
 
@@ -12,7 +12,9 @@ export function loadSting() {
   return file;
 }
 
-/** Plays it from the start and returns a way to stop. */
+let hush: (() => void) | null = null;
+
+/** Plays it from the start. Its last chord outlives the film and rings out over the show. */
 export function playSting(ctx: AudioContext) {
   const began = ctx.currentTime;
   const gain = ctx.createGain();
@@ -35,9 +37,15 @@ export function playSting(ctx: AudioContext) {
     })
     .catch(() => {}); // no sound is fine, the picture carries on
 
-  return () => {
+  hush = () => {
     stopped = true;
     gain.gain.cancelScheduledValues(ctx.currentTime);
     gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
   };
+}
+
+/** For someone who skips the film, or turns the sound off while it still rings. */
+export function stopSting() {
+  hush?.();
+  hush = null;
 }

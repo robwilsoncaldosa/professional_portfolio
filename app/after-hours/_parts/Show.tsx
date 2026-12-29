@@ -11,6 +11,7 @@ import { HANDOVER, offsetFor, sceneProgress } from '@/lib/after-hours/timeline';
 import { CODE, DOTS, GAMEPAD, SCOOTER, PULL_UP, glyphContours, toPath, type Glyph } from '@/lib/symbol-morph';
 import DoorLink from '../../_components/DoorLink';
 import TitleSequence, { type Rest } from './TitleSequence';
+import { stopSting } from './sting';
 import Trailer from './Trailer';
 
 const GLYPHS: Record<EpisodeKey, Glyph> = { code: CODE, play: GAMEPAD, ride: SCOOTER, lift: PULL_UP };
@@ -145,6 +146,7 @@ export default function Show() {
   const turnSound = useCallback((on: boolean) => {
     const context = (audio.current ??= new AudioContext());
     wantsSound.current = on;
+    if (!on) stopSting();
     stage.current?.setSound(on, context);
     setSound(on);
     return context;

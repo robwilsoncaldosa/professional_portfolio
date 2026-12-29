@@ -327,7 +327,8 @@ class Bagani implements Chapter {
     for (let i = this.splashes.length - 1; i >= 0; i--) if ((this.splashes[i].age += dt * 2.4) > 1) this.splashes.splice(i, 1);
     if (battle.clashes.length) {
       const { x, blocked } = battle.clashes[0];
-      if (this.time - this.lastClash > 0.16) {
+      // The battle is silent by itself. Steel is heard for a moment after the visitor sent a warrior.
+      if (this.sincePress < 2.6 && this.time - this.lastClash > 0.55) {
         this.lastClash = this.time;
         const names = ['play-clash-1', 'play-clash-2', 'play-clash-3'] as const;
         this.cue(names[this.seed++ % 3], { gain: blocked ? 0.42 : 0.26, rate: 0.94 + (this.seed % 5) * 0.03, pan: clamp((x - view.x) / view.z) * 1.4 - 0.7 });

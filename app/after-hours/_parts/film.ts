@@ -7,7 +7,8 @@ import { CODE, DOTS, GAMEPAD, SCOOTER, PLUS, PULL_UP, blendGlyphs, glyph, glyphC
  *
  * Nothing swaps. Every shape grows out of the one before it, gathers speed
  * into the hit and settles after it. The cues are the hits, in milliseconds,
- * and show-sting.mp3 was cut to the same list.
+ * and show-sting.mp3 was written to the same list. Where the music stutters or
+ * drops, the picture tears for a moment, like a screen that cannot take it.
  */
 export const CUE = {
   flip: 2000,
@@ -34,9 +35,19 @@ export const CUE = {
   end: 18000,
 } as const;
 
+/** The drops of the music, how hard they are, and the moments it stutters. */
+const DROPS: [at: number, force: number][] = [
+  [CUE.flip, 0.8], [CUE.sweep, 0.4], [CUE.code, 0.8], [CUE.play, 0.8], [CUE.ride, 0.9], [CUE.lift, 1], [CUE.pulls[1], 0.6],
+  [CUE.roll, 0.5], [CUE.locks[3], 0.8], [CUE.after, 1], [CUE.hours, 0.9], [CUE.mark[0], 1],
+];
+const STUTTERS: [from: number, to: number][] = [[4250, 4460], [5750, 5970], [8750, 8970], [13750, 13990]];
+
 const INK = '#090909';
 const WHITE = '#f4f1ec';
 const RED = '#ff1f3d';
+const PAPER = '#f1ebe4';
+/** What the picture stands on at the moment. */
+let standing: typeof INK | typeof PAPER | typeof RED = INK;
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -109,7 +120,7 @@ function paper(width: number, height: number) {
   Object.assign(sheet, { width, height });
   const ctx = sheet.getContext('2d')!;
   const light = ctx.createRadialGradient(width / 2, height / 2, height * 0.16, width / 2, height / 2, Math.hypot(width, height) * 0.56);
-  light.addColorStop(0, '#f1ebe4');
+  light.addColorStop(0, PAPER);
   light.addColorStop(0.45, '#dcd8d0');
   light.addColorStop(1, '#7f807d');
   ctx.fillStyle = light;
@@ -119,25 +130,111 @@ function paper(width: number, height: number) {
 
 const widths = new Map<string, number>();
 
-export function drawFilm({ ctx, width, height, family, time }: Film, t: number) {
+/** How hard the picture is hit right now, 0..1. */
+const jolt = (t: number) => DROPS.reduce((most, [at, force]) => Math.max(most, force * pulse(t, at, 45)), 0);
+/** How torn it is. */
+const tornAt = (t: number) => {
+  const dropped = DROPS.reduce((most, [at, force]) => (t < at || t > at + 260 ? most : Math.max(most, force * (1 - (t - at) / 260) ** 1.5)), 0);
+  return STUTTERS.reduce((most, [from, to]) => (t < from || t > to ? most : Math.max(most, 0.35 + (0.4 * (t - from)) / (to - from))), dropped);
+};
+const random = (n: number) => Math.abs(Math.sin(n * 127.1 + 311.7) * 43758.5453) % 1;
+
+let copy: HTMLCanvasElement | null = null;
+/** Strips of the picture slip sideways, and its shapes leave a red shadow behind. */
+function tear(ctx: CanvasRenderingContext2D, amount: number, t: number) {
+  const { width, height } = ctx.canvas;
+  copy ??= document.createElement('canvas');
+  if (copy.width !== width || copy.height !== height) Object.assign(copy, { width, height });
+  const second = copy.getContext('2d')!;
+  second.globalCompositeOperation = 'copy';
+  second.drawImage(ctx.canvas, 0, 0);
+  // Red on red would not be seen, and neither would it in the light of the last hit.
+  const shadow = standing !== RED && (t < CUE.after || t > CUE.after + 240);
+  if (shadow) {
+    if (standing === PAPER) {
+      // Everything but the shapes becomes pure white, which leaves the paper as it is.
+      second.globalCompositeOperation = 'color-dodge';
+      second.fillStyle = '#b3b3b3';
+      second.fillRect(0, 0, width, height);
+    }
+    second.globalCompositeOperation = standing === PAPER ? 'screen' : 'multiply';
+    second.fillStyle = RED;
+    second.fillRect(0, 0, width, height);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  // A new tear every 50 ms, and none of them lasts longer.
+  const step = Math.floor(t / 50) * 13;
+  const strips = Array.from({ length: 8 }, (_, i) => {
+    const y = Math.floor(random(step + i) * height);
+    const tall = Math.ceil((0.015 + 0.1 * random(step + i + 40) ** 2) * height);
+    return { y, tall: Math.min(tall, height - y), off: Math.round((random(step + i + 80) - 0.5) * 0.2 * amount * width) };
+  });
+  for (const { y, tall, off } of strips) if (tall > 0) ctx.drawImage(ctx.canvas, 0, y, width, tall, off, y, width, tall);
+  if (!shadow) return;
+  ctx.globalCompositeOperation = standing === PAPER ? 'multiply' : 'lighten';
+  const ghost = Math.round(0.014 * amount * width);
+  ctx.drawImage(copy, ghost, 0);
+  for (const { y, tall, off } of strips) if (tall > 0) ctx.drawImage(copy, 0, y, width, tall, -off, y, width, tall);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+let grid: { ratio: number; tile: HTMLCanvasElement } | null = null;
+/** The screen it all runs on has pixels of its own. */
+function pixels(ctx: CanvasRenderingContext2D, ratio: number) {
+  if (grid?.ratio !== ratio) {
+    const size = Math.max(3, Math.round(4 * ratio));
+    const line = Math.max(1, Math.round(ratio));
+    const tile = document.createElement('canvas');
+    Object.assign(tile, { width: size, height: size });
+    const paint = tile.getContext('2d')!;
+    paint.fillStyle = 'rgb(0 0 0 / 0.13)';
+    paint.fillRect(0, 0, size, line);
+    paint.fillRect(0, line, line, size - line);
+    grid = { ratio, tile };
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  // Only on what is there: the hole at the end stays a hole.
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.fillStyle = ctx.createPattern(grid.tile, 'repeat')!;
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+export function drawFilm(film: Film, t: number) {
+  const { ctx, width, height } = film;
+  // Someone who has seen the film gets a canvas without a size.
+  if (!width || !height) return;
+  drawPicture(film, t);
+  const amount = t < CUE.open ? tornAt(t) : 0;
+  if (amount > 0.04) tear(ctx, amount, t);
+  pixels(ctx, ctx.canvas.width / width);
+}
+
+function drawPicture({ ctx, width, height, family, time }: Film, t: number) {
   // Half a screen height is 1, less on narrow screens so that everything fits.
   const u = Math.min(height / 2, width / 1.7);
   const halfWidth = width / 2 / u;
   const halfHeight = height / 2 / u;
   const tallScreen = width < height;
 
-  const ground = (lit: boolean) => {
+  const ground = (on: typeof standing) => {
+    standing = on;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
-    if (lit) ctx.drawImage(paper(ctx.canvas.width, ctx.canvas.height), 0, 0);
+    if (on === PAPER) ctx.drawImage(paper(ctx.canvas.width, ctx.canvas.height), 0, 0);
     else {
-      ctx.fillStyle = INK;
+      ctx.fillStyle = on;
       ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     }
     ctx.setTransform(ctx.canvas.width / width, 0, 0, ctx.canvas.height / height, 0, 0);
     ctx.translate(width / 2, height / 2);
     ctx.scale(u, u);
-    ctx.fillStyle = ctx.strokeStyle = lit ? INK : WHITE;
+    const push = jolt(t);
+    ctx.translate(Math.sin(t / 17) * 0.02 * push, Math.cos(t / 21) * 0.02 * push);
+    ctx.scale(1 + 0.03 * push, 1 + 0.03 * push);
+    ctx.fillStyle = ctx.strokeStyle = on === INK ? WHITE : INK;
   };
   const shape = (contours: Contour[]) => {
     ctx.beginPath();
@@ -222,7 +319,7 @@ export function drawFilm({ ctx, width, height, family, time }: Film, t: number) 
 
   if (t < CUE.dots) {
     const lit = t >= CUE.flip;
-    ground(lit);
+    ground(lit ? PAPER : INK);
     const near = fit * (1 + 0.07 * glide(t, -600, CUE.sweep) + 0.05 * pulse(t, CUE.flip, 80));
     if (t < CUE.sweep - 350) {
       // The dots breathe once a second, as on a real clock.
@@ -263,7 +360,7 @@ export function drawFilm({ ctx, width, height, family, time }: Film, t: number) 
 
   // ── Eyes, then code ──
   if (t < CUE.play) {
-    ground(t < CUE.code);
+    ground(t < CUE.code ? PAPER : INK);
     if (t < CUE.code - 330) {
       const turned = glide(t, CUE.sweep - 60, CUE.dots + 160);
       const spread = mix(0.11 * fit * 1.07, EYE.spread, turned);
@@ -293,7 +390,7 @@ export function drawFilm({ ctx, width, height, family, time }: Film, t: number) 
 
   // ── Play ──
   if (t < CUE.ride) {
-    ground(true);
+    ground(PAPER);
     const [first, second] = CUE.buttons;
     const tilt = 0.13 * (glide(t, first - 170, first + 120) - 2 * glide(t, second - 230, second + 120) + glide(t, second + 160, second + 460));
     const swell = 1 + 0.05 * pulse(t, CUE.play, 90) - 0.03 * (pulse(t, first, 70) + pulse(t, second, 70));
@@ -321,7 +418,7 @@ export function drawFilm({ ctx, width, height, family, time }: Film, t: number) 
   // ── Ride ──
   const barAt = -0.47;
   if (t < CUE.lift) {
-    ground(false);
+    ground(RED);
     const x = clamp((t - CUE.ride + 60) / 900);
     const away = clamp((t - CUE.away) / (CUE.lift - CUE.away));
     // Distance covered: rolls off gently, cruises, then opens up.
@@ -365,7 +462,7 @@ export function drawFilm({ ctx, width, height, family, time }: Film, t: number) 
   };
   const zoom = glide(t, 10950, 11600);
   if (t < SPIN.from) {
-    ground(true);
+    ground(PAPER);
     const home = cell(3);
     held(mix(1, iconSize * 1.15, zoom), hang, 0, home.x * zoom, home.y * zoom);
     return;
@@ -376,10 +473,10 @@ export function drawFilm({ ctx, width, height, family, time }: Film, t: number) 
     const last = CUE.locks[3];
     const lit = t < CUE.roll || t >= last;
     const close = clamp((t - CUE.squeeze) / 500);
-    if (t < CUE.squeeze) ground(lit);
+    if (t < CUE.squeeze) ground(lit ? PAPER : INK);
     else {
       // The light narrows to two lamps, and the pictures go out with it.
-      ground(false);
+      ground(INK);
       const narrow = 1 - (1 - glide(t, CUE.squeeze - 60, CUE.squeeze + 500)) ** 1.6;
       const wide = Math.hypot(halfWidth, halfHeight) + 0.3;
       ctx.beginPath();
@@ -391,7 +488,7 @@ export function drawFilm({ ctx, width, height, family, time }: Film, t: number) 
       }
       ctx.save();
       ctx.clip();
-      ground(true);
+      ground(PAPER);
     }
     const shrink = 1 - 0.9 * close ** 2;
     REELS.forEach((reel, i) => {
@@ -445,16 +542,14 @@ export function drawFilm({ ctx, width, height, family, time }: Film, t: number) 
   const size = 0.56 * Math.min(1, ((width / u) * 0.86) / measure('HOURS', 0.56));
   if (t < CUE.after - 130) {
     // Silence. Something looks at you, and blinks.
-    ground(false);
+    ground(INK);
     const open = lid(t, CUE.wink);
     dot(-LAMP.spread, 0, LAMP.size, Math.max(0.05, open), 1 + 0.2 * (1 - open));
     dot(LAMP.spread, 0, LAMP.size, Math.max(0.05, open), 1 + 0.2 * (1 - open));
     return;
   }
-  ground(false);
+  ground(INK);
   const left = -measure('HOURS', size) / 2;
-  const shake = pulse(t, CUE.after, 40) * 0.02 + pulse(t, CUE.hours, 40) * 0.012;
-  ctx.translate(Math.sin(t / 19) * shake, Math.cos(t / 23) * shake);
   const part = glide(t, CUE.open, CUE.open + 620);
   /** A word in three slabs that slide shut like a shutter, and open again at the end. */
   const word = (text: string, y: number, at: number, lead: number) => {

@@ -3,7 +3,7 @@ import type { EpisodeAudio } from '../../types';
 
 /** What can be heard. The episode writes it, the sound reads it and wipes it clean. */
 export interface Heard {
-  /** Strength of the key that went down, 0 for none. */
+  /** Strength of the key the visitor pressed, 0 for none. */
   key: number;
   enter: boolean;
   done: boolean;
@@ -34,7 +34,7 @@ export function createSound(context: AudioContext, out: AudioNode, heard: Heard)
       music.tone(3800 + heard.out * heard.out * 14000);
       room.level(0.32 - heard.out * 0.1, 1.2);
       if (heard.key > 0) {
-        // Under the music, a visitor's own key a little above his. Never the same one twice in a row: real keyboards do not repeat themselves.
+        // Never the same one twice in a row: real keyboards do not repeat themselves.
         last = (last + 1 + Math.floor(Math.random() * (KEYS.length - 1))) % KEYS.length;
         sampler.shot(KEYS[last], { gain: 0.67 * heard.key ** 1.6, rate: 0.94 + Math.random() * 0.12, pan: (Math.random() - 0.5) * 0.5 });
       }

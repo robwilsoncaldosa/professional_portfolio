@@ -16,7 +16,9 @@ export type SoundName =
   | 'dog-bark' | 'dog-breath' | 'dog-tail';
 
 /** Loops that were joined end to start, in seconds. Browsers disagree by a few hundredths about how long an mp3 is, and that would trip the music. */
-const PERIOD: Partial<Record<SoundName, number>> = { 'show-bed': 37.2, 'code-music': 37.47, 'ride-music': 41.4, 'lift-heart': 8.28 };
+const PERIOD: Partial<Record<SoundName, number>> = {
+  'show-bed': 40, 'code-music': 36, 'ride-music': 38.4, 'play-bagani': 36, 'play-trash': 32, 'lift-heart': 8.28,
+};
 
 /** What is unpacked at the moment. A minute of music takes 20 MB, so each recording goes when its last sampler does. */
 const shelves = new WeakMap<BaseAudioContext, Map<SoundName, { buffer: Promise<AudioBuffer | null>; users: number }>>();
@@ -55,7 +57,7 @@ export interface Shot {
 export interface Sampler {
   /**
    * Starts silent; call `level`. Loops overlap themselves, so the file needs no perfect seam.
-   * Pass 0 for a sound whose end was joined to its start (music in `PERIOD`, an engine): it then repeats without a gap at any speed.
+   * Music in `PERIOD` and sounds called with 0 had their end joined to their start: they repeat without a gap at any speed.
    */
   loop(name: SoundName, overlap?: number): Loop;
   shot(name: SoundName, options?: Shot): void;
@@ -98,7 +100,7 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
   };
 
   return {
-    loop(name, overlap = 1.5) {
+    loop(name, overlap = name in PERIOD ? 0 : 1.5) {
       const gain = context.createGain();
       const filter = context.createBiquadFilter();
       filter.type = 'lowpass';

@@ -2,8 +2,8 @@ import type { EpisodeAudio } from '../../types';
 import { createSampler } from '../../sampler';
 import type { Tell } from './reels';
 
-/** Semitones from the recorded note (F#3) for each reel, top to bottom: D, B, A, F#, E, D, the notes of the music. */
-const NOTE = [8, 5, 3, 0, -2, -4];
+/** Semitones from the recorded note (D3) for each reel, top to bottom: A, G, F, D, C, A, the notes of the music. */
+const NOTE = [7, 5, 3, 0, -2, -5];
 
 /** The music. The reels are silent, until the visitor spins them: then each one comes to rest on a soft low note. */
 export function createOpeningSound(context: AudioContext, out: AudioNode): EpisodeAudio & { tell: Tell } {

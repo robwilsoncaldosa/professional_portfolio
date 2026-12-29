@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { INTRO_KEY } from '@/config/after-hours.config';
 import { now as clock } from '@/lib/after-hours/now';
 import { CUE, drawFilm } from './film';
-import { loadSting, playSting } from './sting';
+import { loadSting, playSting, stopSting } from './sting';
 
 type Phase = 'gate' | 'playing' | 'gone';
 export type Rest = 'loading' | 'asleep' | null;
@@ -30,12 +30,9 @@ export default function TitleSequence({
 }) {
   const [phase, setPhase] = useState<Phase>('gate');
   const canvas = useRef<HTMLCanvasElement>(null);
-  const hush = useRef<(() => void) | null>(null);
   const heard = useRef(false);
 
   const finish = useCallback(() => {
-    hush.current?.();
-    hush.current = null;
     try {
       sessionStorage.setItem(INTRO_KEY, '1');
     } catch {}
@@ -45,6 +42,10 @@ export default function TitleSequence({
     onRest(null);
     onOpenChange(false);
   }, [onOpenChange, onRest, onStart]);
+  const skip = useCallback(() => {
+    stopSting();
+    finish();
+  }, [finish]);
 
   // Before paint: arriving from the other side of the site, there is no
   // server-rendered page for the script in the head to have hidden it on.
@@ -71,10 +72,10 @@ export default function TitleSequence({
 
   useEffect(() => {
     if (phase === 'gone') return;
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && finish();
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && skip();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, finish]);
+  }, [phase, skip]);
 
   // The clock ticks on the first screen already; the film picks it up there.
   useEffect(() => {
@@ -115,7 +116,7 @@ export default function TitleSequence({
 
   const play = (withSound: boolean) => {
     heard.current = withSound;
-    if (withSound) hush.current = playSting(onSound());
+    if (withSound) playSting(onSound());
     onRest('asleep');
     setPhase('playing');
   };
@@ -147,7 +148,7 @@ export default function TitleSequence({
       )}
       <button
         type="button"
-        onClick={finish}
+        onClick={skip}
         className="absolute bottom-5 right-6 min-h-11 rounded-md bg-[#090909] px-3 font-bold text-white/80 hover:text-white"
       >
         Skip

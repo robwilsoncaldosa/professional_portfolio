@@ -35,7 +35,7 @@ pnpm dev
 | After Hours words, games and the ending | `config/after-hours.config.ts` |
 | Game trailers and their posters | `public/games/` |
 | Paintings, fighters and models from the three games | `public/after-hours/play/` |
-| After Hours sounds (all CC0, see `CREDITS.md` there) | `public/after-hours/audio/` |
+| After Hours sounds (CC0 recordings and music made for the site, see `CREDITS.md` there) | `public/after-hours/audio/` |
 
 The After Hours stage is `lib/after-hours/stage.ts`, and each
 episode in `lib/after-hours/episodes/` follows the contract in `lib/after-hours/types.ts`.
