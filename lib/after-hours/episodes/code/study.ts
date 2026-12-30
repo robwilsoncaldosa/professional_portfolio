@@ -23,8 +23,6 @@ export function buildStudy(): Toy {
   const { pieces, add } = workshop();
   const table = joint(root);
   const book = joint(table, 0.3, 0.1, 0.55);
-  const lay = joint(book, 0, 0, -DEEP / 2);
-  lay.position.z = 0;
 
   // The cover, a ribbon, and notes that stick out where he has to look again.
   for (const s of both) add(book, GLAZE, [s * (WIDE / 2 + 0.03), -0.01, 0], [WIDE + 0.12, 0.06, DEEP + 0.14], { gloss: 0.6, radius: 0.026, order: 0.1 });
