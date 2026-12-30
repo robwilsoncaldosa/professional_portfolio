@@ -3,11 +3,11 @@ import { now } from '../now';
 import type { EpisodeFactory, Frame } from '../types';
 import { createRideAudio, type RideSound } from './ride/audio';
 import { createBike, type Bike } from './ride/bike';
-import { SET_OFF, Spring, clamp, climb, ease, lampInView, mix, overBay, pastHelmet, placeCamera, wayAt } from './ride/motion';
+import { SET_OFF, Spring, clamp, climb, ease, lampInView, mix, mouthInView, pastHelmet, placeCamera, wayAt } from './ride/motion';
 import { createPost } from './ride/post';
 import { createRider, type Rider } from './ride/rider';
-import { LAMP_GAP, LAST, PARKED, PORT_END, PORT_GAP, PORT_LAMP, ROAD, UNDER } from './ride/route';
-import { createUniforms } from './ride/shared';
+import { COAST, CROSSING, EXIT, FINISH, MARKET, MAST_GAP, PARKED, LANDFILL, TUNNEL, district } from './ride/route';
+import { createUniforms, heroUniforms } from './ride/shared';
 import { createSky, paintBrushTexture } from './ride/sky';
 import { DIRECT_ONLY, createWorld, type World } from './ride/world';
 
@@ -16,7 +16,7 @@ const CRUISE = 10;
 /** What holding adds. */
 const MORE = 5.5;
 /** How much of the story he may ride ahead of the scroll. */
-const AHEAD = 0.10;
+const AHEAD = 0.022;
 /** Everything after this point in the entrance belongs to the engine. */
 const IGNITION = 0.30;
 
@@ -24,11 +24,17 @@ const tone = (hex: string, k: number) => new Color(hex).multiplyScalar(k);
 const LIGHT = {
   dusk: { key: tone('#ff9428', 2.4), low: tone('#1f1c56', 1.0), mid: tone('#434a96', 1.05), top: tone('#8790cc', 1.15) },
   night: { key: tone('#5e6fc4', 0.45), low: tone('#0b1038', 1.0), mid: tone('#22327e', 1.05), top: tone('#4860b8', 1.1) },
+  /** Under the lamps of the tunnel. There is no sun in there, only what reaches in from the mouth. */
+  tunnel: { key: tone('#ff9428', 0), low: tone('#04141c', 1.0), mid: tone('#184650', 1), top: tone('#4a8f8a', 1) },
 };
+/** Lamps along the road, and those in the tunnel. */
+const SODIUM = tone('#ffa63c', 1);
+const COLD = tone('#cffff0', 0.9);
 
 export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMotion }) => {
   const low = quality === 'low';
   const shared = createUniforms();
+  const hero = heroUniforms(shared);
   const post = createPost(shared, low);
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 1, 0.05, 12000);
@@ -40,7 +46,7 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   let world!: World;
   const rubbish: { dispose(): void }[] = [post, shared.tRamp.value];
 
-  const lateral = new Spring(1.3);
+  const lateral = new Spring(8.85);
   const lean = new Spring(0);
   const pitch = new Spring(0);
   const throttle = new Spring(0);
@@ -63,16 +69,17 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   const traffic = [{ s: 150, v: 6, size: 1 }, { s: 236, v: 8, size: 1 }, { s: 318, v: 7, size: 1 }, { s: 430, v: 6.5, size: 1 }];
   const forward = new Vector3();
   const horizon = new Vector3();
-  const sound: RideSound = { speed: 0, gas: 0, running: 0, port: 1, water: 0, gone: 0, visor: 0, under: 0, passes: 0, passGain: 0 };
+  const sound: RideSound = { speed: 0, gas: 0, running: 0, port: 0, water: 0, gone: 0, visor: 0, under: 0, passes: 0, passGain: 0 };
 
   /** The scroll says where on the road he is; between scrolls he rides on by himself, up to a limit. */
   function ride(p: number, gas: number, dt: number) {
     const go = ease(SET_OFF, SET_OFF + 0.05, p);
-    const room = wayAt(p + AHEAD * go) - wayAt(p);
+    const room = Math.min(wayAt(p + AHEAD * go) - wayAt(p), 24 - 15 * ease(0.78, 0.86, p));
     const goal = (CRUISE + gas * MORE) * go * clamp((room - lead) / 16);
     own += (goal - own) * (1 - Math.exp(-dt * (goal < own ? 2.2 : 1.3)));
     lead = clamp(lead + own * dt, 0, room);
     if (first || reducedMotion) {
+      own = lead = 0;
       way.settle(wayAt(p));
       return 0;
     }
@@ -81,33 +88,33 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     return way.value - before;
   }
 
-  function drive(p: number, dt: number) {
+  function drive(dt: number) {
     const s = way.value;
     for (let i = 0; i < traffic.length; i++) {
       const t = traffic[i];
       const before = t.s - s;
       t.s -= t.v * dt;
-      if (t.s < s - 34 - 44 * overBay(p) || t.s < PORT_END + 6 || t.s > s + 270) {
+      if (t.s < s - 34 || t.s < 6 || t.s > s + 270) {
         t.s = s + 112 + 31 * i;
         t.size = 0;
       }
       if (reducedMotion) t.s = s + 26 + i * 44;
-      if (before > 0 && t.s <= s && !first) {
+      if (before > 0 && t.s <= s && s > EXIT && !first) {
         sound.passes += 1;
         sound.passGain = 0.42;
       }
-      // New ones grow in far away, and nobody drives into the port.
+      // Bring distant traffic in gradually and clear it before the last bend.
       t.size = Math.min(1, t.size + dt * 1.6);
-      const size = t.size * ease(PORT_END + 8, PORT_END + 22, t.s) * (1 - ease(LAST + 90, LAST + 130, t.s));
+      const size = t.size * ease(0, 15, t.s) * (1 - ease(FINISH + 90, FINISH + 130, t.s));
       const mesh = world.others[i];
       mesh.visible = size > 0.01;
       if (!mesh.visible) continue;
       mesh.scale.setScalar(size);
-      mesh.rotation.y = Math.PI - ROAD.at(t.s, -1.42, 0, mesh.position);
+      mesh.rotation.y = Math.PI - COAST.at(t.s, i % 2 ? -1.9 : -4.9, 0, mesh.position);
     }
   }
 
-  function light(p: number, enter: number, leave: number) {
+  function light(p: number, enter: number, leave: number, s: number) {
     const night = ease(0.34, 0.92, p);
     shared.uNight.value = night;
     shared.uKey.value.copy(LIGHT.dusk.key).lerp(LIGHT.night.key, night);
@@ -125,6 +132,16 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     shared.uDash.value = ease(IGNITION, IGNITION + 0.08, enter) * (1 - ease(0.16, 0.46, leave));
     shared.uTail.value = ease(IGNITION, IGNITION + 0.12, enter);
     shared.uBar.value = ease(0.30, 0.90, leave);
+    // Once the engine runs the lamps of the tunnel come on, pair after pair, away from him in both directions.
+    shared.uWake.value = reducedMotion ? 400 : 190 * ease(IGNITION + 0.06, 1.0, enter) ** 1.5;
+    const inside = 1 - ease(EXIT - 5, EXIT + 4, s);
+    hero.uInside.value = inside;
+    const glimpse = mix(0.07, 0.55, ease(EXIT - 60, EXIT - 2, s));
+    hero.uKey.value.copy(shared.uKey.value).multiplyScalar(mix(1, glimpse, inside));
+    hero.uShadeLow.value.copy(shared.uShadeLow.value).lerp(LIGHT.tunnel.low, inside);
+    hero.uShadeMid.value.copy(shared.uShadeMid.value).lerp(LIGHT.tunnel.mid, inside);
+    hero.uShadeTop.value.copy(shared.uShadeTop.value).lerp(LIGHT.tunnel.top, inside);
+    hero.uLampTone.value.copy(SODIUM).lerp(COLD, inside);
   }
 
   function update(frame: Frame) {
@@ -141,7 +158,7 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     const gas = clamp(throttle.value) * go;
     // He is still rolling while the picture closes in on the bar.
     const moved = ride(p + 0.04 * leave, gas, dt);
-    light(p, enter, leave);
+    light(p, enter, leave, way.value);
 
     const previous = speed;
     // Fast scrolling carries him along faster than anyone should ride; the machine behaves as if it were 65.
@@ -150,14 +167,14 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     if (reducedMotion) speed = go * CRUISE;
     const accel = dt > 0 ? (speed - previous) / dt : 0;
 
-    // The right-hand lane beside the wall; the pointer moves him within it.
-    const goalX = mix(1.3, 1.25, go) + frame.pointer.x * 0.85 * go;
+    // Pull off the shoulder into the outer lane.
+    const goalX = mix(8.85, 7.85, go) + frame.pointer.x * 0.85 * go;
     let sideways = 0;
     if (reducedMotion || first) lateral.settle(goalX);
     else sideways = lateral.step(goalX, 2.6, 0.82, dt);
     const s = way.value;
-    const head = ROAD.at(s, lateral.value, 0, bike.root.position);
-    const bend = ROAD.bend(s);
+    const head = COAST.at(s, lateral.value, 0, bike.root.position);
+    const bend = COAST.bend(s);
     const corner = Math.min(speed, 13) ** 2 * bend;
     const goalLean = clamp(Math.atan((corner * 1.3 + sideways * 0.85) / 9.81) + frame.pointer.x * 0.10 * go, -0.5, 0.5);
     if (reducedMotion || first) lean.settle(goalLean);
@@ -200,20 +217,22 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
 
     shared.uTime.value = reducedMotion ? 4 : frame.time;
     shared.uSpeed.value = speed / CRUISE;
+    shared.uPlace.value.set(s, lateral.value);
     shared.uBike.value.set(bike.root.position.x, bike.root.position.z, Math.sin(face), Math.cos(face));
 
     // The nearest lamp swings its light over him.
-    const inPort = s < PORT_END;
-    const gap = inPort ? PORT_GAP : LAMP_GAP;
-    const along = (Math.round(s / gap - 0.5) + 0.5) * gap - s;
-    const lampX = (inPort ? PORT_LAMP.lat : -2.05) - lateral.value;
-    const lampY = (inPort ? PORT_LAMP.y : 5.5) - 0.9;
+    const inside = hero.uInside.value;
+    const gap = inside > 0.5 ? TUNNEL.gap : MAST_GAP;
+    const along = (Math.floor(s / gap) + 0.5) * gap - s;
+    const lampX = (inside > 0.5 ? 5 : 2.2) - lateral.value;
+    const lampY = (inside > 0.5 ? TUNNEL.lampY : 8) - 0.9;
     const reach = Math.hypot(lampX, lampY, along);
+    const awake = clamp((shared.uWake.value - Math.abs(s - PARKED)) / 5);
     shared.uLamp.value.set(
       (Math.cos(head) * lampX + Math.sin(head) * along) / reach,
       lampY / reach,
       (Math.sin(head) * lampX - Math.cos(head) * along) / reach,
-      shared.uLamps.value * (inPort ? 62 : 26) / (22 + reach * reach)
+      inside > 0.5 ? awake * (0.22 + 1.0 * Math.exp(-((along / 2.4) ** 2))) : (1 - inside * 2) * shared.uLamps.value * 62 / (22 + reach * reach)
     );
 
     const rush = clamp((speed - 11) / 6) * 0.5 + gas * 0.5 * clamp(speed / 8);
@@ -226,7 +245,8 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     world.spray.uniforms.uSpray.value = clamp((speed - 3) / 12) * 0.7 + rush * 0.5;
     sprayClock += dt * (1.1 + speed * 0.05);
     world.spray.uniforms.uSprayClock.value = sprayClock;
-    drive(p, dt);
+    drive(dt);
+    world.show(s);
 
     placeCamera(camera, frame, { p, s, lateral: lateral.value, rush, sway: go, still: reducedMotion, bike });
     world.lights(shared.uTime.value, camera.position.x, camera.position.z);
@@ -238,20 +258,26 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     const settle = ease(0.06, 0.28, enter);
     post.flare(lamp.x, lamp.y, mix(0.30 + 0.05 * ease(0, 0.14, enter), 0.05, settle), enter < 1 || p < 0.2 ? mix(1, 0.7 * lamp.straight ** 26, settle) : 0);
 
+    // Inside, the eye has opened up for the dark, so the evening beyond the mouth blinds until he is out in it.
+    const mouth = mouthInView(camera);
+    const toMouth = EXIT - s;
+    const dark = 1 - ease(EXIT - 4, EXIT + 24, s);
+    post.mouth(mouth.x, mouth.y, mouth.radius * 1.25, (frame.aspect < 1 ? 0.6 : 1) * ease(0.35, 0.8, mouth.facing) * dark * mix(0.5, 1.05, ease(90, 30, toMouth)) * mix(1, 0.28, ease(0.35, 1.6, mouth.radius)) * ease(-8, 2, toMouth), 1 + 0.75 * dark);
+
     shared.uClock.value = Number(now().digits);
 
     sound.speed = speed;
     sound.gas = gas;
     sound.running = enter > IGNITION ? 1 : 0;
-    sound.port = 1 - ease(PORT_END - 14, PORT_END + 50, s);
-    sound.water = ease(PORT_END - 40, PORT_END + 20, s);
+    sound.port = 1 - ease(25, 120, Math.abs(s - MARKET));
+    sound.water = ease(EXIT - 8, EXIT + 10, s) * (1 - ease(LANDFILL - 105, LANDFILL + 30, s));
     sound.gone = ease(0.1, 0.9, leave);
     sound.visor = visor;
-    sound.under = ease(UNDER - 20, UNDER - 8, s) * (1 - ease(UNDER + 12, UNDER + 26, s));
+    sound.under = Math.max(1 - ease(EXIT - 6, EXIT + 8, s), 1 - ease(12, 34, Math.abs(s - CROSSING)));
     first = false;
   }
 
-  /** The first picture: parked in the port, the lamp not yet found. */
+  /** The first picture: parked on the shoulder, the lamp not yet found. */
   const START: Frame = { time: 0, dt: 0, progress: 0, velocity: 0, enter: 0, leave: 0, next: null, pointer: { x: 0, y: 0, down: false }, width: 16, height: 10, aspect: 1.6 };
 
   let gone = false;
@@ -317,12 +343,12 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     async load() {
       const brush = keep(await paintBrushTexture(renderer, low, breathe));
       shared.tBrush.value = brush.texture;
-      bike = keep(await createBike(shared, breathe));
+      bike = keep(await createBike(hero, breathe));
       await breathe();
       rider = keep(createRider(bike, bike.material));
       const sky = keep(createSky(shared));
       await breathe();
-      world = keep(await createWorld(shared, low, post.crisp, post.smeared, breathe));
+      world = keep(await createWorld(shared, hero, low, post.crisp, post.smeared, breathe));
       scene.add(world.group, bike.root, sky.mesh);
       if (gone) return;
 
@@ -382,7 +408,7 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       renderer.setClearColor(clear, alpha);
     },
     audio: (context, out) => createRideAudio(context, out, () => sound),
-    readout: () => ({ speed: `${Math.round(speed * 3.6)} km/h`, time: now().text }),
+    readout: () => ({ speed: `${Math.round(speed * 3.6)} km/h`, district: district(way.value) }),
     dispose() {
       gone = true;
       rubbish.forEach((thing) => thing.dispose());

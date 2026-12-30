@@ -84,6 +84,9 @@ uniform float uInkWidth, uBloom, uDim;
 uniform vec2 uWords;
 /** The headlight looking straight at us: place and radius in half screen heights, strength. */
 uniform vec4 uFlare;
+/** The tunnel's mouth, the same way, and how far the eye has opened up for the dark. */
+uniform vec4 uMouth;
+uniform float uExposure;
 
 // Ink sits where the part, or the direction it faces, changes across the pixel.
 float ink(vec2 uv) {
@@ -114,6 +117,11 @@ void main() {
   float line = ink(uv);
   c = mix(c, c * 0.10 + vec3(0.0035, 0.002, 0.009) * uDim, line * 0.94);
   c += texture(tBloom, uv).rgb * uBloom;
+  c *= uExposure;
+  if (uMouth.w > 0.001) {
+    float away = length(((uv * 2.0 - 1.0) * vec2(uRes.x / uRes.y, 1.0) - uMouth.xy) * vec2(0.8, 1.0)) / uMouth.z;
+    c += vec3(1.0, 0.50, 0.16) * uMouth.w * (0.75 * exp(-away * away * 0.9) + 0.30 * exp(-away * 0.75));
+  }
 
   // Shoulder that keeps hue: bright paint stays paint, only lamps go to white.
   float peak = max(c.r, max(c.g, c.b));
@@ -231,6 +239,8 @@ export function createPost(shared: Uniforms, low: boolean) {
     uDim: shared.uDim,
     uWords: { value: new Vector2() },
     uFlare: { value: new Vector4() },
+    uMouth: { value: new Vector4(0, 0, 1, 0) },
+    uExposure: { value: 1 },
   });
   const inked = new WebGLRenderTarget(4, 4, { ...light, type: UnsignedByteType, format: RGBAFormat });
   const smooth = new FullscreenPass(`#define STEPS ${low ? 4 : 8}\n${SMOOTH}`, {
@@ -274,6 +284,10 @@ export function createPost(shared: Uniforms, low: boolean) {
     },
     flare(x: number, y: number, radius: number, strength: number) {
       compose.uniforms.uFlare.value.set(x, y, radius, strength);
+    },
+    mouth(x: number, y: number, radius: number, strength: number, exposure: number) {
+      compose.uniforms.uMouth.value.set(x, y, Math.max(radius, 0.001), strength);
+      compose.uniforms.uExposure.value = exposure;
     },
     /** Only what lies below the horizon can be seen in the road, so only that is drawn. `horizon` is 0..1 up the frame. */
     limitMirror(horizon: number) {

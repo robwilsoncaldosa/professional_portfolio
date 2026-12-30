@@ -1,11 +1,11 @@
-import { COAST, DECK, HALF, HOUSES_END, LAMP_GAP, LAST, Line, PORT_END, RAMP_NORTH, RAMP_SOUTH, ROAD, SEA, TOWERS } from './route';
-import { Builder, Kind, loft, tube, type P3, type Surface } from './mesh';
+import { COAST, HALF, HOUSES_END, LAMP_GAP, LAST, Line, MARKET, MAST_GAP, PORT_END, RAMP_NORTH, RAMP_SOUTH, ROAD, SEA, TUNNEL } from './route';
+import { Builder, Kind, tube, type P3, type Surface } from './mesh';
 import { cloth, iron } from './town';
 
-/** The road over the water: ramps on tall piers, a lower road below them, pylons behind. */
-const UP: P3 = [0, 0, 1];
+/** The road over the water: ramps on tall piers, a lower road below them. */
 const pale: Surface = { color: '#a9a294', kind: Kind.cloth, gloss: 0.1 };
 const under: Surface = { color: '#6c6872', kind: Kind.cloth, gloss: 0 };
+const seawall: Surface = { color: '#a19b90', kind: Kind.cloth, gloss: 0.1 };
 const asphalt: Surface = { color: '#3a3947', kind: Kind.cloth, gloss: 0.2 };
 
 const stations = (from: number, to: number, step: number) => {
@@ -20,34 +20,50 @@ function sweep(b: Builder, rows: readonly number[], faces: readonly (readonly [x
 
 const DECK_HALF = 5.4;
 
-/** Box girder with winged edges and a solid parapet. */
+/** Girders side by side under a slab, with a solid parapet. The shader draws the gaps between them. */
 function deck(b: Builder, line: Line, step: number) {
   b.along(line, () => {
     const rows = stations(0, line.length, step);
     const w = DECK_HALF;
     const right: [number, number, number, number, Surface][] = [
-      [2.4, -2.5, w - 0.4, -0.75, under], [w - 0.4, -0.75, w, -0.55, pale], [w, -0.55, w, 1.0, pale], [w, 1.0, w - 0.35, 1.0, pale], [w - 0.35, 1.0, w - 0.35, 0, pale],
+      [4.3, -2.1, 4.3, -0.6, pale], [4.3, -0.6, w, -0.45, under], [w, -0.45, w, 0.9, pale], [w, 0.9, w - 0.35, 0.9, pale], [w - 0.35, 0.9, w - 0.35, 0, pale],
     ];
     sweep(b, rows, [
-      [-2.4, -2.5, 2.4, -2.5, under], [-w, 0, w, 0, asphalt],
+      [-4.3, -2.1, 4.3, -2.1, under], [-w, 0, w, 0, asphalt],
       ...right, ...right.map(([x0, y0, x1, y1, look]): [number, number, number, number, Surface] => [-x1, y1, -x0, y0, look]),
     ]);
   });
 }
 
-/** Hammerhead piers: a tall shaft that opens into a cap under the girder. */
+/**
+ * Piers in pairs: two square shafts with their edges taken off, a beam across
+ * their heads, and one thick footing that stands clear of the water on piles.
+ */
 function piers(b: Builder, line: Line, gap: number, skip: (s: number) => boolean) {
+  const shaded = { same: true };
   for (let s = gap * 0.4; s < line.length; s += gap) {
     if (skip(s)) continue;
     const [x, y, z] = line.spot(s);
-    const top = y - 2.5;
+    const top = y - 2.1;
+    // Where a ramp comes down to the ground it needs no legs.
+    if (top < 2) continue;
     b.place([x, 0, -z], line.heading(s), () => {
-      b.add(loft([
-        { at: [0, SEA - 1, 0], w: 1.5, h: 1.05, n: 6 }, { at: [0, top - 3.2, 0], w: 1.35, h: 0.95, n: 6 }, { at: [0, top - 1.5, 0], w: 1.9, h: 1.0, n: 6 },
-        { at: [0, top - 0.5, 0], w: 3.9, h: 1.05, n: 7 }, { at: [0, top, 0], w: 4.0, h: 1.05, n: 7 },
-      ], 10, 16, UP), pale, { closed: true });
-      // Pile cap at the waterline.
-      b.box(-2.8, 2.8, SEA - 1, SEA + 0.9, -2.1, 2.1, under);
+      const foot = SEA + 2.2;
+      for (const side of [-3.1, 3.1]) {
+        const [w, c] = [1.12, 0.24];
+        const ring: [number, number][] = [[w, -w + c], [w, w - c], [w - c, w], [-w + c, w], [-w, w - c], [-w, -w + c], [-w + c, -w], [w - c, -w]];
+        ring.forEach(([ax, au], i) => {
+          const [bx, bu] = ring[(i + 1) % 8];
+          b.quad([side + ax, top - 1.7, au], [side + bx, top - 1.7, bu], [side + ax, foot, au], [side + bx, foot, bu], pale, { same: i > 0 });
+        });
+      }
+      // Crosshead: deep over the shafts, thin at the tips.
+      const beam: P3[] = [[-5.0, top - 0.75, 0], [-4.2, top - 1.9, 0], [4.2, top - 1.9, 0], [5.0, top - 0.75, 0]];
+      for (const u of [-1.35, 1.35]) b.quad([-5.0, top, u], [5.0, top, u], [-4.2, top - 1.9, u], [4.2, top - 1.9, u], pale, { same: u > 0 });
+      beam.slice(1).forEach((p, i) => b.quad([beam[i][0], beam[i][1], -1.35], [p[0], p[1], -1.35], [beam[i][0], beam[i][1], 1.35], [p[0], p[1], 1.35], under, shaded));
+      for (const e of [-5.0, 5.0]) b.quad([e, top, -1.35], [e, top, 1.35], [e, top - 0.75, -1.35], [e, top - 0.75, 1.35], pale, shaded);
+      b.box(-5.6, 5.6, foot - 1.35, foot, -2.7, 2.7, pale);
+      for (const px of [-4.6, -1.6, 1.6, 4.6]) for (const pu of [-1.8, 1.8]) b.box(px - 0.5, px + 0.5, SEA - 1, foot - 1.35, pu - 0.5, pu + 0.5, cloth('#2b2833'), { same: px > -4 });
     });
   }
 }
@@ -55,6 +71,7 @@ function piers(b: Builder, line: Line, gap: number, skip: (s: number) => boolean
 /** Lamp masts in the middle of a deck, an arm to each side. Returns where their light is. */
 function masts(b: Builder, line: Line, gap: number, height: number, reach: number, out: P3[]) {
   for (let s = gap / 2; s < line.length; s += gap) {
+    if (line === COAST && s > TUNNEL.from - 2 && s < TUNNEL.to + 3) continue;
     const [x, y, z] = line.spot(s);
     const h = line.heading(s);
     b.place([x, y, -z], h, () => {
@@ -67,6 +84,8 @@ function masts(b: Builder, line: Line, gap: number, height: number, reach: numbe
 
 export interface Bridge {
   road?: ReturnType<Builder['build']>;
+  /** What hangs under the road. The mirrored view must leave it out, or it would lie on the wet surface like a lid. */
+  below?: ReturnType<Builder['build']>;
   geometry: ReturnType<Builder['build']>;
   /** World positions [x, y, z] of every lamp on it. */
   lamps: P3[];
@@ -87,6 +106,11 @@ export function buildBridge(): Bridge {
   // The way home passes below; no pier may stand in it.
   const inTheWay = (line: Line) => (s: number) => {
     const [x, , z] = line.spot(s);
+    const coast = COAST.nearest(x, z);
+    const [cx, , cz] = COAST.spot(coast);
+    if (Math.hypot(cx - x, cz - z) < 14) return true;
+    // A longer span leaves the channel opposite the landing open to boats.
+    if (line === RAMP_NORTH && Math.abs(coast - MARKET) < 22) return true;
     for (let r = HOUSES_END; r < LAST + 80; r += 3) {
       const [rx, , rz] = ROAD.spot(r);
       if (Math.hypot(rx - x, rz - z) < 7) return true;
@@ -98,62 +122,31 @@ export function buildBridge(): Bridge {
   masts(b, RAMP_NORTH, 21, 8.2, 1.9, lamps);
   masts(b, RAMP_SOUTH, 21, 8.2, 1.9, lamps);
 
-  // Coast road: low, straight, wide.
+  // Coast road: low, straight, wide, a sea wall of cast lengths on each side.
   const bent = new Builder();
+  const below = new Builder();
+  const rows = stations(0, COAST.length, 4);
   bent.along(COAST, () => {
-    const rows = stations(0, COAST.length, 14);
-    sweep(bent, rows, [
-      [-10, 0, 10, 0, asphalt], [10, -1.6, 10, 0.95, pale], [10, 0.95, 9.7, 0.95, pale], [9.7, 0.95, 9.7, 0, pale],
-      [-10, 0.95, -10, -1.6, pale], [-9.7, 0.95, -10, 0.95, pale], [-9.7, 0, -9.7, 0.95, pale], [-10, -1.6, 10, -1.6, under], [-0.3, 0.9, 0.3, 0.9, pale], [-0.3, 0, -0.3, 0.9, pale], [0.3, 0.9, 0.3, 0, pale],
+    // The tunnel has walls of its own.
+    for (const part of [stations(0, TUNNEL.from, 4), stations(TUNNEL.to, COAST.length, 4)]) sweep(bent, part, [
+      [10.05, -1.6, 10.05, 0.86, seawall], [10.05, 0.86, 9.98, 0.95, seawall], [9.98, 0.95, 9.62, 0.95, seawall], [9.62, 0.95, 9.56, 0.86, seawall], [9.56, 0.86, 9.7, 0, seawall],
+      [-10, 0.95, -10, -1.6, seawall], [-9.6, 0.95, -10, 0.95, seawall], [-9.7, 0, -9.6, 0.95, seawall], [-0.3, 0.9, 0.3, 0.9, seawall], [-0.3, 0, -0.3, 0.9, seawall], [0.3, 0.9, 0.3, 0, seawall],
     ]);
+  });
+  below.along(COAST, () => {
+    sweep(below, rows, [[-10, -1.6, 10, -1.6, under]]);
     // Ribs on the outside, a girder under each half.
-    for (let s = 4; s < COAST.length; s += 6.5) for (const x of [-10.03, 10.03]) bent.box(x - 0.05, x + 0.05, -1.6, 0.8, s - 0.14, s + 0.14, under, { same: true });
-    sweep(bent, rows, [-7, -2.4, 2.4, 7].flatMap((x): [number, number, number, number, Surface][] => [[x - 0.35, -2.1, x + 0.35, -2.1, pale], [x + 0.35, -2.1, x + 0.35, -1.6, pale], [x - 0.35, -1.6, x - 0.35, -2.1, pale]]));
+    for (let s = 4; s < COAST.length; s += 6.5) for (const x of [-10.03, 10.08]) below.box(x - 0.05, x + 0.05, -1.6, 0.7, s - 0.14, s + 0.14, under, { same: true });
+    sweep(below, rows, [-7, -2.4, 2.4, 7].flatMap((x): [number, number, number, number, Surface][] => [[x - 0.35, -2.1, x + 0.35, -2.1, pale], [x + 0.35, -2.1, x + 0.35, -1.6, pale], [x - 0.35, -1.6, x - 0.35, -2.1, pale]]));
   });
   for (let s = 10; s < COAST.length; s += 26) {
     const [x, y, z] = COAST.spot(s);
-    b.place([x, 0, -z], COAST.heading(s), () => {
-      for (const side of [-6, 6]) b.box(side - 0.8, side + 0.8, SEA - 1, y - 1.6, -0.6, 0.6, under, { same: side > 0 });
+    below.place([x, 0, -z], COAST.heading(s), () => {
+      for (const side of [-6, 6]) below.box(side - 0.8, side + 0.8, SEA - 1, y - 1.6, -0.6, 0.6, under, { same: side > 0 });
     });
   }
-  masts(b, COAST, 34, 8, 2.2, lamps);
-  return { geometry: b.build(), road: bent.build(), lamps };
-}
-
-/** Height of the tower above its deck. */
-const TOWER = 128;
-const RAKE = 2.0;
-
-/** The main span with its two leaning-legged towers, each with a lit cross on top. */
-export function buildPylons(): Bridge & { cables: Float32Array } {
-  const b = new Builder();
-  const lamps: P3[] = [];
-  const [a, c] = TOWERS;
-  const span = Math.hypot(c[0] - a[0], c[1] - a[1]);
-  const heading = Math.atan2(c[0] - a[0], -(c[1] - a[1]));
-  const lit: Surface = { color: '#fff0c8', kind: Kind.glow, level: 2.6 };
-  const cables: number[] = [];
-  const at = (u: number, y: number, x = 0): P3 => [a[0] + Math.sin(heading) * u + Math.cos(heading) * x, y, a[1] - Math.cos(heading) * u + Math.sin(heading) * x];
-  b.place([a[0], DECK, -a[1]], heading, () => {
-    for (const u of [0, span]) b.place([0, 0, u], 0, () => {
-      const leg = (y: number, x: number, w: number, h: number) => ({ at: [x * RAKE, y * RAKE, 0] as P3, w: w * RAKE, h: h * RAKE, n: 5 });
-      b.add(loft([leg(-19, 10.4, 2.2, 2.6), leg(-1, 8.0, 1.5, 2.0), leg(12, 6.9, 1.3, 1.8), leg(28, 3.9, 1.15, 1.7), leg(41, 0.8, 1.1, 1.6)], 14, 14, UP), pale, { mirror: true });
-      b.add(loft([leg(39, 0, 1.8, 1.7), leg(44, 0, 1.45, 1.6), leg(TOWER / RAKE, 0, 1.0, 1.25), leg(TOWER / RAKE + 0.4, 0, 0.3, 0.4)], 10, 14, UP), pale);
-      b.box(-0.5, 0.5, TOWER, TOWER + 15, -0.5, 0.5, lit);
-      b.box(-4, 4, TOWER + 8.6, TOWER + 9.7, -0.5, 0.5, lit);
-      const [x, y, z] = at(u, DECK + TOWER + 9);
-      lamps.push([x, y, z]);
-      for (const dir of [-1, 1]) for (let i = 0; i < 14; i++) {
-        cables.push(...at(u + dir * (span * 0.485) * ((i + 1.4) / 15.4), DECK + 0.6), ...at(u + dir * 1.2, DECK + 84 + i * 3.1));
-      }
-    });
-    const w = 7;
-    const rows = stations(-span * 0.62, span * 1.9, 24);
-    sweep(b, rows, [[w, -2.6, w, 1, pale], [-w, 1, -w, -2.6, pale], [-w, -2.6, w, -2.6, under], [-w, 0.4, w, 0.4, asphalt]]);
-    for (const u of [-0.34, -0.55, 1.4, 1.65, 1.88]) b.box(-3, 3, -DECK - 4, -2.6, span * u - 1.6, span * u + 1.6, pale);
-  });
-  for (let u = -span * 0.6; u < span * 1.85; u += 20) for (const x of [-6, 6]) lamps.push(at(u, DECK + 7, x));
-  return { geometry: b.build(), lamps, cables: new Float32Array(cables) };
+  masts(b, COAST, MAST_GAP, 8, 2.2, lamps);
+  return { geometry: b.build(), road: bent.build(), below: below.build(), lamps };
 }
 
 /** Low wall between the street and the water, and the bank below it. */

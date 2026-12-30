@@ -30,7 +30,7 @@ const WORLDS: Record<EpisodeKey, SceneSlot['load']> = {
 const READOUT: Record<EpisodeKey, string[]> = {
   code: ['time', 'idea'],
   play: ['a', 'b'],
-  ride: ['speed', 'time'],
+  ride: ['district', 'speed'],
   lift: ['day', 'reps'],
 };
 const SLOTS = [0, 1];
@@ -258,6 +258,23 @@ export default function Show() {
         <DoorLink to="work" className="min-h-11 py-2 font-bold">
           Back to the day job
         </DoorLink>
+        {current === 'ride' && !failed && (
+          <label className="ah-views">
+            Views <span aria-hidden>⌄</span>
+            <select
+              aria-label="Jump to a ride viewpoint"
+              value=""
+              onChange={(event) => stage.current?.jump('ride', Number(event.target.value))}
+            >
+              <option value="" disabled>Choose a view</option>
+              <option value="0.12">Through the tunnel</option>
+              <option value="0.345">The bay</option>
+              <option value="0.615">The fish port</option>
+              <option value="0.89">The lights</option>
+              <option value="0.99">Rider’s view</option>
+            </select>
+          </label>
+        )}
         {!failed && (
           <button type="button" className="min-h-11 px-1 font-bold" onClick={() => turnSound(!sound)}>
             {sound ? 'Sound on' : 'Sound off'}
@@ -304,13 +321,16 @@ export default function Show() {
                 ))}
                 {episode.id === 'play' ? games : !failed && (
                   <>
-                    <p className="ah-text mt-4 max-w-[26rem]">
+                    {episode.id === 'ride' && (
+                      <p className="ah-text mt-4 hidden motion-reduce:block">Scroll or choose a stop under Views.</p>
+                    )}
+                    <p className={`ah-text mt-4 max-w-[26rem] ${episode.id === 'ride' ? 'motion-reduce:hidden' : ''}`}>
                       <span className="[@media(pointer:coarse)]:hidden">{episode.hint.fine}</span>
                       <span className="hidden [@media(pointer:coarse)]:inline">{episode.hint.touch}</span>
                     </p>
                     <button
                       type="button"
-                      className="ah-act button bg-signal-deep text-white"
+                      className={`ah-act button bg-signal-deep text-white ${episode.id === 'ride' ? 'motion-reduce:hidden' : ''}`}
                       {...press}
                     >
                       {episode.action}

@@ -1,7 +1,7 @@
 import { Matrix4, PerspectiveCamera, Quaternion, Vector3, type Object3D } from 'three';
 import { MEET } from '../../meet';
 import type { Frame } from '../../types';
-import { COVE, HALF, HOUSES_END, LAST, PARKED, POINT, PORT_END, ROAD, UNDER } from './route';
+import { BAY, COAST, CROSSING, EXIT, FINISH, MARKET, PARKED, TERRACES, LANDFILL } from './route';
 
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -60,13 +60,15 @@ class Track {
 }
 
 /** Scroll position where the brake comes off. */
-export const SET_OFF = 0.125;
+export const SET_OFF = 0.105;
 
 /** How far along the road the scroll has brought him, in metres. */
 const WAY = new Track([
-  [SET_OFF, PARKED], [0.20, PARKED + 26], [0.28, PORT_END + 14], [0.39, POINT - 46], [0.46, POINT - 26], [0.58, POINT + 7],
-  [0.62, POINT + 33], [0.66, POINT + 70], [0.70, COVE + 15], [0.74, COVE + 70], [0.78, COVE + 131], [0.82, UNDER - 51], [0.85, UNDER - 11],
-  [0.88, UNDER + 21], [0.92, UNDER + 50], [0.96, UNDER + 73], [1, LAST + 26], [1.14, LAST + 92],
+  [SET_OFF, PARKED], [0.15, PARKED + 22], [0.235, EXIT - 9], [0.262, EXIT + 12],
+  [0.33, BAY - 6], [0.40, BAY + 34], [0.47, CROSSING - 50], [0.515, CROSSING + 26],
+  [0.565, MARKET - 55], [0.615, MARKET], [0.66, MARKET + 62],
+  [0.74, LANDFILL], [0.80, TERRACES - 190], [0.86, TERRACES - 82],
+  [0.91, TERRACES + 15], [1, FINISH], [1.06, FINISH + 60],
 ]);
 export const wayAt = (p: number) => WAY.at(p);
 
@@ -86,25 +88,32 @@ export interface Shot {
 const WIDE: Shot[] = [
   { p: 0.00, az: -188, dist: 2.75, h: 1.16, aimY: 1.02, fov: 37, sx: 0.24, sy: -0.10 },
   { p: 0.10, az: -184, dist: 2.75, h: 1.12, aimY: 1.00, fov: 37, sx: 0.24, sy: -0.10 },
-  { p: 0.16, az: -136, dist: 3.5, h: 0.95, aimY: 0.85, fov: 38, sx: 0.30, sy: -0.20 },
-  { p: 0.22, az: -90, dist: 4.1, h: 1.05, aimY: 0.80, fov: 40, sx: 0.28, sy: -0.30 },
-  { p: 0.29, az: -40, dist: 4.3, h: 1.45, aimY: 0.80, fov: 42, sx: 0.22, sy: -0.34 },
-  { p: 0.36, az: -12, dist: 5.4, h: 2.10, aimY: 0.80, fov: 43, sx: 0.02, sy: -0.44 },
-  { p: 0.48, az: -10, dist: 5.4, h: 2.20, aimY: 0.80, fov: 43, sx: -0.10, sy: -0.44 },
-  { p: 0.60, az: -16, dist: 5.2, h: 1.90, aimY: 0.80, fov: 43, sx: -0.20, sy: -0.44 },
-  { p: 0.70, az: -14, dist: 4.8, h: 1.40, aimY: 0.80, fov: 44, sx: -0.24, sy: -0.44 },
-  { p: 0.79, az: -8, dist: 4.3, h: 0.85, aimY: 0.80, fov: 46, sx: -0.10, sy: -0.44 },
-  { p: 0.845, az: 10, dist: 4.4, h: 0.62, aimY: 0.80, fov: 50, sx: 0.06, sy: -0.52 },
-  { p: 0.89, az: 9, dist: 3.4, h: 1.55, aimY: 0.95, fov: 48, sx: 0.04, sy: -0.34 },
+  { p: 0.14, az: -142, dist: 3.4, h: 0.92, aimY: 0.95, fov: 42, sx: 0.26, sy: -0.20 },
+  { p: 0.165, az: -84, dist: 4.6, h: 1.05, aimY: 1.05, fov: 46, sx: 0.22, sy: -0.30 },
+  { p: 0.195, az: -14, dist: 4.5, h: 1.15, aimY: 1.15, fov: 48, sx: 0.10, sy: -0.34 },
+  { p: 0.25, az: -9, dist: 4.4, h: 1.35, aimY: 1.10, fov: 52, sx: 0.06, sy: -0.38 },
+  { p: 0.29, az: -46, dist: 5.8, h: 2.7, aimY: 1.1, fov: 55, sx: -0.06, sy: -0.44 },
+  { p: 0.40, az: -78, dist: 6.2, h: 3.2, aimY: 1.1, fov: 55, sx: -0.10, sy: -0.44 },
+  { p: 0.47, az: -14, dist: 4.8, h: 1.3, aimY: 0.8, fov: 50, sx: -0.12, sy: -0.37 },
+  { p: 0.525, az: -34, dist: 5.6, h: 2.2, aimY: 0.9, fov: 48, sx: -0.18, sy: -0.37 },
+  { p: 0.58, az: -72, dist: 6.3, h: 3.55, aimY: 0.85, fov: 52, sx: -0.14, sy: -0.46 },
+  { p: 0.63, az: -96, dist: 6.5, h: 3.6, aimY: 0.85, fov: 52, sx: 0.06, sy: -0.46 },
+  { p: 0.72, az: -12, dist: 5.4, h: 1.65, aimY: 0.8, fov: 47, sx: -0.14, sy: -0.37 },
+  { p: 0.78, az: 6, dist: 4.6, h: 1.4, aimY: 0.9, fov: 49, sx: 0, sy: -0.4 },
+  { p: 0.85, az: -40, dist: 5.8, h: 1.8, aimY: 0.92, fov: 60, sx: -0.26, sy: -0.43 },
+  { p: 0.90, az: -75, dist: 6.6, h: 1.75, aimY: 0.92, fov: 63, sx: -0.12, sy: -0.44 },
+  { p: 0.95, az: -8, dist: 3.9, h: 1.63, aimY: 1, fov: 50, sx: 0, sy: -0.38 },
   { p: 1.00, az: 8, dist: 2.6, h: 1.90, aimY: 1.05, fov: 50, sx: 0, sy: -0.2 },
 ];
 
 const TALL: Shot[] = WIDE.map((shot) => ({
   ...shot,
+  // A narrow frame looks straight down the tunnel, or its mouth would stand outside the picture.
+  az: shot.p > 0.18 && shot.p < 0.26 ? 3 : shot.az,
   dist: shot.dist * (shot.p < 0.2 ? 1.36 : 1.30),
   fov: shot.fov + 9,
   sx: shot.sx * 0.16,
-  sy: shot.p < 0.2 ? shot.sy - 0.24 : Math.min(shot.sy, -0.42),
+  sy: shot.p < 0.2 ? shot.sy - 0.24 : Math.min(shot.sy, -0.34),
 }));
 
 type ShotKey = Exclude<keyof Shot, 'p'>;
@@ -114,16 +123,8 @@ const tracks = (shots: readonly Shot[]): Record<ShotKey, Track> => {
 };
 const CHASE = { wide: tracks(WIDE), tall: tracks(TALL) };
 
-/**
- * The picture of the whole ride: a fixed place high over the water at the
- * point, from where the two ramps draw their S out to the pylons while he
- * passes below. `turn` counts from north, `horizon` is where it lies in the frame.
- */
-const OVER = {
-  wide: { back: 45, right: 15, h: 21.5, turn: 101.5, tilt: -8, fov: 43, horizon: 0.03 },
-  tall: { back: 58, right: 15, h: 25, turn: 104, tilt: -9, fov: 62, horizon: 0.02 },
-};
-export const overBay = (p: number) => ease(0.385, 0.475, p) * (1 - ease(0.535, 0.72, p));
+/** 0..1, the camera standing back so that the bay fills the frame, with him riding along the bottom of it. */
+const overBay = (p: number) => ease(0.268, 0.318, p) * (1 - ease(0.395, 0.455, p));
 
 /** Rider's-eye points on the machine: right, up, forward. */
 const SHOULDER = { eye: new Vector3(0.41, 1.74, 0.66), aim: new Vector3(0.10, 1.16, -1.5), fov: 56 };
@@ -201,7 +202,7 @@ function overShoulder(u: number, k: number, lean: number, frame: Frame, rush: nu
 }
 
 /** 0..1, how far over his shoulder the camera has come. */
-export const climb = (p: number) => clamp((p - 0.85) / 0.142);
+export const climb = (p: number) => clamp((p - 0.912) / 0.082);
 const past = (c: number) => ease(0.30, 1, c);
 /** The helmet has left the frame, and the camera is about to be where it is. */
 export const pastHelmet = (p: number) => past(climb(p)) > 0.74;
@@ -215,25 +216,21 @@ export function placeCamera(camera: PerspectiveCamera, frame: Frame, input: Came
   const free = (1 - c) * frame.enter;
 
   // The orbit is laid out along the street, so the camera bends round the corners with it.
-  const az = (shot.az.at(p) * Math.PI) / 180 + frame.pointer.x * 0.09 * free;
+  const market = 1 - ease(42, 98, Math.abs(input.s - MARKET));
+  const shoreAngle = Math.atan2(-118, MARKET - input.s);
+  const lights = ease(0.79, 0.86, p) * (1 - ease(0.9, 0.948, p));
+  const lightsAngle = Math.atan2(-64, TERRACES - 10 - input.s);
+  const coastAngle = mix(shot.az.at(p) * Math.PI / 180, shoreAngle, market);
+  const az = mix(coastAngle, lightsAngle, lights) + frame.pointer.x * 0.09 * free;
   const wanted = shot.dist.at(p) * (1 + input.rush * 0.07);
-  const follow = input.lateral * 0.75;
+  const follow = input.lateral;
   const side = Math.sin(az) * wanted;
   const s = input.s - Math.cos(az) * wanted;
-  // Room narrows from the open port to the street, and opens again behind the last houses.
-  const room = mix(30, 2.3, ease(PORT_END - 24, PORT_END - 2, s) * (1 - ease(HOUSES_END + 50, HOUSES_END + 90, s)));
-  const lat = Math.max(-room, follow + side);
-  // Where a wall leaves less room the lens widens to keep the same framing.
-  const dist = Math.hypot(Math.cos(az) * wanted, lat - follow);
-  let height = Math.max(0.3, shot.h.at(p) + frame.pointer.y * 0.22 * free);
-  // Never through the sea wall: over it.
-  height = Math.max(height, 1.0 * ease(HALF - 0.9, HALF - 0.3, lat) * (1 - ease(HALF + 0.7, HALF + 1.3, lat)) * ease(PORT_END - 6, PORT_END, s));
-
-  // Up over the bay, and down again on the far side of the point. The way there bends with the shore.
-  const high = overBay(p);
-  const over = portrait ? OVER.tall : OVER.wide;
-  const drift = ease(0.36, 0.72, p) - 0.5;
-  ROAD.at(s, lat, height, now.eye);
+  // Keep the lens on the right side of the median and inside the rail.
+  const lat = clamp(follow + side, 0.85, 9.25);
+  const dist = Math.hypot(Math.cos(az) * wanted, lat - input.lateral);
+  const height = shot.h.at(p) + frame.pointer.y * 0.38 * free;
+  COAST.at(s, lat, height, now.eye);
   if (!input.still) {
     const t = frame.time;
     const buzz = input.sway * (1 + input.rush * 1.6);
@@ -244,25 +241,24 @@ export function placeCamera(camera: PerspectiveCamera, frame: Frame, input: Came
   aim.y = shot.aimY.at(p);
   face(now, UP);
   now.fov = (Math.atan((Math.tan(((shot.fov.at(p) + input.rush * 12) * Math.PI) / 360) * wanted) / dist) * 360) / Math.PI;
-  now.sx = shot.sx.at(p);
+  now.sx = shot.sx.at(p) * (1 - lights);
+  if (portrait) now.fov += lights * 17;
   now.sy = shot.sy.at(p);
 
-  if (high > 0) {
-    const turn = (over.turn * Math.PI) / 180 + frame.pointer.x * 0.05 + drift * 0.05;
-    // The flight has its own way through the air; where he was being followed from only decides how it starts and ends.
-    ROAD.at(
-      mix(s, POINT + 6 - over.back + drift * 22 + 34 * ease(0.47, 0.74, p), high),
-      mix(lat, over.right, high) + Math.sin(high * Math.PI) * 1.5,
-      mix(height, over.h + drift * 2.2 + frame.pointer.y * 1.2, high),
-      now.eye
-    );
-    next.eye.copy(now.eye);
-    aim.set(Math.sin(turn), Math.tan((over.tilt * Math.PI) / 180), -Math.cos(turn)).add(next.eye);
+  const open = overBay(p);
+  if (open > 0) {
+    // From the inner lane, straight across him and the sea wall. He starts ahead of the lens and
+    // slides back through the frame, so the piers, the boats and the houses drift past one another.
+    const drift = ease(0.27, 0.45, p);
+    const ahead = portrait ? mix(-0.6, 1.1, drift) : mix(-1.6, 3.4, drift);
+    COAST.at(input.s + ahead, 1.55, 3.35 + frame.pointer.y * 0.5 * free, next.eye);
+    if (!input.still) next.eye.y += Math.sin(frame.time * 0.9) * 0.015 * input.sway;
+    COAST.at(input.s + ahead + (portrait ? 2 : 7) - frame.pointer.x * 9 * free, 80, portrait ? -9 : -4.6, aim);
     face(next, UP);
-    next.fov = over.fov;
+    next.fov = portrait ? 80 : 58;
     next.sx = 0;
-    next.sy = over.horizon;
-    toward(next, high);
+    next.sy = portrait ? -0.10 : -0.06;
+    toward(next, open);
   }
 
   // Over the shoulder and down to the bars. The view leans with him, but only a little.
@@ -335,4 +331,19 @@ export function lampInView(camera: PerspectiveCamera, root: Object3D) {
   seen.x = lens.x * camera.aspect;
   seen.y = lens.y;
   return seen;
+}
+
+/** The tunnel's mouth: its middle in half screen heights, and half its height there. */
+const mouthSeen = { x: 0, y: 0, radius: 0, facing: 0 };
+export function mouthInView(camera: PerspectiveCamera) {
+  COAST.at(EXIT, 5, 2.9, lens);
+  aim.copy(lens).sub(camera.position);
+  const far = Math.max(aim.length(), 0.5);
+  camera.getWorldDirection(up);
+  mouthSeen.facing = aim.dot(up) / far;
+  mouthSeen.radius = Math.min(4, 2.9 / (far * Math.tan((camera.fov * Math.PI) / 360)));
+  lens.project(camera);
+  mouthSeen.x = lens.x * camera.aspect;
+  mouthSeen.y = lens.y;
+  return mouthSeen;
 }

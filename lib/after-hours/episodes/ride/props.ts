@@ -64,26 +64,72 @@ export function palm() {
   return b.build();
 }
 
+/** How wide and how deep the hull is `u` metres from its middle, and where its edge runs. */
+const LONG = 4.3;
+const hullAt = (u: number) => {
+  const k = Math.abs(u) / LONG;
+  const bow = u > 0 ? k : k * 0.94;
+  return { half: 0.46 * (1 - bow ** 2.8), keel: -0.16 + 0.98 * bow ** 3.4, edge: 0.44 + (u > 0 ? 0.80 : 0.52) * bow ** 2.6 };
+};
+
 /**
  * Double-outrigger fishing boat, waterline at y = 0. `hull` and `trim` paint
- * it; a lantern and someone aft only on boats that are out on the water.
+ * it. A narrow hull drawn up at both ends, three bent arms, and a bamboo float
+ * on each side. `out` adds a lantern and someone aft.
  */
 export function addBangka(b: Builder, hull: string, trim: string, out: boolean, dyed = false) {
-  b.add(sheet([-1, -0.55, 0, 0.55, 1].map((side) => [-3.9, -2.4, 0, 2.4, 3.9].map((u): P3 => {
-    const w = 0.42 * (1 - (Math.abs(u) / 4.05) ** 2.6);
-    const keel = -0.12 + 0.75 * (Math.abs(u) / 3.9) ** 3;
-    const gunwale = 0.42 + 0.62 * (Math.abs(u) / 3.9) ** 2.4;
-    return [side * w, keel + (gunwale - keel) * Math.abs(side) ** 1.6, u];
-  })), 8, 18), { color: hull, kind: Kind.cloth, gloss: 0.4, flap: dyed ? DYE.a : undefined });
-  b.add(tube([[0.40, 0.42, -2.2], [0.44, 0.40, 0], [0.40, 0.42, 2.2]], 0.045, 10, 6), { color: trim, kind: Kind.cloth, flap: dyed ? DYE.b : undefined }, { mirror: true });
-  for (const u of [-1.5, 1.4]) {
-    b.add(tube([[-2.5, 0.02, u], [-1.4, 0.62, u], [0, 0.72, u], [1.4, 0.62, u], [2.5, 0.02, u]], 0.04, 16, 5), { color: '#6b5a52', kind: Kind.cloth });
+  const paint: Surface = { color: hull, kind: Kind.cloth, gloss: 0.5, flap: dyed ? DYE.a : undefined };
+  const second: Surface = { color: trim, kind: Kind.cloth, gloss: 0.4, flap: dyed ? DYE.b : undefined };
+  const inner: Surface = { color: '#4a382e', kind: Kind.cloth };
+  const stops = [-1, -0.86, -0.62, -0.3, 0, 0.3, 0.62, 0.86, 1].map((k) => k * LONG);
+  const line = (side: number, k: number, out2 = 0) => stops.map((u): P3 => {
+    const { half, keel, edge } = hullAt(u);
+    return [side * (half * Math.sin(Math.min(1, k * 1.12) * Math.PI / 2) + out2), keel + (edge - keel) * k ** 1.5, u];
+  });
+  // Planks up to the painted band, the band, and the inside.
+  b.add(sheet([line(-1, 0.80), line(-1, 0.45), line(1, 0), line(1, 0.45), line(1, 0.80)], 8, 20), paint);
+  b.add(sheet([line(1, 0.80, 0.008), line(1, 1, 0.018)], 1, 20), second, { mirror: true });
+  b.add(sheet([line(-1, 0.98, -0.02), line(-1, 0.55, -0.03), line(1, 0.55, -0.03), line(1, 0.98, -0.02)], 3, 14), inner);
+  b.add(tube(line(1, 1.0, 0.02), 0.032, 20, 5), second, { mirror: true });
+  // Stem and stern posts.
+  b.add(tube([[0, hullAt(LONG).edge - 0.12, LONG - 0.12], [0, hullAt(LONG).edge + 0.24, LONG + 0.10]], [0.05, 0.03], 2, 6), second);
+  b.add(tube([[0, hullAt(-LONG).edge - 0.10, -LONG + 0.10], [0, hullAt(-LONG).edge + 0.12, -LONG - 0.04]], [0.05, 0.03], 2, 6), second);
+  for (const u of [-2.5, -0.4, 1.2, 2.7]) b.box(-hullAt(u).half * 0.92, hullAt(u).half * 0.92, 0.34, 0.38, u - 0.14, u + 0.14, bamboo);
+  // Arms lashed over the hull, bending down to the floats.
+  const pole: Surface = { color: '#d8cdb4', kind: Kind.cloth, gloss: 0.1 };
+  for (const u of [-2.1, 0.2, 2.1]) {
+    b.add(tube([[-2.72, 0.02, u], [-2.62, 0.26, u], [-2.3, 0.44, u], [-1.2, 0.54, u], [0, 0.57, u], [1.2, 0.54, u], [2.3, 0.44, u], [2.62, 0.26, u], [2.72, 0.02, u]], 0.04, 16, 5), pole);
+    for (const s of [-1, 1]) b.box(s * 2.72 - 0.07, s * 2.72 + 0.07, -0.02, 0.12, u - 0.08, u + 0.08, inner, { same: s > 0 });
   }
-  b.add(tube([[2.5, 0.02, -2.9], [2.5, 0.0, 0], [2.5, 0.10, 2.9]], 0.06, 8, 6), { color: '#b9ad98', kind: Kind.cloth }, { mirror: true });
+  b.add(tube([[2.72, 0.03, -3.3], [2.72, 0.0, 0], [2.72, 0.06, 2.6], [2.66, 0.24, 3.7]], [0.05, 0.062, 0.055, 0.03], 9, 6), pole, { mirror: true });
+  b.add(tube([[1.9, 0.52, -2.6], [1.9, 0.52, 2.6]], 0.022, 1, 4), pole, { mirror: true });
+  // The engine and its long shaft.
+  b.box(-0.17, 0.17, 0.32, 0.66, -3.0, -2.6, { color: '#3a3f4a', kind: Kind.metal, gloss: 0.6 });
+  b.add(tube([[0.12, 0.45, -3.0], [0.20, 0.30, -4.0], [0.22, -0.18, -5.0]], 0.022, 3, 4), { color: '#59606c', kind: Kind.metal, gloss: 0.6 });
   if (!out) return;
   b.add(tube([[0, 0.35, -0.5], [0, 2.05, -0.5]], 0.03, 1, 5), { color: '#6b5a52', kind: Kind.cloth });
   b.add(loft([{ at: [0, 1.72, -0.5], w: 0.05, h: 0.05 }, { at: [0, 1.84, -0.5], w: 0.12, h: 0.12 }, { at: [0, 1.98, -0.5], w: 0.05, h: 0.05 }], 6, 10, [0, 0, 1]), { color: '#ffb861', kind: Kind.glow, level: 9 });
   person(b, [0, -0.02, -1.35], 0, 'sit', '#4d5f86', '#2c2a38');
+}
+
+/** The white one in the middle of the bay: a cloth roof on six posts over the seats. */
+export function ferry() {
+  const b = new Builder();
+  addBangka(b, '#e9e6de', '#2f6fae', false);
+  const sail: Surface = { color: '#e4e0d6', kind: Kind.cloth, gloss: 0.1 };
+  const post: Surface = { color: '#b9b2a4', kind: Kind.cloth, gloss: 0.2 };
+  for (const u of [-1.9, 0, 1.8]) b.add(tube([[0.52, 0.42, u], [0.60, 1.62, u]], 0.024, 1, 5), post, { mirror: true });
+  const row = (u: number, up: number): P3[] => [[-0.86, 1.36 + up, u], [-0.80, 1.60 + up, u], [-0.42, 1.80 + up, u], [0, 1.88 + up, u], [0.42, 1.80 + up, u], [0.80, 1.60 + up, u], [0.86, 1.36 + up, u]];
+  b.add(sheet([row(-2.3, 0.03), row(-1.0, -0.04), row(0, 0.02), row(1.0, -0.04), row(2.2, 0.06)], 12, 14), sail);
+  b.add(tube(row(2.2, 0.065), 0.02, 12, 4), post);
+  b.add(tube(row(-2.3, 0.035), 0.02, 12, 4), post);
+  // Seats, bags, a rolled sheet, and the one who runs it.
+  for (const u of [-1.3, 0.6]) b.box(-0.42, 0.42, 0.50, 0.56, u - 0.16, u + 0.16, { color: '#c08a4a', kind: Kind.cloth });
+  b.add(loft([{ at: [0.1, 0.52, 2.3], w: 0.05, h: 0.05 }, { at: [0.1, 0.60, 2.6], w: 0.22, h: 0.18 }, { at: [0.05, 0.66, 3.0], w: 0.08, h: 0.08 }], 5, 8), { color: '#3a76b8', kind: Kind.cloth });
+  b.box(-0.26, 0.10, 0.44, 0.74, 1.5, 1.9, { color: '#d06a2c', kind: Kind.cloth });
+  person(b, [0, 0.02, -2.2], 0, 'sit', '#c23a2c', '#2c2a38', 0.94);
+  b.add(tube([[0, 0.9, 2.4], [0, 2.5, 2.3]], 0.016, 1, 4), post);
+  return b.build();
 }
 
 /** A small car coming the other way, nose toward +u. */
@@ -103,14 +149,14 @@ export function car() {
   return b.build();
 }
 
-/** A boat whose hull and gunwales are painted per copy. */
+/** A boat whose hull and trim are painted per copy. */
 export function boat(out: boolean) {
   const b = new Builder();
   addBangka(b, '#ffffff', '#ffffff', out, true);
   if (!out) {
     // Tarpaulin on a ridge pole, a net in the bow.
-    b.add(sheet([[[-0.62, 0.86, -1.9], [0, 1.28, -1.9], [0.62, 0.86, -1.9]], [[-0.62, 0.88, 0.2], [0, 1.30, 0.2], [0.62, 0.88, 0.2]]], 3, 6), { color: '#3a6fb0', kind: Kind.cloth, gloss: 0.3 });
-    b.add(loft([{ at: [0, 0.40, 1.5], w: 0.05, h: 0.05 }, { at: [0, 0.48, 2.0], w: 0.26, h: 0.20 }, { at: [0, 0.55, 2.7], w: 0.10, h: 0.10 }], 6, 9), { color: '#4d8a5a', kind: Kind.cloth });
+    b.add(sheet([[[-0.62, 0.80, -1.8], [-0.34, 1.10, -1.8], [0, 1.26, -1.8], [0.34, 1.10, -1.8], [0.62, 0.80, -1.8]], [[-0.62, 0.82, 0.3], [-0.34, 1.08, 0.3], [0, 1.28, 0.3], [0.34, 1.08, 0.3], [0.62, 0.82, 0.3]]], 3, 8), { color: '#3a6fb0', kind: Kind.cloth, gloss: 0.3 });
+    b.add(loft([{ at: [0, 0.40, 1.5], w: 0.05, h: 0.05 }, { at: [0, 0.52, 2.0], w: 0.26, h: 0.20 }, { at: [0, 0.60, 2.7], w: 0.10, h: 0.10 }], 6, 9), { color: '#4d8a5a', kind: Kind.cloth });
   }
   return b.build();
 }

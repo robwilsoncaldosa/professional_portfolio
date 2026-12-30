@@ -16,7 +16,7 @@ import {
   type Texture,
 } from 'three';
 import { NOISE } from '../../glsl';
-import { LAMP, LAMP_GAP, PORT_END, PORT_GAP, PORT_LAMP, SEA } from './route';
+import { LAMP, LAMP_GAP, PORT_END, PORT_GAP, PORT_LAMP, SEA, TUNNEL, PARKED } from './route';
 
 const linear = (hex: string) => new Color(hex);
 export const glslColor = (hex: string) => {
@@ -83,6 +83,13 @@ export function createUniforms() {
     uBar: { value: 0 },
     /** The lamp the bike is passing, as the bike sees it: direction and strength. */
     uLamp: { value: new Vector4(0, 1, 0, 0) },
+    uLampTone: { value: linear('#ffa63c') },
+    /** 0..1, how much of the light on something comes from the tunnel. Only the bike and what flies off it ever go in. */
+    uInside: { value: 0 },
+    /** Metres of tunnel lamps that have come on, counted from where he stands. */
+    uWake: { value: 0 },
+    /** Where the bike is on the road: metres along it, metres right of the middle. */
+    uPlace: { value: new Vector2() },
     uBike: { value: new Vector4() },
     uSpeed: { value: 0 },
     uRush: { value: 0 },
@@ -91,6 +98,19 @@ export function createUniforms() {
 }
 
 export type Uniforms = ReturnType<typeof createUniforms>;
+
+/** The same uniforms with a light of its own for the bike and its rider, who spend a while in the tunnel. */
+export function heroUniforms(shared: Uniforms): Uniforms {
+  return {
+    ...shared,
+    uKey: { value: new Color() },
+    uShadeLow: { value: new Color() },
+    uShadeMid: { value: new Color() },
+    uShadeTop: { value: new Color() },
+    uLampTone: { value: new Color() },
+    uInside: { value: 0 },
+  };
+}
 
 export const COMMON = /* glsl */ `
 precision highp float;
@@ -103,6 +123,9 @@ uniform float uTime, uFlip, uNight, uDim, uLine, uLamps, uHead, uTail, uDash, uC
 uniform vec2 uResolution;
 uniform vec3 uEye, uSun, uKey, uShadeLow, uShadeMid, uShadeTop;
 uniform vec4 uLamp, uBike;
+uniform vec3 uLampTone;
+uniform vec2 uPlace;
+uniform float uInside, uWake;
 ${NOISE}
 `;
 
@@ -145,6 +168,44 @@ float lampGlow(vec3 r) {
 }
 `;
 
+/** The tunnel's lamps. Points and directions are [right, up, along the road]. */
+export const TUNNEL_LAMPS = /* glsl */ `
+#define T_GAP ${f(TUNNEL.gap)}
+const vec3 T_TONE = ${glslColor('#cffff0')};
+const vec3 T_DARK = ${glslColor('#0b2a33')};
+float lampOn(float k) {
+  float since = (uWake - abs((k + 0.5) * T_GAP - ${f(PARKED)})) / 5.0;
+  if (since <= 0.0) return 0.0;
+  return since > 1.0 ? 1.0 : step(0.55 - 0.4 * since, hash11(k * 3.7 + floor(since * 9.0)));
+}
+/** What a smooth surface shows of them. */
+float lampsSeen(vec3 p, vec3 r, float rough) {
+  if (r.y < 0.04) return 0.0;
+  float t = (${f(TUNNEL.lampY)} - p.y) / r.y;
+  vec2 hit = p.xz + r.xz * t;
+  if (hit.y > ${f(TUNNEL.to)}) return 0.0;
+  float w = 0.13 + rough * t;
+  float row = min(abs(hit.x - ${f(TUNNEL.rows[0])}), abs(hit.x - ${f(TUNNEL.rows[1])}));
+  float u = abs(fract(hit.y / T_GAP) - 0.5) * T_GAP;
+  return (1.0 - smoothstep(w * 0.6, w, row)) * (1.0 - smoothstep(${f(TUNNEL.lampHalf)}, ${f(TUNNEL.lampHalf)} + w * 2.0, u)) * lampOn(floor(hit.y / T_GAP)) / (1.0 + rough * t * 3.0);
+}
+/** Their light on a surface. */
+float lampsOn(vec3 p, vec3 n) {
+  float sum = 0.0;
+  float k = floor(p.z / T_GAP);
+  for (int i = -1; i <= 1; i++) {
+    float at = k + float(i);
+    float on = lampOn(at);
+    for (int j = 0; j < 2; j++) {
+      vec3 to = vec3(j == 0 ? ${f(TUNNEL.rows[0])} : ${f(TUNNEL.rows[1])}, ${f(TUNNEL.lampY)}, (at + 0.5) * T_GAP) - p;
+      float d2 = dot(to, to);
+      sum += on * max(dot(n, to) / sqrt(d2), 0.0) / (d2 + 1.2);
+    }
+  }
+  return sum;
+}
+`;
+
 export const CEL_VARYINGS = /* glsl */ `
 VARY vec3 vWorld;
 VARY vec3 vNormal2;
@@ -160,11 +221,19 @@ ${COMMON}
 ${AIR}
 ${CEL_VARYINGS.replaceAll('VARY', 'in')}
 ${LAMPLIGHT}
+${TUNNEL_LAMPS}
 uniform float uInk, uHaze, uHero, uSignal;
 layout(location = 0) out vec4 gColor;
 layout(location = 1) out vec4 gInfo;
 
+/** Turns a direction or a distance from the bike into the road's own terms. */
+vec3 alongRoad(vec3 d) { return vec3(dot(d.xz, uBike.wz), d.y, dot(d.xz, vec2(uBike.z, -uBike.w))); }
+float lampStreak(vec3 r, float rough) {
+  return lampsSeen(vec3(uPlace.y, 0.0, uPlace.x) + alongRoad(vWorld - vec3(uBike.x, 0.0, uBike.y)), alongRoad(r), rough);
+}
+
 vec3 mirrorSky(vec3 r) {
+  if (uInside > 0.99) return T_DARK * (0.35 + 0.5 * cut(r.y, 0.02));
   vec3 up = skyRamp(max(r.y, 0.0) * 1.1 + 0.02, sunSide(r)) * 1.15;
   return mix(mix(uShadeLow * 0.7, vec3(0.012, 0.012, 0.03), 0.5), up, cut(r.y, 0.02));
 }
@@ -231,6 +300,11 @@ void main() {
   // Bronze must stay bronze: on the bike and the rider the evening sun keeps its strength but gives up most of its orange.
   float keyLuma = dot(uKey, vec3(0.2126, 0.7152, 0.0722));
   vec3 sun = mix(uKey, mix(vec3(keyLuma), uKey, kind < 0.5 ? 0.22 : 0.42) * (kind < 0.5 ? 0.62 : 0.80), uHero);
+  // White stays white in the last light, or a white hull is just another orange one.
+  sun = mix(sun, vec3(keyLuma) * vec3(1.12, 1.0, 0.84), (1.0 - uHero) * 0.62 * smoothstep(0.62, 0.80, min(vTint.r, min(vTint.g, vTint.b))));
+  // Bare concrete keeps some of its grey.
+  float grey = 1.0 - smoothstep(0.06, 0.30, max(vTint.r, max(vTint.g, vTint.b)) - min(vTint.r, min(vTint.g, vTint.b)));
+  sun = mix(sun, vec3(keyLuma) * vec3(1.15, 1.0, 0.86), (1.0 - uHero) * 0.30 * grey);
   float sunlit = soft(vWorld.y + grain * 0.5, uLine, 0.12 + 0.02 * uLine);
   light = light * (1.0 - 0.6 * keyStep * sunlit * (1.0 - uHero)) + sun * keyStep * sunlit;
   float rim = cut(fres * (0.55 + 0.45 * clamp(dot(N, uSun) + 0.35, 0.0, 1.0)) + grain * 0.05, 0.60);
@@ -238,7 +312,7 @@ void main() {
 
   // The street lamp going over. Hero objects get its direction, props a painted pool.
   float lk = dot(N, uLamp.xyz) + grain * 0.14;
-  vec3 lampTone = SODIUM * 1.15;
+  vec3 lampTone = uLampTone * 1.15;
   float cloth = step(0.5, kind) * step(kind, 1.5);
   light += lampTone * uHero * uLamp.w * mix(0.45 * cut(lk, 0.25) + 0.75 * cut(lk, 0.68), 0.34 * soft(lk, 0.45, 0.45), cloth);
 #ifndef DECK
@@ -251,7 +325,7 @@ void main() {
   vec3 mast = vec3(vRoad.x, vObj.y - vWorld.y + 7.0, (fract(vRoad.z / 21.0) - 0.5) * 21.0);
   float glow = uLamps * 26.0 / (30.0 + dot(mast, mast)) * step(abs(vRoad.x), 5.3) + grain * 0.10 * uLamps;
   light += lampTone * (0.45 * soft(glow, 0.12, 0.03) + 0.75 * soft(glow, 0.24, 0.04));
-#elif defined(PLACE)
+#elif defined(PLACE) && !defined(SEAWALL)
   float glow = lampGlow(vRoad) * (0.62 + 0.38 * N.y) + grain * 0.10 * uLamps;
   light += lampTone * (0.34 * soft(glow, 0.20, 0.05) + 0.62 * soft(glow, 0.46, 0.06) + 0.95 * soft(glow, 0.86, 0.10));
 #endif
@@ -261,6 +335,22 @@ void main() {
   float upright = step(abs(N.y), 0.35);
   float above = vWorld.y - vObj.y;
   albedo *= 1.0 - upright * (0.42 * step(fract(vRoad.z / 5.25), 0.012) + 0.16 * step(abs(above - 0.62), 0.045));
+  // From below: five girders, and the dark between them.
+  float soffit = step(0.6, -N.y) * step(abs(vRoad.x), 4.3);
+  albedo *= 1.0 - soffit * 0.55 * cut(abs(fract(vRoad.x / 1.72 + 0.5) - 0.5), 0.27);
+#endif
+#ifdef SEAWALL
+  // Old concrete: cast in lengths, a worn cap, rain that has run down it for years.
+  float side = step(abs(N.y), 0.5);
+  float length7 = abs(fract(vRoad.z / 6.0) - 0.5) * 6.0;
+  float own2 = hash11(floor(vRoad.z / 6.0) + 2.0);
+  float run = texture(tBrush, vec2(vWorld.y * 0.030 + own2, vRoad.z * 0.095)).g;
+  float blot = texture(tBrush, vec2(vRoad.z * 0.016, vWorld.y * 0.10 + 0.3)).r;
+  albedo *= 0.80 + 0.22 * own2;
+  albedo *= 1.0 - side * 0.20 * soft(run + (vWorld.y - 0.5) * 0.30, 0.60, 0.05);
+  albedo *= 1.0 - side * 0.14 * cut(blot - vWorld.y * 0.12, 0.50);
+  albedo = mix(albedo, ${glslColor('#3a4a3c')}, side * 0.6 * cut(0.16 + (blot - 0.5) * 0.5 - vWorld.y, 0.0));
+  albedo *= 1.0 - 0.75 * (1.0 - smoothstep(0.025, 0.045 + far * 0.002, 3.0 - length7));
 #endif
   vec3 color = albedo * light;
 
@@ -273,10 +363,11 @@ void main() {
     vec3 h = normalize(uSun + V);
     color += mix(sun, uKey, 0.30) * gloss * 0.42 * cut(pow(max(dot(N, h), 0.0), 26.0), 0.5) * sunlit;
     vec3 hl = normalize(uLamp.xyz + V);
-    color += lampTone * gloss * uLamp.w * uHero * 0.9 * cut(pow(max(dot(N, hl), 0.0), 34.0), 0.5);
+    float sheen = max(dot(N, hl), 0.0);
+    color += lampTone * gloss * uLamp.w * uHero * (1.1 * cut(pow(sheen, 260.0), 0.5) + 0.10 * soft(pow(sheen, 16.0), 0.5, 0.35));
   } else if (kind < 1.5) {
     vec3 hl = normalize(uLamp.xyz + V);
-    color += lampTone * gloss * 0.28 * uLamp.w * uHero * cut(pow(max(dot(N, hl), 0.0), 18.0), 0.5);
+    color += lampTone * gloss * 0.10 * uLamp.w * uHero * soft(pow(max(dot(N, hl), 0.0), 14.0), 0.5, 0.4);
     color += uShadeTop * gloss * 0.10 * cut(fres, 0.72);
   } else if (kind < 2.5) {
     float band = R.y + grain * 0.1;
@@ -321,6 +412,11 @@ void main() {
       vec3 m = mix(uShadeLow * 0.4, uShadeTop * 1.1, cut(y, 0.05));
       color = mix(m * vTint + sun * 0.25 * cut(dot(R, uSun), 0.7) * sunlit, end, uBar);
     }
+  }
+  if (uInside > 0.0 && kind < 3.5) {
+    // The lamps slide over lacquer, visor and helmet as he passes under them.
+    float shine = kind < 0.5 ? 0.85 : kind < 1.5 ? 0.05 : kind < 2.5 ? 0.6 : 1.2;
+    color += T_TONE * uInside * shine * (0.35 + 0.65 * gloss) * lampStreak(R, kind < 0.5 ? 0.05 : kind < 1.5 ? 0.25 : 0.03) * (0.45 + 0.55 * fres);
   }
   if (kind < 3.5) {
     color *= vMat.z;
@@ -410,11 +506,11 @@ void main() {
 
 export function celMaterial(
   shared: Uniforms,
-  options: { ink?: number; haze?: number; hero?: boolean; place?: boolean; deck?: boolean; vertexShader?: string } = {}
+  options: { ink?: number; haze?: number; hero?: boolean; place?: boolean; deck?: boolean; seawall?: boolean; vertexShader?: string } = {}
 ) {
   return new ShaderMaterial({
     glslVersion: GLSL3,
-    defines: { ...(options.place || options.deck ? { PLACE: 1 } : {}), ...(options.deck ? { DECK: 1 } : {}) },
+    defines: { ...(options.place || options.deck || options.seawall ? { PLACE: 1 } : {}), ...(options.deck ? { DECK: 1 } : {}), ...(options.seawall ? { SEAWALL: 1 } : {}) },
     vertexShader: options.vertexShader ?? CEL_VERTEX,
     fragmentShader: CEL_FRAGMENT,
     uniforms: {

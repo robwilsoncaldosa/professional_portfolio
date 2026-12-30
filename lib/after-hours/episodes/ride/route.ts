@@ -95,7 +95,10 @@ export class Line {
 
   /** Metres along the line at the point nearest to a place on the map. */
   near(mx: number, my: number) {
-    const [x, z] = mapPoint(mx, my);
+    return this.nearest(...mapPoint(mx, my));
+  }
+
+  nearest(x: number, z: number) {
     let best = 0;
     let least = Infinity;
     for (let i = 0; i < this.x.length; i++) {
@@ -126,29 +129,55 @@ function resample(points: number[][], step: number): number[][] {
   return out;
 }
 
-/** The way home. */
+/** The shore street along the fish market, behind the rider’s right shoulder. */
 export const ROAD = new Line([
   [250, 133], [300, 135], [360, 138], [410, 143], [440, 150], [470, 161], [500, 178], [540, 206], [585, 234], [625, 251], [655, 257],
   [690, 254], [730, 241], [765, 221], [787, 195], [798, 168], [810, 143], [830, 124], [858, 114], [900, 112], [950, 115], [1000, 121],
-  [1050, 130], [1100, 140], [1150, 149], [1200, 156], [1250, 166], [1300, 184], [1338, 210], [1364, 243], [1392, 281], [1440, 322],
-  [1500, 364], [1560, 407], [1690, 506], [1820, 618], [1950, 760],
+  [1050, 130], [1100, 140], [1150, 149], [1200, 156], [1250, 166], [1300, 184], [1338, 204], [1420, 223], [1520, 234], [1720, 245], [2120, 255],
 ], 5);
 
 /** Two ramps over the bay: apart in the west, side by side in the middle, apart again, then one road out to the pylons. */
 export const RAMP_NORTH = new Line([
-  [-260, 420, 4], [0, 403, 7], [230, 385, 10], [440, 365, 13.5], [560, 350, 15], [630, 335, 15.5], [700, 310, 16], [770, 282, 16.4], [870, 243, 17],
+  [-650, 440, 0], [-430, 430, 0.2], [-260, 417, 2.2], [0, 402, 6.4], [230, 385, 10], [440, 365, 13.5], [560, 350, 15], [630, 335, 15.5], [700, 310, 16], [770, 282, 16.4], [870, 243, 17],
   [980, 209, 17.6], [1070, 193, 18], [1180, 194, 18.5], [1250, 204, 18.8], [1340, 235, 19.4], [1428, 284, 20.4], [1560, 372, 22.5], [1700, 478, 26], [1850, 604, 30], [1950, 700, 33],
 ], 6, 2);
 export const RAMP_SOUTH = new Line([
-  [-260, 478, 4], [0, 467, 6.5], [60, 468, 7], [140, 481, 8], [220, 487, 9], [300, 484, 10], [360, 474, 11], [425, 455, 12], [500, 421, 13.2], [560, 394, 14],
+  [-650, 522, 0], [-430, 505, 0.2], [-260, 489, 2.2], [0, 468, 6], [60, 468, 7], [140, 481, 8], [220, 487, 9], [300, 484, 10], [360, 474, 11], [425, 455, 12], [500, 421, 13.2], [560, 394, 14],
   [630, 366, 15], [700, 337, 15.8], [770, 306, 16.4], [870, 266, 17], [980, 237, 17.6], [1060, 222, 18], [1120, 218, 18.2], [1190, 220, 18.5], [1260, 233, 18.8],
   [1340, 262, 19.4], [1428, 308, 20.4], [1560, 394, 22.5], [1700, 498, 26],
 ], 6, 2);
-export const COAST = new Line([[-700, 484, 3.4], [0, 440, 3.4], [700, 396, 3.4], [1000, 377, 5.0], [1300, 358, 8.4], [1428, 360, 9.2], [1540, 420, 9.2], [1680, 540, 8.4], [1800, 690, 6.4], [1860, 900, 3.8], [1860, 1500, 3.4]], 12, 2);
 
-/** The main span: its two towers. */
-export const TOWERS = [mapPoint(2000, 760), mapPoint(2420, 1418)] as const;
-export const DECK = 34;
+// The ride, right to left across the plan. Zero height is the wet carriageway
+// (the mirror plane). The stretch after the market is shorter than life.
+export const COAST = new Line([
+  [2090, 309], [1700, 333], [1300, 358], [700, 396], [0, 440],
+  [-650, 481], [-930, 522], [-1220, 624], [-1600, 790], [-2200, 1050],
+], 18);
+export const MAST_GAP = 34;
+export const PARKED = COAST.near(1680, 334);
+export const UNDER = COAST.near(1510, 345);
+/** Where the tunnel lets him out, and the middle of the view over the bay that follows. */
+export const EXIT = COAST.near(1440, 349);
+export const BAY = COAST.near(1330, 356);
+export const CROSSING = COAST.near(590, 403);
+export const MARKET = COAST.near(260, 424);
+export const LANDFILL = COAST.near(-550, 474);
+export const TERRACES = COAST.near(-1450, 725);
+export const FINISH = TERRACES + 110;
+
+export function district(s: number) {
+  if (s < EXIT + 2) return 'The tunnel';
+  if (s < MARKET - 90) return 'The bay';
+  if (s < MARKET + 125) return 'The fish port';
+  if (s < TERRACES - 220) return 'The open road';
+  return 'The lights';
+}
+
+/**
+ * The tunnel over his half of the road, in metres right of the middle and
+ * along it. Two rows of lamps hang under its ceiling, one pair every `gap`.
+ */
+export const TUNNEL = { from: 14, to: EXIT, inner: 0.36, outer: 9.66, wall: 4.7, top: 5.8, gap: 8, rows: [2.5, 7.5], lampY: 5.45, lampHalf: 1.3 } as const;
 
 /** Half width of the street, and the height of the water under it. */
 export const HALF = 3;
@@ -161,11 +190,7 @@ export const PORT_LAMP = { lat: -5.6, y: 7.6 };
 /** The port's concrete, in metres right of the road and along it. */
 export const APRON = { left: -52, right: 8.2, from: -48 };
 
-/** Landmarks, in metres along the way home. */
-export const PARKED = ROAD.near(330, 137);
+/** Extents of the original waterfront scenery. */
 export const PORT_END = ROAD.near(441, 150);
-export const POINT = ROAD.near(655, 257);
-export const COVE = ROAD.near(830, 124);
 export const HOUSES_END = ROAD.near(1168, 151);
-export const UNDER = ROAD.near(1366, 246);
-export const LAST = ROAD.near(1484, 353);
+export const LAST = ROAD.near(1484, 230);

@@ -3,7 +3,7 @@ import { Builder, loft, surface, tube, type P3, type Surface } from './mesh';
 import { person } from './props';
 import { chance, cloth, iron, shine, wood } from './town';
 
-/** The yard where the ride begins. x is metres right of the road, u metres along it. */
+/** The yard across the bay. x is metres right of the road, u metres along it. */
 const UP: P3 = [0, 0, 1];
 const concrete = cloth('#6f6c7c');
 const steel = cloth('#3d6f9e', 0.4);

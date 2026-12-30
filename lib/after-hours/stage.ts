@@ -5,7 +5,7 @@ import { FullscreenPass } from './fullscreen';
 import { FIELD_EXTENT, glyphField } from './glyph-field';
 import { MEET_GLSL, meetingNumber, type Meeting } from './meet';
 import { createSampler, type Sampler, type SoundName } from './sampler';
-import { handover, offsetFor, sceneProgress } from './timeline';
+import { HANDOVER, handover, offsetFor, sceneProgress } from './timeline';
 
 // One canvas, one renderer, many worlds. The stage turns the scroll into time,
 // runs the scene that is on, and cuts from one to the next on a frame that both
@@ -148,7 +148,7 @@ export class Stage {
     window.addEventListener('resize', () => this.resize(), { signal });
     window.addEventListener('pointermove', (event) => this.point(event), { signal, passive: true });
     window.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0 || (event.target as Element).closest('a, button, dialog')) return;
+      if (event.button !== 0 || (event.target as Element).closest('a, button, select, dialog')) return;
       this.point(event);
       if (event.pointerType !== 'touch') {
         this.press();
@@ -402,6 +402,14 @@ export class Stage {
     frame.progress = slot.progress;
     frame.enter = still || cut < 0.5 ? 1 : Math.min(1, cut * 2 - 1);
     frame.leave = still || cut >= 0.5 ? 0 : cut * 2;
+    // Holding the throttle advances the actual page so a release, swipe or
+    // keyboard scroll always resumes at the same stretch of road.
+    if (slot.id === 'ride' && slot.episode && down && !still && frame.enter === 1 && frame.leave === 0) {
+      const box = boxes[main];
+      const end = this.scroll + box.top + offsetFor(0.995, box.height, vh, false);
+      const step = (box.height - HANDOVER * vh) * dt / 38;
+      if (end > window.scrollY) window.scrollTo({ top: Math.min(end, window.scrollY + step), behavior: 'instant' });
+    }
     if (slot.episode) {
       if (press) slot.episode.press?.(frame);
       if (release) slot.episode.release?.(frame);

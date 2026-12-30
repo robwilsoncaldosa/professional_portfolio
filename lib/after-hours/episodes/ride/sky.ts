@@ -237,10 +237,11 @@ void main() {
     // Hills inland, from the west round to the north; the sun has just gone down beyond their southern foot.
     float land = smoothstep(-2.25, -1.55, az) * (1.0 - smoothstep(0.35, 1.0, az));
     float foot = smoothstep(-2.42, -2.1, az) * (1.0 - smoothstep(0.7, 1.15, az));
-    float far1 = 0.010 * foot + (0.030 + 0.120 * pow(ridge(az, 2.6, 3.0), 1.4)) * land;
-    float far2 = 0.005 * foot + (0.012 + 0.060 * ridge(az, 4.3, 9.0)) * land;
-    vec3 m1 = mix(mix(air, ${glslColor('#3a2f7c')}, 0.70), ${glslColor('#141f55')}, uNight * 0.85);
-    vec3 m2 = mix(mix(air, ${glslColor('#231f5a')}, 0.86), ${glslColor('#0b133c')}, uNight * 0.92);
+    float peak = exp(-pow((az + 0.55) / 0.42, 2.0));
+    float far1 = 0.010 * foot + (0.030 + 0.120 * pow(ridge(az, 2.6, 3.0), 1.4) + 0.085 * peak * (0.6 + 0.8 * ridge(az, 3.4, 5.0))) * land;
+    float far2 = 0.005 * foot + (0.012 + 0.060 * ridge(az, 4.3, 9.0) + 0.045 * peak) * land;
+    vec3 m1 = mix(mix(air, ${glslColor('#2f3f78')}, 0.74), ${glslColor('#141f55')}, uNight * 0.85);
+    vec3 m2 = mix(mix(air, ${glslColor('#1c3a4a')}, 0.86), ${glslColor('#0b133c')}, uNight * 0.92);
     float back = step(0.0001, foot);
     c = mix(c, m1, cut(far1 - el + wob, 0.0) * back);
     float near2 = cut(far2 - el + wob, 0.0) * back;
@@ -258,7 +259,7 @@ void main() {
     c = mix(c, mix(mix(air, ${glslColor('#2c2f7e')}, 0.62), ${glslColor('#0f1848')}, uNight * 0.85), onIsle);
     if (az > -1.6 && az < 1.0) {
       float town = smoothstep(-1.5, -1.1, az) * (1.0 - smoothstep(0.7, 0.95, az));
-      vec4 t1 = towers(az, el, 0.0165, 0.110 * town, 1.0);
+      vec4 t1 = towers(az, el, 0.0165, 0.145 * town, 1.0);
       vec4 t2 = towers(az + 0.004, el, 0.0112, 0.050 * town, 6.0);
       vec3 wall1 = mix(mix(air, ${glslColor('#2b2a6e')}, 0.80), ${glslColor('#0c1642')}, uNight * 0.9);
       vec3 wall2 = mix(mix(air, ${glslColor('#1d1c52')}, 0.90), ${glslColor('#080f30')}, uNight * 0.9);
