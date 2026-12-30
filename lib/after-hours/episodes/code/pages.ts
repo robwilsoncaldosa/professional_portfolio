@@ -21,18 +21,14 @@ const pull = (goal - y[i]) * K;
 const drag = speed[i] * D;
 speed[i] += (pull - drag) * h;
 y[i] += speed[i] * h;`,
-  scooter: `// my ride, on my keys
-const turn = time * 0.72;
-bike.x = Math.cos(turn) * 2.1;
-bike.z = Math.sin(turn) * 2.1;
-bike.lean = 0.24;
-bike.light = 9;`,
-  boat: `// water, made of keys
-const long = x * 0.9 + t * 1.5;
-const short = z * 1.2 - t;
-return 0.4 * Math.sin(long)
-  + 0.2 * Math.sin(short);`,
-  warrior: `// a hero, up on the reef
+  website: `// my website, built from keys
+const push = Math.exp(-far * 3);
+pin.position.z = rest + push / 5;`,
+  study: `// springs again, page 215
+const swing = Math.cos(t * 4);
+const calm = Math.exp(-t * 0.8);
+return swing * calm;`,
+  game: `// my own game
 const beat = time % 3.6;
 const hit = beat > 2.4;
 sword.turn = hit ? -0.5 : 1.9;

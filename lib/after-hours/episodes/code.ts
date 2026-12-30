@@ -1,7 +1,7 @@
 import {
-  AddEquation, BackSide, BoxGeometry, CustomBlending, DoubleSide, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace,
+  AddEquation, BackSide, BoxGeometry, CustomBlending, DoubleSide, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, Object3D,
   OneFactor, PerspectiveCamera, PlaneGeometry, Quaternion, RawShaderMaterial, RedFormat, Scene, Vector3, Vector4, WebGLRenderTarget, ZeroFactor,
-  type IUniform, type Texture,
+  TextureLoader, type IUniform, type Texture,
 } from 'three';
 import { now } from '../now';
 import type { Episode, EpisodeFactory, Frame } from '../types';
@@ -10,15 +10,18 @@ import { aim, viewAt, type View } from './code/camera';
 import { createKeys, type Ground, type Hand, type Shape } from './code/keys';
 import { Lens, type Look } from './code/lens';
 import {
-  blockFragment, blockVertex, carFragment, carVertex, figureFragment, figureVertex, heightFragment, monitorFragment, plainVertex, roomFragment,
+  blockFragment, blockVertex, paperFragment, paperVertex, solidFragment, solidVertex, carFragment, carVertex, figureFragment, figureVertex, heightFragment, monitorFragment, plainVertex, roomFragment,
   splatFragment, splatVertex, streetFragment,
 } from './code/light.glsl';
 import { createPages, printLegends, strokesOf, type Pages, type Snippet, type Stroke } from './code/pages';
 import { CAP, HERO, MAP, SCREEN, clamp, hash, layCity, legendFor, mix, ramp, screenWidth } from './code/plan';
 import { Rob } from './code/rob';
+import { printPages } from './code/sheets';
 import { createSound, type Heard } from './code/sound';
-import { buildToys, type Toy } from './code/toys';
+import type { Toy } from './code/toy';
+import { buildToys } from './code/toys';
 import { Traffic } from './code/traffic';
+import { SITE } from './code/website';
 
 // Rob's keyboard at night, so large that it is a city. The monitor is its moon,
 // the light of what he types is its traffic, and when he presses Enter the keys
@@ -31,9 +34,9 @@ const ROUTINE: readonly Snippet[] = ['press', 'spring'];
 
 /** Which part of the scroll belongs to which idea, where it rises, and the moment that makes the best still. */
 const IDEAS = [
-  { from: 0.19, to: 0.505, x: 3.75, tallX: 3.1, z: -5.5, snippet: 'scooter', still: 2.5 },
-  { from: 0.505, to: 0.725, x: 0.2, tallX: 0.2, z: -10, snippet: 'boat', still: 1.2 },
-  { from: 0.725, to: 1.01, x: 0.5, tallX: 0.5, z: -14.8, snippet: 'warrior', still: 3 },
+  { from: 0.19, to: 0.505, x: 3.95, tallX: 3.05, z: -5.5, snippet: 'website', still: 4.6 },
+  { from: 0.505, to: 0.725, x: 0.2, tallX: 0.25, z: -10, snippet: 'study', still: 8.6 },
+  { from: 0.725, to: 1.01, x: 0.5, tallX: 0.5, z: -14.8, snippet: 'game', still: 3 },
 ] as const;
 /** Units from the camera within which a cap is modelled with all its curves. */
 const ROUND = 8.5;
@@ -59,7 +62,7 @@ interface Idea {
 /** How much stronger the monitor lights the city than it looks. */
 const POWER = 11;
 
-const UP = new Vector3(0, 1, 0);
+const UP = new Vector3(0, 1, 0), NOWHERE = new Vector3(), STRAIGHT = new Quaternion();
 
 export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMotion }) => {
   const low = quality === 'low';
@@ -95,6 +98,9 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     uResolution: { value: [1, 1] },
   } satisfies Record<string, IUniform>;
   const print = { tLegends: { value: null as Texture | null }, uPaper: { value: 0 }, uDots: { value: 0.5 } };
+  const art = { tArt: { value: null as Texture | null }, uArtScale: { value: SITE.scale }, uDone: { value: 0 } };
+  const sheets = printPages(low);
+  const book = { tPrint: { value: sheets.print }, tDrawn: { value: sheets.drawn }, uDrawn: { value: 0 } };
   const page = {
     tPage: { value: null as Texture | null },
     tGuest: { value: null as Texture | null },
@@ -124,8 +130,10 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   const toys = buildToys();
   const furniture = 3;
   const loose = new Blocks(toys.reduce((sum, { pieces }) => sum + pieces.length, furniture), [low ? 2 : 3, true], [1, false]);
-  const block = material(blockVertex(false), blockFragment(low), { own: print });
-  const altitude = material(blockVertex(true), heightFragment, { side: DoubleSide });
+  const block = material(blockVertex(false), blockFragment(low), { own: { ...print, ...art } });
+  const altitude = material(blockVertex(true), heightFragment, { side: DoubleSide, own: art });
+  const smooth = material(solidVertex, solidFragment(low), { side: DoubleSide });
+  const paper = material(paperVertex, paperFragment(low), { side: DoubleSide, own: book });
   const world = new Scene(), above = new Scene(), paint = new Scene();
   const meshes: Mesh[] = [];
   const put = (scene: Scene, mesh: Mesh) => {
@@ -148,6 +156,11 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   monitor.position.set(SCREEN.x, SCREEN.y, SCREEN.z);
   put(world, new Mesh(traffic.geometry, material(carVertex, carFragment, glowing))).renderOrder = 5;
   put(paint, new Mesh(traffic.geometry, material(splatVertex, splatFragment, { ...glowing, depthTest: false })));
+  const solids = toys.map(({ solids: parts = [] }) => parts.map(({ geometry, paper: printed }) => {
+    const mesh = put(world, new Mesh(geometry, printed ? paper : smooth));
+    mesh.matrixAutoUpdate = false;
+    return mesh;
+  }));
   const rob = new Rob(material(figureVertex, figureFragment(low)));
   rob.root.scale.setScalar(0.5);
   rob.root.rotation.y = 1.02;
@@ -159,8 +172,8 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     return {
       toy, x: 0, z: 0, out: 0, time: 0,
       wave: (force) => keys.wave(ideas[index].x, ideas[index].z, force),
-      start: toy.pieces.map(({ at }, i) => ({
-        order: clamp(((at.y + 1) / tallest) * 0.7 + hash(i * 3.1) * 0.3),
+      start: [...toy.pieces, ...(toy.solids ?? [])].map((part, i) => ({
+        order: part.order ?? clamp((('at' in part ? part.at.y + 1 : 1) / tallest) * 0.7 + hash(i * 3.1) * 0.3),
         x: (hash(i * 1.9) - 0.5) * 5,
         z: (hash(i * 2.7) - 0.5) * 4,
         turn: new Quaternion().setFromAxisAngle(new Vector3(hash(i) - 0.5, hash(i * 5.3) - 0.5, hash(i * 7.7) - 0.5).normalize(), 2.4),
@@ -180,7 +193,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   let tall = false;
   let clock = 0, lastStroke = 0;
   let snippet: Snippet = 'press', strokes: Stroke[] = strokesOf('press'), typed = 20, rest = 0, routine = 0;
-  let pressed: { idea: number; left: number } | null = null, nextIdea = 0;
+  let pressed: { idea: number; left: number; at: number } | null = null, nextIdea = 0, told = -1;
   let guest = '', guestLeft = 0, lastUpdate = 0;
 
   const point = new Vector3(), direction = new Vector3(), scale = new Vector3();
@@ -201,9 +214,10 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     });
     let slot = furniture;
     for (const { pieces } of toys) {
-      for (const { colour, gloss, thin, size } of pieces) {
+      for (const { colour, gloss, thin, size, art: cut } of pieces) {
         put4(loose.ink, slot, colour.r, colour.g, colour.b, gloss);
-        put4(loose.print, slot++, -1, 0, Math.min(0.022, size.y * 0.12), thin);
+        if (cut) put4(loose.print, slot++, -10 - Math.round(cut.u * 4095) * 4096 - Math.round(cut.v * 4095), cut.down, 0, 1);
+        else put4(loose.print, slot++, -1, 0, Math.min(0.022, size.y * 0.12), thin);
       }
     }
     // The Mac mini is a hill in the skyline, with its small white light; the monitor has a thin black case.
@@ -271,10 +285,10 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
 
   const wake = (index: number, x: number, z: number) => {
     const idea = ideas[index];
-    // It stands on a key, not between two.
-    const at = city.keys.reduce((best, key) => (Math.hypot(key.x - x, key.z - z) < Math.hypot(best.x - x, best.z - z) ? key : best));
+    // It stands on a key, not between two. The wide ones raise a table of keys and can stand anywhere.
+    const at = idea.toy.level ? { x, z } : city.keys.reduce((best, key) => (Math.hypot(key.x - x, key.z - z) < Math.hypot(best.x - x, best.z - z) ? key : best));
     Object.assign(idea, { x: at.x, z: at.z, time: reducedMotion ? IDEAS[index].still : 0 });
-    begin(IDEAS[index].snippet);
+    begin(IDEAS[(told = index)].snippet);
     keys.press(city.enter, 7);
     keys.wave(at.x, at.z, 1.1);
     heard.enter = heard.rise = true;
@@ -290,7 +304,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   const dream = (p: number, dt: number) => {
     let scrolled = -1, others = 0;
     for (let i = 0; i < IDEAS.length; i++) if (p >= IDEAS[i].from && p < IDEAS[i].to) scrolled = i;
-    if (pressed && (pressed.left -= dt) <= 0) pressed = null;
+    if (pressed && ((pressed.left -= dt) <= 0 || (scrolled >= 0 && scrolled !== pressed.at))) pressed = null; // its time is up, or the scroll went on
     const wanted = pressed ? pressed.idea : scrolled;
     for (let i = 0; i < ideas.length; i++) if (i !== wanted) others = Math.max(others, ideas[i].out);
     heard.out = 0;
@@ -301,7 +315,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
         if (idea.out === 0) {
           const place = IDEAS[scrolled] ?? ray(tall ? 0 : 0.35, -0.42, 0.8, tall ? 15 : 13);
           wake(i, tall && 'tallX' in place ? place.tallX : place.x, place.z);
-        }
+        } else if (told !== i) begin(IDEAS[(told = i)].snippet); // called back before it was gone
         idea.out = dt === 0 ? 1 : Math.min(1, idea.out + dt / RISE);
       }
       idea.time += dt;
@@ -311,7 +325,8 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
 
   const shapes: Shape[] = ideas.map((idea) => (x: number, z: number, out: Ground) => {
     if (idea.out === 0) return;
-    idea.toy.ground(x - idea.x, z - idea.z, idea.time, out);
+    const size = idea.toy.root.scale.x;
+    idea.toy.ground((x - idea.x) / size, (z - idea.z) / size, idea.time, out);
     out.hold *= idea.out * idea.out * (3 - 2 * idea.out);
   });
   // The city ducks where the camera flies.
@@ -324,19 +339,41 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     out.hold = his && entered < 1 ? 0 : ramp(2.4, 1.2, out.height) * ramp(4.6, 2.6, ahead) * ramp(-1.6, -0.6, ahead) * ramp(2.4, 1.2, aside);
   });
 
+  /** One part on its way from a key to its place: leaves where it is in `point` and `turn` and returns its size, 0 before it sets off. */
+  const fly = ({ x, z, start, out }: Idea, index: number, on: Object3D, at: Vector3, lies: Quaternion) => {
+    const from = start[index];
+    const t = clamp(out * (1 + SPREAD) - from.order * SPREAD);
+    if (t <= 0) return 0;
+    on.matrixWorld.decompose(point, joint, scale);
+    point.copy(at).applyMatrix4(on.matrixWorld);
+    joint.multiply(lies);
+    const there = ramp(0.08, 0.82, t), back = t - 1;
+    point.x = mix(x + from.x, point.x, there);
+    point.z = mix(z + from.z, point.z, there);
+    // Up out of the street, a little too high, then down into its place.
+    point.y = mix(-0.4, point.y, 1 + 2.3 * back * back * back + 1.3 * back * back) + Math.sin(Math.PI * t) * 0.5;
+    turn.copy(from.turn).slerp(joint, ramp(0.2, 0.9, t));
+    return ramp(0, 0.2, t) * scale.x;
+  };
+
   /** Puts every block of every idea where it is on its way from a key to its place. */
   const assemble = () => {
     let slot = furniture;
     let lamp = 0;
     for (let n = 0; n < ideas.length; n++) {
       const idea = ideas[n];
-      const { toy, start, out } = idea;
+      const { toy, out } = idea;
       if (out === 0) {
         for (let i = 0; i < toy.pieces.length; i++) put4(loose.place, slot++, 0, AWAY, 0, 0);
+        for (const mesh of solids[n]) mesh.visible = false;
         continue;
       }
-      toy.root.position.set(idea.x, 0, idea.z);
-      toy.pose(idea.time, idea.wave);
+      const size = tall ? toy.tall ?? 1 : 1;
+      toy.root.scale.setScalar(size);
+      toy.root.position.set(idea.x, (toy.level ?? 0) * (1 - size), idea.z);
+      toy.pose(idea.time, idea.wave, tall);
+      if (toy.name === 'Website') art.uDone.value = toy.done ?? 1;
+      if (toy.name === 'Studying') book.uDrawn.value = toy.done ?? 1;
       toy.root.updateMatrixWorld(true);
       if (toy.lamp) {
         toy.lamp.matrixWorld.decompose(point, joint, scale);
@@ -345,28 +382,25 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
         shared.uLampAim.value.set(1, -0.16, 0).normalize().applyQuaternion(joint);
       }
       for (let i = 0; i < toy.pieces.length; i++, slot++) {
-        const piece = toy.pieces[i], from = start[i];
-        const t = clamp(out * (1 + SPREAD) - from.order * SPREAD);
-        if (t <= 0) {
+        const piece = toy.pieces[i];
+        const grown = fly(idea, i, piece.joint, piece.at, piece.turn);
+        if (grown === 0) {
           put4(loose.place, slot, 0, AWAY, 0, 0);
           continue;
         }
-        piece.joint.matrixWorld.decompose(point, joint, scale);
-        point.copy(piece.at).applyMatrix4(piece.joint.matrixWorld);
-        joint.multiply(piece.turn);
-        const grown = ramp(0, 0.2, t) * scale.x;
-        const there = ramp(0.08, 0.82, t), back = t - 1;
-        point.x = mix(idea.x + from.x, point.x, there);
-        point.z = mix(idea.z + from.z, point.z, there);
-        // Up out of the street, a little too high, then down into its place.
-        point.y = mix(-0.4, point.y, 1 + 2.3 * back * back * back + 1.3 * back * back) + Math.sin(Math.PI * t) * 0.5;
-        turn.copy(from.turn).slerp(joint, ramp(0.2, 0.9, t));
         direction.copy(UP).applyQuaternion(turn).multiplyScalar(-piece.size.y * 0.5 * grown);
         point.add(direction);
         put4(loose.place, slot, point.x, point.y, point.z, Math.min(0.012, piece.size.x * 0.08));
         put4(loose.size, slot, piece.size.x * grown, piece.size.y * grown, piece.size.z * grown, piece.radius);
         put4(loose.turn, slot, turn.x, turn.y, turn.z, turn.w);
+        if (piece.art) loose.print[slot * 4 + 3] = grown;
       }
+      solids[n].forEach((mesh, i) => {
+        const grown = fly(idea, toy.pieces.length + i, toy.solids![i].joint, NOWHERE, STRAIGHT);
+        mesh.visible = grown > 0;
+        mesh.matrix.compose(point, turn, scale.setScalar(grown));
+        mesh.matrixWorldNeedsUpdate = true;
+      });
     }
     if (lamp === 0) shared.uLamp.value.w = 0;
     loose.commit(loose.capacity, false);
@@ -407,7 +441,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   const listening = new AbortController();
   window.addEventListener('keydown', typeAlong, { signal: listening.signal });
 
-  const paper = async (aspect: number) => {
+  const write = async (aspect: number) => {
     pagesFor = aspect;
     const fresh = await createPages(aspect);
     if (listening.signal.aborted || pagesFor !== aspect) {
@@ -452,8 +486,11 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
 
   const episode: Episode = {
     async load() {
-      const [legends] = await Promise.all([printLegends(city.keys), paper(screenWidth(window.innerWidth / window.innerHeight) / SCREEN.height)]);
-      renderer.initTexture(legends.texture);
+      const [legends, site] = await Promise.all([printLegends(city.keys), new TextureLoader().loadAsync(SITE.file), write(screenWidth(window.innerWidth / window.innerHeight) / SCREEN.height)]);
+      site.colorSpace = NoColorSpace; // the shader takes it apart itself
+      site.anisotropy = low ? 4 : 8;
+      art.tArt.value = site;
+      [legends.texture, site, sheets.print, sheets.drawn].forEach((texture) => renderer.initTexture(texture));
       print.tLegends.value = legends.texture;
       furnish(legends.cellOf);
       viewAt(0, 1, 0, window.innerWidth / window.innerHeight, view);
@@ -477,7 +514,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       const seen = Math.min(SCREEN.height, across / (w / h));
       page.uFit.value = [across / (seen * (w / h)), SCREEN.height / seen];
       const aspect = across / SCREEN.height;
-      if (pages && Math.abs(aspect / pagesFor - 1) > 0.06) void paper(aspect);
+      if (pages && Math.abs(aspect / pagesFor - 1) > 0.06) void write(aspect);
     },
 
     press({ progress }: Frame) {
@@ -489,7 +526,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       keys.wave(city.keys[key].x, city.keys[key].z, 1);
       const current = IDEAS.findIndex(({ from, to }) => progress >= from && progress < to);
       if (pressed || current >= 0) nextIdea = ((pressed?.idea ?? current) + 1) % IDEAS.length;
-      pressed = { idea: nextIdea, left: HOLD };
+      pressed = { idea: nextIdea, left: HOLD, at: current };
       nextIdea = (nextIdea + 1) % IDEAS.length;
     },
 
@@ -565,6 +602,9 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       listening.abort();
       pages?.dispose();
       print.tLegends.value?.dispose();
+      art.tArt.value?.dispose();
+      sheets.dispose();
+      toys.forEach(({ solids: parts }) => parts?.forEach(({ geometry }) => geometry.dispose()));
       [near, distant, shafts, loose, traffic, lens, rob, heights, lights, flat, box].forEach((each) => each.dispose());
       materials.forEach((each) => each.dispose());
     },

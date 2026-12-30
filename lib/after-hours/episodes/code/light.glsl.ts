@@ -144,6 +144,9 @@ out vec3 vNormal;
 out vec4 vFace;   // where on the top face, whether it is the top, whether it is a pale cap
 out vec4 vInk;
 out vec4 vPrint;
+out vec4 vArt;    // where in the picture, how far down its page, whether there is one
+flat out vec2 vHalf;
+uniform vec2 uArtScale;
 
 vec3 turn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 
@@ -171,6 +174,15 @@ void main() {
   vFace = vec4(edge, aRing.z * aRing.y, hs.x);
   vInk = iInk;
   vPrint = iPrint;
+  vHalf = hs.xz;
+  vArt = vec4(0.0);
+  if (iPrint.x < -5.0) {
+    // The middle of its face in the picture comes as one number, twelve bits each way.
+    float both = -iPrint.x - 10.0, u = floor(both / 4096.0);
+    vec2 uv = vec2(u, both - u * 4096.0) / 4095.0 + edge / iPrint.w * uArtScale;
+    vArt = vec4(uv, uv.y * iPrint.y, 1.0);
+    vPrint = vec4(-1.0, 0.0, 0.0, 0.0);
+  }
   ${height
     ? 'gl_Position = vec4((world.xz - uMap.xy) * uMap.zw * 2.0 - 1.0, 1.0 - world.y * 0.08, 1.0);'
     : 'gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);'}
@@ -193,16 +205,41 @@ ${MEET_GLSL}
 uniform sampler2D tLegends;
 uniform vec2 uResolution;
 uniform float uPaper;     // 1 while the white key is the lit paper of the shared frame
+uniform sampler2D tArt;   // the website
+uniform float uDone;      // how much of it is finished, from the top
 uniform float uDots;      // size of the two dots: half a screen height in units
 in vec3 vWorld;
 in vec3 vNormal;
 in vec4 vFace;
 in vec4 vInk;
 in vec4 vPrint;
+in vec4 vArt;
+flat in vec2 vHalf;
 out vec4 outColor;
+
+/** A part of a page: first its plan, then the real thing, pulled down over it. */
+vec3 lit(vec3 plan, vec2 ax, vec2 ay) {
+  vec2 inside = vHalf - abs(vFace.xy);
+  float rim = 1.0 - smoothstep(0.010, 0.022, min(inside.x, inside.y));
+  vec3 drawing = mix(plan, vec3(0.10, 0.30, 0.19), rim * 0.8);
+  vec3 real = sRGBToLinear(textureGrad(tArt, vec2(vArt.x, 1.0 - vArt.y), ax, -ay).rgb);
+  float to = uDone - vArt.z;
+  vec3 page = mix(drawing, real, smoothstep(0.0, 0.006, to));
+  page = mix(page, vec3(0.02, 0.85, 0.38), exp(-abs(to) * 170.0) * step(uDone, 1.03));
+  vec3 front = untone(page * 0.93);
+  float above = 0.7 + 0.6 * max(normalize(vNormal).y, 0.0);
+  vec3 side = mix(plan * vec3(0.05, 0.22, 0.13), real * vec3(0.50, 0.60, 0.54), step(0.0, to)) * above; // finished parts only stand out a little
+  return mix(side, front, smoothstep(0.55, 0.9, vFace.z));
+}
 
 void main() {
   float far = length(uEye - vWorld);
+  vec2 ax = dFdx(vArt.xy), ay = dFdy(vArt.xy);
+  if (vArt.w > 0.5) {
+    vec3 page = lit(vInk.rgb, ax, ay);
+    outColor = vec4(mix(page, haze(page, vWorld, far), 0.45), far); // it shines, so the dust hides less of it
+    return;
+  }
   if (vInk.a < 0.0) { outColor = vec4(vInk.rgb, far); return; }
   vec3 n = normalize(vNormal);
   vec3 albedo = vInk.rgb;
@@ -281,6 +318,46 @@ void main() {
   vec3 color = shade(vWorld, n, vColor, 0.15, 0.0);
   vec3 v = normalize(uEye - vWorld), l = normalize(uScreen - vWorld);
   color += uGlow * 0.36 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0) * max(dot(-v, l), 0.0);
+  outColor = vec4(haze(color, vWorld, far), far);
+}
+`;
+
+/** Smooth parts: what is written on the block, for shapes that are none. */
+export const solidVertex = worldVertex.replace('in vec3 color;', 'in vec4 color;').replace('out vec3 vColor;', 'out vec4 vColor;');
+export const solidFragment = (low: boolean) => /* glsl */ `
+${head(low)}
+in vec3 vWorld;
+in vec3 vNormal;
+in vec4 vColor;
+out vec4 outColor;
+void main() {
+  float far = length(uEye - vWorld);
+  vec3 color = vColor.a < 0.0 ? vColor.rgb : shade(vWorld, normalize(vNormal), vColor.rgb, vColor.a, 0.0);
+  outColor = vec4(haze(color, vWorld, far), far);
+}
+`;
+
+export const paperVertex = worldVertex.replace('in vec3 color;', 'in vec3 page;').replace('vColor = color;', 'vColor = page;');
+/** An open book: print, and what the pencil has put on it so far. */
+export const paperFragment = (low: boolean) => /* glsl */ `
+${head(low)}
+uniform sampler2D tPrint, tDrawn;
+uniform float uDrawn;
+in vec3 vWorld;
+in vec3 vNormal;
+in vec3 vColor;   // where on the sheet; 0 for the cut edges
+out vec4 outColor;
+void main() {
+  float far = length(uEye - vWorld);
+  vec2 uv = vec2(vColor.x, 1.0 - vColor.y);
+  vec3 print = texture(tPrint, uv).rgb;
+  vec2 hand = texture(tDrawn, uv).rg;
+  vec3 albedo = mix(print, vec3(0.020, 0.021, 0.026), hand.r * 0.92 * (1.0 - smoothstep(uDrawn - 0.004, uDrawn + 0.002, hand.g)));
+  if (vColor.z < 0.5) {
+    float leaf = fract(vColor.y * 22.0 + valueNoise(vec2(vColor.x * 3.0, vColor.y * 9.0)) * 1.4);
+    albedo = vec3(0.70, 0.60, 0.44) * mix(1.0, 0.62 + 0.5 * leaf, clamp(1.3 - fwidth(vColor.y) * 22.0, 0.0, 1.0));
+  }
+  vec3 color = shade(vWorld, normalize(vNormal), albedo, 0.08, 0.12);
   outColor = vec4(haze(color, vWorld, far), far);
 }
 `;

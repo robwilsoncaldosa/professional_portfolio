@@ -6,7 +6,7 @@ const KEEP = [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while
 const nextConfig: NextConfig = {
   images: { formats: ['image/avif', 'image/webp'] },
   async headers() {
-    return ['/after-hours/audio/:file*', '/after-hours/play/:file*', '/after-hours/ending/:file*', '/games/:file*', '/logos/:file*', '/pins/:file*', '/personal/:file+', '/fonts/:file*'].map((source) => ({ source, headers: KEEP }));
+    return ['/after-hours/audio/:file*', '/after-hours/play/:file*', '/after-hours/ending/:file*', '/after-hours/code/:file*', '/games/:file*', '/logos/:file*', '/pins/:file*', '/personal/:file+', '/fonts/:file*'].map((source) => ({ source, headers: KEEP }));
   },
   async redirects() {
     return [
