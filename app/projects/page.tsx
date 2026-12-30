@@ -3,7 +3,7 @@ import { pageMetadata } from '@/config/site.config';
 import PageShell from '../_components/pro/PageShell';
 import { PROJECTS } from '@/config/project-data.config';
 
-const lead = 'Client work, employer work, hackathons and side projects, newest first. Team projects are marked.';
+const lead = 'Employer work, family and client work, hackathons and side projects, newest first. Team projects are marked, and what belongs to a company stays private.';
 
 export const metadata: Metadata = pageMetadata({
   title: 'All projects',
@@ -11,7 +11,7 @@ export const metadata: Metadata = pageMetadata({
   path: '/projects',
 });
 
-const byYear = [...PROJECTS].sort((a, b) => b.year - a.year || Number(b.isFeatured ?? 0) - Number(a.isFeatured ?? 0));
+const byYear = [...PROJECTS].sort((a, b) => b.year - a.year || Number(Boolean(b.shelf)) - Number(Boolean(a.shelf)));
 
 export default function ProjectsPage() {
   return (
@@ -22,7 +22,7 @@ export default function ProjectsPage() {
             <div className="lg:col-span-4">
               <h2 className="text-2xl font-semibold leading-tight tracking-tight lg:text-3xl">{project.name}</h2>
               <p className="mt-1 text-ash">
-                {[project.year, project.madeAt, project.isTeam && 'team project'].filter(Boolean).join(', ')}
+                {[project.madeAt, project.year, project.isTeam && 'team project'].filter(Boolean).join(', ')}
               </p>
             </div>
             <div className="lg:col-span-5">
@@ -42,7 +42,7 @@ export default function ProjectsPage() {
                   ))}
                 </ul>
               ) : (
-                <p className="text-ash">Not public</p>
+                <p className="text-ash">Private</p>
               )}
             </div>
           </li>

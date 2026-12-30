@@ -2,13 +2,18 @@
  * Every project on the site. Used by the Work section on the home page and
  * by the full list at /projects.
  *
- * To add one: append to `RAW_PROJECTS` with a new kebab-case `id`. Set
- * `isFeatured` and fill in `problem`, `role`, `result` and `shots` to show it
- * on the home page. The checks at the bottom run at build time and fail the
- * build when something required is missing.
+ * To add one: append to `RAW_PROJECTS` with a new kebab-case `id`. Give it a
+ * `shelf` and fill in `story`, `role` and `shots` to show it on the home page.
+ * The checks at the bottom run at build time and fail the build when something
+ * required is missing. Systems that stay inside a company are described in
+ * `private-work.config.ts`.
  */
 
+/** Where a project stands on the home page: work for an employer that anyone can open, personal work, or a hackathon. */
+export type Shelf = "employer" | "own" | "hackathon";
+
 export type ProjectId =
+  | "mlhuillier-site"
   | "barangay-konek"
   | "sulyap"
   | "pila-to-tapos"
@@ -20,7 +25,7 @@ export type ProjectId =
   | "raf-portfolio"
   | "shobi-portfolio"
   | "swiftpos"
-  | "portfolio-v1"
+  | "portfolio-v2"
   | "portfolio"
   | "lp4y-capstone"
   | "gorentals"
@@ -53,37 +58,69 @@ export interface ProjectConfig {
   award?: string;
   /** Built with other people. Shown so nobody mistakes team work for solo work. */
   isTeam?: boolean;
-  isFeatured?: boolean;
-  /** The next four are required when `isFeatured` is set. */
-  problem?: string;
+  /** Set to show it on the home page. The next three are then required. */
+  shelf?: Shelf;
+  story?: string;
   role?: string;
-  result?: string;
   shots?: ProjectShot[];
 }
 
 const RAW_PROJECTS: ProjectConfig[] = [
   {
-    id: "barangay-konek",
-    year: 2025,
-    name: "Barangay Konek",
-    madeAt: "Hacktoberfest Cebu",
-    description: "Online requests, live status tracking and role-based dashboards for barangay offices.",
-    award: "Best Use of Blockchain, Hacktoberfest Cebu 2025",
-    problem:
-      "Barangay offices ran resident requests and certificates through walk-ins and paper logs, so nobody could say where a request was.",
-    role: "Frontend and user flow on a team build, and most of the commits in the repository.",
-    result:
-      "A working hackathon build. Residents file online and watch the status change live, staff get role-based dashboards with in-app chat, and certificates can be verified on a blockchain testnet.",
-    skills: ["Next.js", "React", "TypeScript", "Tailwind CSS", "Supabase", "Blockchain", "Claude Code", "Codex"],
+    id: "mlhuillier-site",
+    year: 2026,
+    name: "M\u00a0Lhuillier website",
+    madeAt: "M\u00a0Lhuillier",
+    description: "The public website of a financial services company with more than 3,000 branches, and the content system behind its posts.",
+    story:
+      "News, events, blog posts and promos reach this site through a content system, so a new post needs no change to the code.",
+    role: "Responsible for that content system. On the website before this one, I was the one optimizing the pages.",
+    skills: ["React", "Next.js", "Node.js"],
     links: [
-      { label: "Open it", href: "https://barangay-konek.vercel.app" },
-      { label: "Read the code", href: "https://github.com/robwilsoncaldosa/barangay-konek" },
+      { label: "Open the website", href: "https://mlhuillier.com" },
+      { label: "Read the news and events", href: "https://mlhuillier.com/news-and-events" },
     ],
     shots: [
-      { src: "/work/barangay-konek.webp", alt: "Barangay Konek home page with a globe of residents and a Get Started button", width: 1600, height: 1000 },
+      { src: "/work/mlhuillier-promos.webp", alt: "Promos page of the M Lhuillier website, with a jewelry sale at the top and more posts under it", width: 1440, height: 900 },
+      { src: "/work/mlhuillier-promos-phone.webp", alt: "The same promos page on a phone", width: 600, height: 1298 },
     ],
     isTeam: true,
-    isFeatured: true,
+    shelf: "employer",
+  },
+  {
+    id: "raf-portfolio",
+    year: 2026,
+    name: "Raf Caldoza",
+    madeAt: "For my brother",
+    description: "Portfolio for a video editor: his own frames fly together in 3D and become his showreel.",
+    story:
+      "My brother edits videos, so his site behaves like an edit. Frames from his real work drift in 3D, fly together as you scroll and turn into his showreel.",
+    role: "Everything, including the editor he uses to add videos from his phone without asking me.",
+    skills: ["Next.js", "React", "TypeScript", "three.js", "Cloudflare R2"],
+    links: [{ label: "Open it", href: "https://raf-s-portfolio.vercel.app" }],
+    shots: [{ src: "/work/raf.webp", alt: "Raf Caldoza's site: his name in giant white letters over a dark wall of video frames", width: 1600, height: 1000 }],
+    shelf: "own",
+  },
+  {
+    id: "portfolio-v2",
+    year: 2025,
+    name: "Version 2",
+    madeAt: "My second portfolio",
+    description: "My second portfolio and the first in Next.js, with a layout inspired by Brittany Chiang. Still online as it was.",
+    skills: ["Next.js", "React", "TypeScript", "Tailwind CSS"],
+    links: [
+      { label: "Open version 2", href: "https://robwilsoncaldosa-v1.vercel.app" },
+      { label: "Read its code", href: "https://github.com/robwilsoncaldosa/professional_portfolio/tree/v1" },
+    ],
+  },
+  {
+    id: "portfolio",
+    year: 2024,
+    name: "The notebook",
+    madeAt: "My first portfolio",
+    description: "My first portfolio: a book you page through, in plain HTML, CSS and JavaScript. Same design, brought up to date in 2026.",
+    skills: ["HTML", "CSS", "JavaScript"],
+    links: [{ label: "Turn the pages", href: "https://robwilsoncaldosa.github.io/Portfolio/" }],
   },
   {
     id: "sulyap",
@@ -91,11 +128,9 @@ const RAW_PROJECTS: ProjectConfig[] = [
     name: "Sulyap",
     madeAt: "YouCam API hackathon",
     description: "See two rental dresses on your own photo, next to the cash each one really needs.",
-    problem:
-      "Renting an occasion dress means guessing twice: how it will look on you, and how much cash you need after fees and deposits.",
+    story:
+      "Renting an occasion dress means guessing twice: how it looks on you, and how much cash you need. The AI only changes the picture. Every peso is worked out by plain, tested TypeScript.",
     role: "Sole developer, from product decisions to tests.",
-    result:
-      "Live, with real AI try-on renders. The AI only ever changes the picture. Every peso is worked out by plain, tested TypeScript in whole centavos.",
     skills: ["React", "TypeScript", "AI APIs", "Vercel Functions", "Playwright", "Vitest"],
     links: [
       { label: "Open it", href: "https://sulyap-gilt.vercel.app" },
@@ -106,7 +141,28 @@ const RAW_PROJECTS: ProjectConfig[] = [
       { src: "/work/sulyap-occasion.webp", alt: "Sulyap first step: rental dates and cash limit beside a sage green dress", width: 1600, height: 1000 },
       { src: "/work/sulyap-shortlist.webp", alt: "Sulyap shortlist: dresses with rent and total cash needed", width: 1600, height: 1000 },
     ],
-    isFeatured: true,
+    shelf: "hackathon",
+  },
+  {
+    id: "barangay-konek",
+    year: 2025,
+    name: "Barangay Konek",
+    madeAt: "Hacktoberfest Cebu",
+    description: "Online requests, live status tracking and role-based dashboards for barangay offices.",
+    award: "Best Use of Blockchain, Hacktoberfest Cebu 2025",
+    story:
+      "Barangay offices ran requests on walk-ins and paper logs, so nobody could say where a request was. In this hackathon build residents file online, watch the status change live and get certificates that can be checked on a test blockchain.",
+    role: "Frontend and user flow on a team build, and most of the commits in the repository.",
+    skills: ["Next.js", "React", "TypeScript", "Tailwind CSS", "Supabase", "Blockchain", "Claude Code", "Codex"],
+    links: [
+      { label: "Open it", href: "https://barangay-konek.vercel.app" },
+      { label: "Read the code", href: "https://github.com/robwilsoncaldosa/barangay-konek" },
+    ],
+    shots: [
+      { src: "/work/barangay-konek.webp", alt: "Barangay Konek home page with a globe of residents and a Get Started button", width: 1600, height: 1000 },
+    ],
+    isTeam: true,
+    shelf: "hackathon",
   },
   {
     id: "pila-to-tapos",
@@ -114,34 +170,16 @@ const RAW_PROJECTS: ProjectConfig[] = [
     name: "Pila to Tapos",
     madeAt: "Devpost, Build With AI",
     description: "The whole path to closing a freelancer's BIR registration, before leaving the house.",
-    problem:
-      "Closing a freelance tax registration takes several documents and two visits, and most people learn what is missing at the counter.",
-    role: "Product decisions, sources and the checks. Claude Code wrote most of the code inside those limits.",
-    result:
-      "One plan with every document, fee and visit, plus a phone queue ticket and waiting-room screen. A script fails unless each quote matches the official text word for word.",
     skills: ["Next.js", "React", "TypeScript", "Tailwind CSS", "Claude Code"],
     links: [{ label: "Read the code", href: "https://github.com/robwilsoncaldosa/pila-to-tapos" }],
-    shots: [
-      { src: "/work/pila-plan.webp", alt: "Pila to Tapos plan screen: one document missing, bring 30 pesos, about three working days", width: 780, height: 1600 },
-      { src: "/work/pila-line.webp", alt: "Pila to Tapos queue ticket B-001 with all documents ready", width: 780, height: 1600 },
-    ],
-    isFeatured: true,
   },
   {
     id: "net-notify",
     year: 2025,
     name: "Net Notify",
     description: "Scheduled, templated SMS billing reminders with delivery status for every message.",
-    problem: "Monthly billing reminders went out by copying customer details into text messages, one at a time.",
-    role: "Sole developer: interface, scheduling and the SMS layer.",
-    result:
-      "Customer details merge into templates, messages go out on a schedule, and each one reports whether it was delivered.",
     skills: ["Next.js", "React", "TypeScript", "Tailwind CSS", "SMS Automation"],
     links: [{ label: "Read the code", href: "https://github.com/robwilsoncaldosa/-net-notify" }],
-    shots: [
-      { src: "/work/net-notify.webp", alt: "Net Notify customer table with SMS template and overdue reminder buttons; customer data is blurred", width: 1536, height: 1024 },
-    ],
-    isFeatured: true,
   },
   {
     id: "iras",
@@ -181,31 +219,12 @@ const RAW_PROJECTS: ProjectConfig[] = [
     isTeam: true,
   },
   {
-    id: "raf-portfolio",
-    year: 2025,
-    name: "Raf Portfolio",
-    description: "Portfolio for a video editor, dancer and virtual assistant.",
-    skills: ["Next.js", "React"],
-    links: [{ label: "Open it", href: "https://raf-s-portfolio.vercel.app/" }],
-  },
-  {
     id: "shobi-portfolio",
     year: 2025,
     name: "Shobi Portfolio",
     description: "Portfolio for a UI/UX and brand designer.",
     skills: ["Next.js", "React", "TypeScript"],
     links: [{ label: "Read the code", href: "https://github.com/robwilsoncaldosa/shobi-portfolio" }],
-  },
-  {
-    id: "portfolio-v1",
-    year: 2025,
-    name: "This site, version 1",
-    description: "My first portfolio, still online as it was.",
-    skills: ["Next.js", "React", "TypeScript", "Tailwind CSS"],
-    links: [
-      { label: "Open it", href: "https://robwilsoncaldosa-v1.vercel.app" },
-      { label: "Read the code", href: "https://github.com/robwilsoncaldosa/professional_portfolio/tree/v1" },
-    ],
   },
   {
     id: "swiftpos",
@@ -264,23 +283,15 @@ const RAW_PROJECTS: ProjectConfig[] = [
     links: [],
     isTeam: true,
   },
-  {
-    id: "portfolio",
-    year: 2024,
-    name: "First portfolio",
-    description: "My first portfolio, in plain HTML, CSS and JavaScript.",
-    skills: ["HTML", "CSS", "JavaScript"],
-    links: [{ label: "Open it", href: "https://robwilsoncaldosa.github.io/Portfolio/" }],
-  },
 ];
 
-type FeaturedProject = ProjectConfig & Required<Pick<ProjectConfig, "problem" | "role" | "result" | "shots">>;
+type ShownProject = ProjectConfig & Required<Pick<ProjectConfig, "shelf" | "story" | "role" | "shots">>;
 
 const fail = (message: string): never => {
   throw new Error(`project-data.config: ${message}`);
 };
 
-const isFeatured = (project: ProjectConfig): project is FeaturedProject => Boolean(project.isFeatured);
+const isShown = (project: ProjectConfig): project is ShownProject => Boolean(project.shelf);
 
 function validateProjects(projects: ProjectConfig[]): readonly ProjectConfig[] {
   const seen = new Set<string>();
@@ -295,13 +306,13 @@ function validateProjects(projects: ProjectConfig[]): readonly ProjectConfig[] {
     for (const { href } of project.links) {
       if (!URL.canParse(href) || !href.startsWith("https://")) fail(`"${project.id}" has an invalid link "${href}"`);
     }
-    if (project.isFeatured && !(project.problem && project.role && project.result && project.shots?.length)) {
-      fail(`featured project "${project.id}" needs problem, role, result and shots`);
+    if (project.shelf && !(project.story && project.role && project.shots?.length)) {
+      fail(`"${project.id}" is on the home page and needs story, role and shots`);
     }
   }
   return projects;
 }
 
 export const PROJECTS = validateProjects(RAW_PROJECTS);
-export const FEATURED_PROJECTS: readonly FeaturedProject[] = PROJECTS.filter(isFeatured);
-export const OTHER_PROJECTS = PROJECTS.filter((project) => !project.isFeatured);
+export const SHOWN_PROJECTS: readonly ShownProject[] = PROJECTS.filter(isShown);
+export const OTHER_PROJECTS = PROJECTS.filter((project) => !project.shelf);

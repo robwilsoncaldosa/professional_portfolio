@@ -1,0 +1,247 @@
+/* One screen that turns into the portfolio that is picked. */
+.versions {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 100svh;
+  flex-direction: column;
+  overflow: clip;
+  padding-top: calc(var(--header) + 1rem);
+  background: var(--ground);
+  color: var(--ink);
+}
+.versions[data-ground='book'] { --ground: #f4f4f4; }
+.versions[data-ground='dark'] { --ground: #0e0b0a; }
+.versions[data-ground='pins'] { --ground: #f4f5f3; }
+.versions[data-version='book'] { --paper: #f4f4f4; --ink: #333; --ash: #666; --seam: #d8d3cb; --accent: #80592a; }
+.versions[data-version='dark'] { --paper: #0e0b0a; --ink: #f5f1ec; --ash: #aaa19a; --seam: #352c27; --accent: #ff9566; --ring: #ff9566; }
+
+.versions-wash {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--paper);
+  animation: wash 700ms var(--in-out) both;
+}
+@keyframes wash {
+  from { clip-path: circle(0 at var(--from) 100%); }
+  to { clip-path: circle(150% at var(--from) 100%); }
+}
+
+.versions-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.25rem;
+  padding-block: 1rem 1.5rem;
+}
+.versions-stage {
+  position: relative;
+  display: grid;
+  height: min(37svh, 24rem);
+  margin-inline: calc(var(--gutter) * -1);
+  place-items: center;
+}
+.versions-words {
+  position: relative;
+}
+@media (min-width: 1024px) {
+  .versions-body {
+    display: grid;
+    grid-template-columns: 4fr 8fr;
+    align-items: center;
+    gap: clamp(2rem, 4vw, 5rem);
+  }
+  .versions-stage {
+    height: min(66svh, 46rem);
+    margin-inline: 0;
+    order: 1;
+  }
+  /* He stands on the line above the years. */
+  .versions-stage[data-stage='pins'] {
+    align-self: end;
+    margin-bottom: -1.5rem;
+  }
+}
+
+/* The years. The bar over them moves to the one that is open. */
+.versions-tabs {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--seam);
+  background: var(--ground);
+}
+.versions-tabs::before {
+  position: absolute;
+  top: -2px;
+  left: 0;
+  width: calc(100% / 3);
+  height: 3px;
+  background: var(--accent);
+  content: '';
+  translate: calc(var(--at) * 100%) 0;
+  transition: translate 700ms var(--in-out);
+}
+.versions[data-ground]:has(.versions-wash) .versions-tabs {
+  background: none;
+}
+.versions-tabs button {
+  padding: 0.9rem 0 1.15rem;
+  color: var(--ash);
+  text-align: left;
+  transition: color 200ms var(--out), padding-left 320ms var(--out);
+}
+.versions-tabs button:focus-visible {
+  padding-left: 0.6rem;
+  outline-offset: -3px;
+}
+.versions-tabs button[aria-selected='true'] {
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .versions-tabs button:hover {
+    padding-left: 0.6rem;
+    color: var(--ink);
+  }
+}
+
+/* 2024: a book. */
+.book {
+  position: relative;
+  width: min(100% - var(--gutter) * 2, 37svh * 1.4667);
+  aspect-ratio: 1056 / 720;
+  perspective: 2200px;
+  transition: translate 1100ms var(--in-out);
+}
+@media (min-width: 1024px) {
+  .book {
+    width: min(100%, 66svh * 1.4667);
+  }
+}
+.book[data-closed='true'] {
+  translate: -25% 0;
+}
+.book-half {
+  position: absolute;
+  inset-block: 0;
+  width: 50%;
+  background: linear-gradient(45deg, #b5b5b5, #cbcbcb) 0 0 / 200% 100%;
+}
+.book-left {
+  left: 0;
+  border-radius: 0.5rem 0 0 0.5rem;
+  background-position: left;
+}
+.book-right {
+  left: 50%;
+  border-radius: 0 0.5rem 0.5rem 0;
+  background-position: right;
+}
+.book-leaf {
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: 50%;
+  transform-origin: left;
+  transform-style: preserve-3d;
+}
+.book-leaf .book-half {
+  inset: 0;
+  width: 100%;
+  backface-visibility: hidden;
+}
+.book-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  backface-visibility: hidden;
+}
+.book-leaf[data-turning='true'] {
+  animation: turn 1100ms var(--in-out) both;
+}
+@keyframes turn {
+  to { transform: rotateY(-180deg); }
+}
+
+/* 2025: a dark room, and a light in the visitor's hand. */
+.room {
+  --x: 64%;
+  --y: 48%;
+  position: relative;
+  width: min(100% - var(--gutter) * 2, 37svh * 1.6);
+  touch-action: pan-y;
+  animation: lights 900ms steps(1, end) both;
+}
+@media (min-width: 1024px) {
+  .room {
+    width: min(100%, 66svh * 1.6);
+  }
+}
+@keyframes lights {
+  0%, 30%, 44% { opacity: 0; }
+  24%, 38%, 60%, 100% { opacity: 1; }
+}
+.room-glow {
+  position: absolute;
+  inset: -50%;
+  background: radial-gradient(circle min(30rem, 46vw) at calc(25% + var(--x) * 0.5) calc(25% + var(--y) * 0.5), var(--tone), transparent);
+  opacity: 0.2;
+  pointer-events: none;
+  animation: glow 500ms var(--out) 700ms backwards;
+}
+@keyframes glow {
+  from { opacity: 0; }
+}
+.room-screen {
+  position: relative;
+  aspect-ratio: 1.6;
+  overflow: hidden;
+  border-radius: 0.75rem;
+}
+.room-screen img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 420ms var(--out);
+}
+.room-screen img[data-lit='true'] {
+  opacity: 1;
+}
+.room-screen::after {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle clamp(9rem, 24vw, 24rem) at var(--x) var(--y), transparent 35%, rgb(10 8 7 / 0.8));
+  content: '';
+}
+
+/* 2026: the pins of the front page, on a stage of their own. */
+.versions-stage .pin-portrait {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.versions-words:not([hidden]) > * {
+  animation: arrive-up 700ms var(--out) both;
+}
+.versions-words > :nth-child(2) { animation-delay: 70ms; }
+.versions-words > :nth-child(3) { animation-delay: 140ms; }
+.versions-words > :nth-child(4) { animation-delay: 210ms; }
+@keyframes arrive-up {
+  from { opacity: 0; translate: 0 1.25rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .versions *,
+  .versions *::before {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}

@@ -1,6 +1,7 @@
 import Professional from './_components/pro/Professional';
 import SiteHeader from './_components/pro/SiteHeader';
 import Hero from './_components/pro/Hero';
+import Inside from './_components/pro/Inside';
 import Work from './_components/pro/Work';
 import Approach from './_components/pro/Approach';
 import Experience from './_components/pro/Experience';
@@ -39,7 +40,10 @@ export default function Home() {
       <main id="content">
         <Hero />
         <Experience />
-        <Work />
+        <div id="work">
+          <Inside />
+          <Work />
+        </div>
         <Skills />
         <Approach />
         <Proof />

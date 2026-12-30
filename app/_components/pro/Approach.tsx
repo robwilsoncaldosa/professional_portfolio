@@ -13,19 +13,21 @@ const METHOD = [
   { name: 'Own', text: 'It ships when it matches what we agreed. Architecture and trade-offs are my call. So are the bugs.' },
 ];
 
-/** Where the claim above can be checked, in projects whose source is public. */
+/** Where the claims above can be checked. */
 const RECEIPTS = [
   {
     id: 'sulyap',
     text: 'The AI only ever changes the picture. Every peso is worked out by plain, tested TypeScript, in whole centavos.',
+    open: 'Read the code',
   },
   {
-    id: 'pila-to-tapos',
-    text: 'Claude Code wrote most of the code. A script fails unless every quote matches the official text word for word.',
+    id: 'portfolio',
+    text: 'My first portfolio is a book with pages that turn. I wrote it by hand in January 2024, a year before Claude Code.',
+    open: 'Turn the pages',
   },
-].map(({ id, text }) => {
+].map(({ id, text, open }) => {
   const project = PROJECTS.find((item) => item.id === id)!;
-  return { id, text, name: project.name, link: project.links.find(({ label }) => label === 'Read the code')! };
+  return { id, text, name: project.name, link: project.links.find(({ label }) => label === open)! };
 });
 
 export default function Approach() {
@@ -64,14 +66,14 @@ export default function Approach() {
       </div>
 
       <div className="shell mt-16 lg:mt-28">
-        <h3 className="font-semibold text-ash">Check it in the source</h3>
+        <h3 className="font-semibold text-ash">Check it yourself</h3>
         <ul className="mt-5 grid gap-x-10 gap-y-8 lg:grid-cols-2">
           {RECEIPTS.map(({ id, name, text, link }) => (
             <li key={id} data-in="rise">
               <p className="t-name !font-medium !leading-[1.22]">{text}</p>
               <p className="mt-4">
                 <a href={link.href} target="_blank" rel="noopener noreferrer" className="link text-accent" aria-label={`${link.label}: ${name}`}>
-                  {name}, read the code
+                  {name}, {link.label.toLowerCase()}
                 </a>
               </p>
             </li>

@@ -41,7 +41,7 @@ const GROUPS: { name: string; proof: string; skills: { label: string; also?: str
   },
 ];
 
-const EMPLOYERS = /Accenture|DNA Micro|Prince/;
+const EMPLOYERS = /Lhuillier|Accenture|DNA Micro|Prince/;
 
 export const SKILLS = GROUPS.map((group) => ({
   ...group,

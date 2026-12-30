@@ -37,11 +37,14 @@ export const EXPERIENCES: readonly ExperienceConfig[] = [
     description:
       "Financial services applications for branches, internal teams and customers, where an outage or a wrong total is a real person waiting at a counter.",
     points: [
-      "Build and maintain applications in React, Next.js and Node.js",
+      "Lead developer on the revamp of the loan system, designed and built full stack",
+      "Handle the admin view pages for loan transactions",
+      "Responsible for the CMS behind the news, events, blog and promos on mlhuillier.com",
       "Ship containerised services with Docker on Google Cloud Run",
       "Use Claude Code, Codex and Gemini CLI daily for exploration, refactoring and test drafts, with human review on every change",
     ],
-    skills: ["React", "Next.js", "Node.js", "Docker", "Google Cloud", "Cloud Run", "Claude Code", "Codex", "Gemini CLI"],
+    skills: ["React", "Next.js", "TypeScript", "Node.js", "NestJS", "MySQL", "Docker", "Google Cloud", "Cloud Run", "Claude Code", "Codex", "Gemini CLI"],
+    href: "https://mlhuillier.com",
     logo: { x: 8, y: 8, w: 1400, h: 146 },
   },
   {
