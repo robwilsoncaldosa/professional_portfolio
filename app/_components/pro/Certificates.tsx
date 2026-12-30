@@ -68,13 +68,13 @@ export function CertificateButton({ certificate, size, first, arrives, children 
   return (
     <div>
       <button type="button" onClick={() => setOpen(true)} className="group block w-full text-left" aria-haspopup="dialog">
-        <span data-in={arrives ? 'shot' : undefined} className="block overflow-hidden rounded-xl bg-white">
+        <span data-in={arrives ? 'shot' : undefined} className={`block overflow-hidden rounded-xl bg-white ${arrives ? 'max-w-[18.5rem] md:max-w-[27rem]' : ''}`}>
           <Image
             src={certificate.previewSrc}
             alt=""
             loading={first ? 'eager' : 'lazy'}
             {...size}
-            sizes="(min-width: 768px) 45vw, 92vw"
+            sizes={arrives ? '(min-width: 768px) 27rem, 18.5rem' : '(min-width: 768px) 45vw, 92vw'}
             className="aspect-[1400/1040] w-full object-cover object-top transition-transform duration-700 ease-out [@media(hover:hover)]:group-hover:scale-[1.03]"
           />
         </span>

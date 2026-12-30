@@ -12,7 +12,7 @@ const LINKS = [
 export default function Contact() {
   return (
     <footer id="contact">
-      <section data-surface className="on-paper shell flex min-h-[70svh] flex-col justify-between gap-16 border-t border-seam pb-14 pt-24 lg:pt-36" aria-labelledby="contact-title">
+      <section data-surface className="on-paper shell flex min-h-[70svh] flex-col justify-between gap-12 border-t border-seam pb-14 pt-16 lg:gap-16 lg:pt-36" aria-labelledby="contact-title">
         <div>
           <h2 id="contact-title" data-in="words" className="t-display max-w-[15ch] text-[clamp(2.6rem,7vw,7rem)]">
             <Words>Have something in mind? Write to me.</Words>

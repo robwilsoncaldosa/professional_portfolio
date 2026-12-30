@@ -7,16 +7,16 @@ import SectionHead from './SectionHead';
 export default function Skills() {
   const [shown, setShown] = useState<string | null>(null);
   return (
-    <section id="skills" data-surface className="on-paper shell py-24 lg:py-32" aria-labelledby="skills-title">
+    <section id="skills" data-surface className="on-paper shell pb-20 pt-10 lg:pb-32 lg:pt-16" aria-labelledby="skills-title">
       <SectionHead id="skills-title" title="What I work with.">
         The highlighted ones I use at my job today. Pick any skill to see where I have used it.
       </SectionHead>
 
-      <div className="mt-12 lg:mt-16">
+      <div className="mt-8 lg:mt-16">
         {SKILLS.map(({ name, proof, skills }) => {
           const picked = skills.find(({ label }) => label === shown);
           return (
-            <div key={name} data-in="wipe" className="grid gap-x-10 gap-y-3 border-t border-seam py-7 lg:grid-cols-12 lg:py-9">
+            <div key={name} data-in="wipe" className="grid gap-x-10 gap-y-3 border-t border-seam py-5 lg:grid-cols-12 lg:py-9">
               <h3 className="font-semibold lg:col-span-2 lg:pt-2">{name}</h3>
               <ul className="flex flex-wrap gap-x-6 gap-y-1 lg:col-span-6">
                 {skills.map(({ label, today, places }) => (

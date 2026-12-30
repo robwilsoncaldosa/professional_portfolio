@@ -30,7 +30,7 @@ const RECEIPTS = [
 
 export default function Approach() {
   return (
-    <section id="approach" data-surface className="on-ink py-24 lg:py-32" aria-labelledby="approach-title">
+    <section id="approach" data-surface className="on-ink py-20 lg:py-32" aria-labelledby="approach-title">
       <div className="shell">
         <div className="grid gap-x-10 gap-y-8 lg:grid-cols-12">
           <div className="lg:col-span-8">
@@ -46,7 +46,7 @@ export default function Approach() {
           </p>
         </div>
 
-        <ol className="mt-20 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:mt-28 lg:grid-cols-3 lg:gap-y-14">
+        <ol className="mt-14 grid gap-x-10 gap-y-7 sm:grid-cols-2 lg:mt-28 lg:grid-cols-3 lg:gap-y-14">
           {METHOD.map(({ name, text }) => (
             <li key={name} data-in="rise">
               <h3 className="t-name text-accent">{name}</h3>
@@ -56,16 +56,16 @@ export default function Approach() {
         </ol>
       </div>
 
-      <div className="shell mt-24 lg:mt-40">
+      <div className="shell mt-20 lg:mt-36">
         <SectionHead id="touch-title" title="If it looks like a machine made it, it is not finished.">
           The same small shop page, twice. Drag the handle to see what a prompt gives you, and what I would hand over.
         </SectionHead>
         <Touch />
       </div>
 
-      <div className="shell mt-24 lg:mt-36">
+      <div className="shell mt-16 lg:mt-28">
         <h3 className="font-semibold text-ash">Check it in the source</h3>
-        <ul className="mt-5 grid gap-x-10 gap-y-10 lg:grid-cols-2">
+        <ul className="mt-5 grid gap-x-10 gap-y-8 lg:grid-cols-2">
           {RECEIPTS.map(({ id, name, text, link }) => (
             <li key={id} data-in="rise">
               <p className="t-name !font-medium !leading-[1.22]">{text}</p>

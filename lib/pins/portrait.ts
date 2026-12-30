@@ -151,7 +151,7 @@ async function arrange(count: number, blocks: number, source: Awaited<ReturnType
       const by = ((Math.floor(row / blocks) + 0.5) * blocks) / count;
       const wild = scatter(bx, by);
       const other = scatter(by + 3.1, bx);
-      const edge = smooth(0.03, 0.27, 1 - bx - (by - 0.8) * 0.12) * smooth(0, 0.05, bx - 0.05) * (hem ? smooth(-0.03, 0.16, 1 - by) : 1);
+      const edge = smooth(0.03, hem ? 0.4 : 0.27, 1 - bx - (by - 0.8) * 0.12) * smooth(0, 0.05, bx - 0.05) * (hem ? smooth(-0.03, 0.16, 1 - by) : 1);
       if (other > edge * 1.7) continue;
       let shade = 0;
       for (let i = 1; i <= 5; i++) shade = Math.max(shade, (source.height(x - 0.006 * i, y - 0.007 * i) - height - 0.02 * i) * 5);

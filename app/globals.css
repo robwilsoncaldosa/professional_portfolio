@@ -257,16 +257,16 @@
   [data-in='wipe'][data-wait] {
     clip-path: inset(-1px 100% -1px -1rem);
   }
-  /* A picture is uncovered from its foot, like a pin wall rising, and comes to rest inside its edges. */
+  /* A picture unrolls from its top edge, the one that is seen first, and comes to rest inside its edges. */
   [data-in='shot'] {
     clip-path: inset(0 round 0.75rem);
-    transition: clip-path 1200ms var(--in-out);
+    transition: clip-path 1100ms var(--out);
   }
   [data-in='shot'] > * {
     transition: transform 1600ms var(--out) 150ms;
   }
   [data-in='shot'][data-wait] {
-    clip-path: inset(88% 0 0 round 0.75rem);
+    clip-path: inset(0 0 100% round 0.75rem);
   }
   [data-in='shot'][data-wait] > * {
     transform: scale(1.18);
@@ -282,10 +282,27 @@
   }
 }
 
+/* A finger needs more room than the words take up. */
+@media (pointer: coarse) {
+  .link,
+  .button {
+    position: relative;
+  }
+  .link::after,
+  .button::after {
+    position: absolute;
+    inset: -0.65rem -0.4rem;
+    content: '';
+  }
+  .button::after {
+    inset: -0.15rem 0;
+  }
+}
+
 /* ── Hero: the pin portrait, above the words or beside them ──────── */
 
 :root {
-  --portrait: min(98vw, 50svh, 27rem);
+  --portrait: min(92vw, 42svh, 24rem);
 }
 .pin-portrait {
   position: absolute;

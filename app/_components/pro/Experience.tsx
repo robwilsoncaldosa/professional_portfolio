@@ -31,13 +31,13 @@ function Sign({ job }: { job: ExperienceConfig }) {
 /** Four jobs, newest first, each under its company's name. */
 export default function Experience() {
   return (
-    <section id="experience" data-surface className="on-paper relative overflow-x-clip pt-24 lg:pt-32" aria-labelledby="experience-title">
+    <section id="experience" data-surface className="on-paper relative overflow-x-clip pt-14 lg:pt-32" aria-labelledby="experience-title">
       <div className="shell">
         <SectionHead id="experience-title" title="Four companies, from retail systems to financial services.">
           Newest first: my position, the dates, and what I was trusted with.
         </SectionHead>
         {/* The whole career in four lines, for whoever has only a moment. */}
-        <ol className="mt-10 lg:mt-14">
+        <ol className="mt-8 lg:mt-14">
           {EXPERIENCES.map((job, i) => (
             <li key={job.id} data-in="wipe" style={{ '--i': i } as CSSProperties}>
               <a href={`#job-${job.id}`} className="career-line grid grid-cols-[1fr_auto] gap-x-6 py-2.5 sm:grid-cols-12 sm:gap-x-10 sm:py-3">
@@ -52,16 +52,16 @@ export default function Experience() {
 
       <Signs>
         {EXPERIENCES.map((job) => (
-          <article key={job.id} id={`job-${job.id}`} className="shell pt-[clamp(4.5rem,13svh,8.5rem)] last:pb-10" aria-labelledby={`${job.id}-role`}>
+          <article key={job.id} id={`job-${job.id}`} className="shell pt-14 last:pb-10 lg:pt-24" aria-labelledby={`${job.id}-role`}>
             <Sign job={job} />
 
-            <div className="relative mt-9 grid gap-x-10 gap-y-7 lg:mt-12 lg:grid-cols-12">
+            <div className="relative mt-6 grid gap-x-10 gap-y-6 lg:mt-10 lg:grid-cols-12">
               <div data-in="rise" className="lg:col-span-5">
                 <h3 id={`${job.id}-role`} className="t-job">
                   {job.title}
-                  <span className="block text-ash">{job.period}</span>
+                  <span className="mt-1 block text-xl font-medium tracking-tight text-ash lg:mt-2 lg:text-2xl">{job.period}</span>
                 </h3>
-                <p className="mt-4">
+                <p className="mt-2 text-lg leading-snug lg:mt-3">
                   {job.href ? (
                     <a href={job.href} target="_blank" rel="noopener noreferrer" className="link">
                       {job.company}

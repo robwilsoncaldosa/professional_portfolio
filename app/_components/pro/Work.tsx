@@ -47,26 +47,26 @@ function Shots({ project }: { project: Featured }) {
 
 export default function Work() {
   return (
-    <section id="work" data-surface className="on-paper shell relative py-24 lg:py-36" aria-labelledby="work-title">
+    <section id="work" data-surface className="on-paper shell relative py-10 lg:pb-16 lg:pt-28" aria-labelledby="work-title">
       <SectionHead id="work-title" title="Work you can check for yourself.">
         Four products: what was wrong, what I did and what they do now. The source is linked for every one.
       </SectionHead>
 
-      <div className="mt-14 space-y-24 lg:mt-20 lg:space-y-36">
+      <div className="mt-10 space-y-16 lg:mt-16 lg:space-y-24">
         {FEATURED_PROJECTS.map((project, index) => {
           const flip = index % 2 === 1;
           return (
-            <article key={project.id} className="grid gap-x-10 gap-y-8 lg:grid-cols-12 xl:gap-x-16" aria-labelledby={`${project.id}-name`}>
-              <div className={`lg:col-span-8 ${flip ? 'lg:order-2' : ''} ${project.shots.length > 1 ? 'pb-[5%] lg:pb-0' : ''}`}>
+            <article key={project.id} className="grid gap-x-12 gap-y-6 lg:grid-cols-12" aria-labelledby={`${project.id}-name`}>
+              <div className={`lg:col-span-7 ${flip ? 'lg:order-2' : ''} ${project.shots.length > 1 ? 'pb-[5%] lg:pb-0' : ''}`}>
                 <Shots project={project} />
               </div>
-              <div data-in="rise" className="lg:col-span-4 lg:self-center">
+              <div data-in="rise" className="lg:col-span-5">
                 <h3 id={`${project.id}-name`} className="t-name">
                   {project.name}
                 </h3>
                 <p className="mt-1 text-ash">{[project.madeAt, project.year].filter(Boolean).join(', ')}</p>
                 {project.award && <p className="mt-3 font-semibold leading-snug text-accent">{project.award}</p>}
-                <dl className="mt-6 space-y-3.5">
+                <dl className="mt-5 space-y-3.5">
                   {[
                     { term: 'The problem', text: project.problem },
                     { term: 'My part', text: project.role },
@@ -79,7 +79,7 @@ export default function Work() {
                   ))}
                 </dl>
                 <p className="mt-5 font-semibold">{project.skills.join(', ')}</p>
-                <ul className="mt-5 flex flex-wrap gap-x-7 gap-y-3 text-accent">
+                <ul className="mt-5 flex flex-wrap gap-x-7 gap-y-5 text-accent">
                   {project.links.map(({ label, href }) => (
                     <li key={href}>
                       <a href={href} target="_blank" rel="noopener noreferrer" className="link" aria-label={`${label}: ${project.name}`}>
@@ -94,7 +94,7 @@ export default function Work() {
         })}
       </div>
 
-      <p data-in="rise" className="t-lead mt-20 max-w-3xl lg:mt-28">
+      <p data-in="rise" className="t-lead mt-14 max-w-3xl lg:mt-24">
         {OTHER_PROJECTS.length} more, from a web point of sale to enterprise tax software.{' '}
         <Link href="/projects" className="link whitespace-nowrap text-accent">
           See every project

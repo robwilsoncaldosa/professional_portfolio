@@ -30,7 +30,7 @@ export default function Hero() {
             {SITE.legalName}
             <span className="block text-ash">{SITE.role} in Cebu</span>
           </h1>
-          <p className="hero-words t-display mt-4 text-[clamp(2.6rem,11.6vw,6.6rem)] side:mt-[min(1.5rem,3svh)] side:text-[min(5.2vw,11svh,5.8rem)]">
+          <p className="hero-words t-display mt-3 text-[clamp(2.3rem,10.5vw,6.6rem)] side:mt-[min(1.5rem,3svh)] side:text-[min(5.2vw,11svh,5.8rem)]">
             <span className="block text-accent">
               <Words>Anyone can prompt.</Words>
             </span>
@@ -39,11 +39,11 @@ export default function Hero() {
               <Words from={6}>what comes after.</Words>
             </span>
           </p>
-          <p className="arrive t-lead mt-6 max-w-[34rem] text-ash side:mt-[min(1.75rem,3.5svh)] side:max-w-[min(33rem,41vw)]" style={at(7)}>
+          <p className="arrive t-lead mt-4 max-w-[34rem] text-ash side:mt-[min(1.75rem,3.5svh)] side:max-w-[min(33rem,41vw)]" style={at(7)}>
             I build financial software with React, Next.js, Node.js and Google Cloud. Claude Code and Codex help me move
             faster. What is correct, safe and kind to use is still my job.
           </p>
-          <div className="arrive mt-7 flex flex-wrap gap-3" style={at(8)}>
+          <div className="arrive mt-6 flex side:mt-7 flex-wrap gap-3" style={at(8)}>
             <a href={writeTo()} className="button button-solid">
               Email me
             </a>
