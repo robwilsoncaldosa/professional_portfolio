@@ -8,16 +8,16 @@ const PATH = '/after-hours/audio/';
 export type SoundName =
   | 'show-sting' | 'show-bed' | 'show-lock' | 'show-cut'
   | 'meet-dots' | 'meet-screen' | 'meet-light' | 'meet-bar' | 'meet-eyes'
-  | 'code-music' | 'code-room' | 'code-key-1' | 'code-key-2' | 'code-key-3' | 'code-key-4' | 'code-key-5' | 'code-key-6' | 'code-enter' | 'code-done' | 'code-rise'
+  | 'code-night' | 'code-room' | 'code-key-1' | 'code-key-2' | 'code-key-3' | 'code-key-4' | 'code-key-5' | 'code-key-6' | 'code-enter' | 'code-done' | 'code-rise'
   | 'play-bagani' | 'play-trash' | 'play-balay' | 'play-send' | 'play-clash-1' | 'play-clash-2' | 'play-clash-3'
   | 'play-scoop-1' | 'play-scoop-2' | 'play-splash' | 'play-torch' | 'play-knock' | 'play-breath'
-  | 'ride-music' | 'ride-engine' | 'ride-start' | 'ride-wind' | 'ride-sea' | 'ride-port' | 'ride-pass' | 'ride-visor' | 'ride-bridge'
+  | 'ride-tunnel' | 'ride-harbor' | 'ride-engine' | 'ride-start' | 'ride-wind' | 'ride-sea' | 'ride-port' | 'ride-pass' | 'ride-visor' | 'ride-bridge'
   | 'lift-music' | 'lift-music-high' | 'lift-heart' | 'lift-in' | 'lift-out' | 'lift-effort' | 'lift-bar' | 'lift-land' | 'lift-done' | 'lift-room' | 'lift-snap'
   | 'dog-bark-1' | 'dog-bark-2' | 'dog-bark-3' | 'dog-bark-double' | 'dog-pant' | 'dog-whine' | 'dog-land' | 'dog-tail';
 
 /** Loops that were joined end to start, in seconds. Browsers disagree by a few hundredths about how long an mp3 is, and that would trip the music. */
 const PERIOD: Partial<Record<SoundName, number>> = {
-  'show-bed': 40, 'code-music': 36, 'ride-music': 38.4, 'play-bagani': 36, 'play-trash': 32, 'lift-heart': 8.28, 'dog-pant': 4.21,
+  'show-bed': 40, 'code-night': 220 / 3, 'ride-tunnel': 40, 'ride-harbor': 82.5, 'play-bagani': 36, 'play-trash': 32, 'lift-heart': 8.28, 'dog-pant': 4.21,
 };
 
 /** What is unpacked at the moment. A minute of music takes 20 MB, so each recording goes when its last sampler does. */
@@ -43,6 +43,8 @@ export interface Loop {
   rate(value: number): void;
   /** Low-pass in Hz, for sounds behind a wall or far away. */
   tone(hz: number): void;
+  /** Plays music in `PERIOD` from its first note, whatever it was doing. */
+  restart(): void;
   /** Where music in `PERIOD` is, in seconds, as long as nobody changes its speed. */
   position(): number | null;
 }
@@ -60,8 +62,9 @@ export interface Sampler {
   /**
    * Starts silent; call `level`. Loops overlap themselves, so the file needs no perfect seam.
    * Music in `PERIOD` and sounds called with 0 had their end joined to their start: they repeat without a gap at any speed.
+   * With `waits` it plays nothing before `restart`.
    */
-  loop(name: SoundName, overlap?: number): Loop;
+  loop(name: SoundName, overlap?: number, waits?: boolean): Loop;
   shot(name: SoundName, options?: Shot): void;
   /** Resolves when all of them can play at once. */
   preload(...names: SoundName[]): Promise<void>;
@@ -102,7 +105,7 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
   };
 
   return {
-    loop(name, overlap = name in PERIOD ? 0 : 1.5) {
+    loop(name, overlap = name in PERIOD ? 0 : 1.5, waits = false) {
       const gain = context.createGain();
       const filter = context.createBiquadFilter();
       filter.type = 'lowpass';
@@ -113,10 +116,13 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
       let rate = 1;
       let current: AudioBufferSourceNode[] = [];
       let began: number | null = null;
+      let wanted = !waits;
+      let begin: (() => void) | null = null;
 
       void load(name).then((buffer) => {
         if (!buffer || gone) return;
-        if (overlap === 0) {
+        if (overlap === 0) begin = () => {
+          for (const source of current) source.stop();
           const source = play(buffer, filter, context.currentTime, rate);
           source.loop = true;
           source.loopStart = 0.06; // skips the silence mp3 adds at both ends
@@ -125,6 +131,9 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
           current = [source];
           // It starts in the silence before the first beat.
           if (period) began = context.currentTime + source.loopStart;
+        };
+        if (begin) {
+          if (wanted) begin();
           return;
         }
         const fade = Math.min(overlap, buffer.duration / 3);
@@ -157,6 +166,10 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
           for (const source of current) source.playbackRate.setTargetAtTime(value, context.currentTime, 0.08);
         },
         tone: (hz) => filter.frequency.setTargetAtTime(hz, context.currentTime, 0.1),
+        restart: () => {
+          wanted = true;
+          if (!gone) begin?.();
+        },
         position: () => (began === null || gone ? null : Math.max(0, context.currentTime - began) % PERIOD[name]!),
       };
     },

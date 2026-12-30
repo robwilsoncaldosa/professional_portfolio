@@ -69,7 +69,7 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   const traffic = [{ s: 150, v: 6, size: 1 }, { s: 236, v: 8, size: 1 }, { s: 318, v: 7, size: 1 }, { s: 430, v: 6.5, size: 1 }];
   const forward = new Vector3();
   const horizon = new Vector3();
-  const sound: RideSound = { speed: 0, gas: 0, running: 0, port: 0, water: 0, gone: 0, visor: 0, under: 0, passes: 0, passGain: 0 };
+  const sound: RideSound = { speed: 0, gas: 0, running: 0, port: 0, tunnel: 1, water: 0, gone: 0, visor: 0, under: 0, passes: 0, passGain: 0 };
 
   /** The scroll says where on the road he is; between scrolls he rides on by himself, up to a limit. */
   function ride(p: number, gas: number, dt: number) {
@@ -270,6 +270,7 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     sound.gas = gas;
     sound.running = enter > IGNITION ? 1 : 0;
     sound.port = 1 - ease(25, 120, Math.abs(s - MARKET));
+    sound.tunnel = 1 - ease(EXIT - 6, EXIT + 2, s);
     sound.water = ease(EXIT - 8, EXIT + 10, s) * (1 - ease(LANDFILL - 105, LANDFILL + 30, s));
     sound.gone = ease(0.1, 0.9, leave);
     sound.visor = visor;

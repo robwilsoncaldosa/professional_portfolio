@@ -2,7 +2,7 @@
 
 Everything here was made from recordings that their authors gave to everyone under
 **CC0 1.0** (https://creativecommons.org/publicdomain/zero/1.0/): free to use and change, and nobody has to be named.
-Thank you anyway. The rest was calculated for this site, note by note, and has no recording in it: it is listed first. Checked on 29 December 2026.
+Thank you anyway. The rest was made for this site and has no recording by anyone else in it: it is listed first. Checked on 31 December 2026.
 
 "Cut" means trimmed, faded and set to an even loudness, then saved as mp3. Anything more is written out.
 
@@ -11,11 +11,21 @@ Thank you anyway. The rest was calculated for this site, note by note, and has n
 | File | What it is |
 |---|---|
 | show-sting | The music of the title film: detuned saws, distortion, falling bass notes, noise and struck metal, all in D minor |
-| show-bed, code-music, ride-music, play-bagani, play-trash | The music after it, from the same synthesizer. Everything in it swells, nothing is struck or plucked |
+| show-bed, play-bagani, play-trash | The music after it, from the same synthesizer. Everything in it swells, nothing is struck or plucked |
 | meet-dots, meet-screen, meet-light, meet-bar, meet-eyes, show-cut | A breath in and a low chord between two scenes |
 | show-lock | One soft low note, played at six pitches |
 | code-rise, code-done | Five notes that open one after the other, and four together |
 | lift-music-high | Low strings that follow the bass of lift-music |
+
+## Generated for this site
+
+Instrumental music that a program (OpenAI Sound) played from a written brief for these scenes, then cut, levelled and joined into loops. No artist, song or show was named in it, and no recording was put in.
+
+| File | What it is |
+|---|---|
+| ride-tunnel | Strings and low drums, narrow and dark, for the road underground |
+| ride-harbor | The same theme with horns, from the mouth of the tunnel on |
+| code-night | Felt piano and a muted cello, for working at night |
 
 ## Music
 
@@ -39,7 +49,6 @@ Thank you anyway. The rest was calculated for this site, note by note, and has n
 | code-room, lift-room | Fan med far | Adam_N | https://freesound.org/people/Adam_N/sounds/330265/ | Filtered, joined into a loop |
 | code-key-1 to 6 | Cherry MX Brown Mechanical Keyboard Sound | NickTHH | https://freesound.org/people/NickTHH/sounds/432432/ | Single presses, less room noise |
 | code-enter | Enter | 13FPanska_Beringer_David | https://freesound.org/people/13FPanska_Beringer_David/sounds/379073/ | One press, less room noise |
-| dog-tail | Some of: Tapping Wood · Knock 6 · Wood impact 1 · Clatter wood 07, 08 · Knocking 16 · Tap on Wooden Table · nails tapping of hard surface | 18hiltc · Adam_N · zembacraftworks · Clurky | https://freesound.org/people/18hiltc/sounds/217388/ · https://freesound.org/people/Adam_N/sounds/148945/ · /164587/ · /349268/ · /349267/ · /349307/ · https://freesound.org/people/zembacraftworks/sounds/427393/ · https://freesound.org/people/Clurky/sounds/426267/ | A tail on a floor |
 | ride-port | drawer open · drawer close | rpew1 | https://freesound.org/people/rpew1/sounds/108475/ · https://freesound.org/people/rpew1/sounds/108474/ | Filtered, quiet |
 | play-balay | chimney wind 1 | Walter_Odington | https://freesound.org/people/Walter_Odington/sounds/26189/ | Filtered |
 | play-balay | Bugs at night Kauai | tec studios | https://freesound.org/people/tec%20studios/sounds/222640/ | Filtered, quiet |
@@ -66,7 +75,7 @@ Thank you anyway. The rest was calculated for this site, note by note, and has n
 | ride-visor | One of: Tapping Plastic2 · Plastic Bottle Scrunch 170504 1502 · Plastic Drum Thuds Various 2 · punch plastic out 2 · Plastic Trash Can | 18hiltc · megashroom · mickyman5000 · StarTowerStudio · zembacraftworks | https://freesound.org/people/18hiltc/sounds/217393/ · https://freesound.org/people/megashroom/sounds/391500/ · https://freesound.org/people/mickyman5000/sounds/340611/ · https://freesound.org/people/StarTowerStudio/sounds/431448/ · https://freesound.org/people/zembacraftworks/sounds/427390/ | The shell of the helmet |
 | ride-bridge | One of: Car by med 80's Van DonFX · PassingDieselCar | Donmann · Pingel | https://freesound.org/people/Donmann/sounds/233469/ · https://freesound.org/people/Pingel/sounds/3184/ | Only the low part: the road above |
 | ride-pass | One of: CAR PASSAGE, 1, 2 · Car by slow DonFX | SamuelGremaud · Donmann | https://freesound.org/people/SamuelGremaud/sounds/411841/ · https://freesound.org/people/Donmann/sounds/237337/ | Cut |
-| lift-heart, ride-bridge, dog-tail | Thump_002, Thump_004 | Brokenphono | https://freesound.org/people/Brokenphono/sounds/344153/ · /344151/ | In lift-heart the low part only, 87 beats a minute. Not a real heart |
+| lift-heart, ride-bridge | Thump_002, Thump_004 | Brokenphono | https://freesound.org/people/Brokenphono/sounds/344153/ · /344151/ | In lift-heart the low part only, 87 beats a minute. Not a real heart |
 | lift-snap | RippingCloth4 | FrogPrince79 | https://freesound.org/people/FrogPrince79/sounds/172622/ | Gets faster, then stops dead |
 | lift-snap | Cracking Knuckles | pwausc1 | https://freesound.org/people/pwausc1/sounds/118256/ | The snap |
 | lift-in, lift-out, lift-effort | Sigh1 | tgfcoder | https://freesound.org/people/tgfcoder/sounds/146769/ | The breath in, the breath out, and a shaking slice for the effort |
@@ -74,6 +83,8 @@ Thank you anyway. The rest was calculated for this site, note by note, and has n
 | lift-bar | 100 CC0 metal and wood SFX · 50 RPG sound effects | rubberduck · Kenney | https://opengameart.org/content/100-cc0-metal-and-wood-sfx · https://opengameart.org/content/50-rpg-sound-effects | A metal touch and a hand on leather |
 | lift-bar | Squeaking Metal Closet Door in Basement 1 | RutgerMuller | https://freesound.org/people/RutgerMuller/sounds/104367/ | A short slice, slowed, quiet |
 | lift-land | Human_Steps_Barefoot_Wood | LamaMakesMusic | https://freesound.org/people/LamaMakesMusic/sounds/403600/ | A barefoot jump landing, with Thump_002 under it |
-| dog-bark | Animal - Dog, Retriever (Teen) | colinpoh | https://freesound.org/people/colinpoh/sounds/146343/ | One bark, slightly slowed, with a small room around it |
-| dog-breath | Dog Breathing | dmitrydiez | https://freesound.org/people/dmitrydiez/sounds/397882/ | Cut, slightly faster |
-| dog-tail | One of: Fabric Flap · Slap 001, 002, 003 · Two Slaps 001 · thump- cloth | akennedybrewer · jamesabels · morganveilleux | https://freesound.org/people/akennedybrewer/sounds/389170/ · https://freesound.org/people/jamesabels/sounds/166973/ · /166972/ · /166971/ · /166985/ · https://freesound.org/people/morganveilleux/sounds/389999/ | The brush of the tail, quiet |
+| dog-bark-1, dog-bark-2, dog-bark-3, dog-bark-double | A grown male Labrador, barking | iccleste | https://freesound.org/people/iccleste/sounds/260773/ | Three single barks and two in a row, with a shorter pause between them |
+| dog-pant | A golden Lab retriever, panting | AGFX | https://freesound.org/people/AGFX/sounds/221496/ | Evened out and joined into a loop |
+| dog-whine | A Labrador-Doberman mix, whining | Monkey Pants | https://freesound.org/people/Monkey%20Pants/sounds/328673/ | One whine, less room noise |
+| dog-tail | A tail on a wooden floor | tallandtrue | https://freesound.org/people/tallandtrue/sounds/657779/ | One stroke, less room noise |
+| dog-land | A dog walking on a wooden floor | NistuGgner | https://freesound.org/people/NistuGgner/sounds/714186/ | One step, softened |

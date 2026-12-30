@@ -17,7 +17,7 @@ const KEYS: SoundName[] = ['code-key-1', 'code-key-2', 'code-key-3', 'code-key-4
 
 export function createSound(context: AudioContext, out: AudioNode, heard: Heard): EpisodeAudio {
   const sampler = createSampler(context, out);
-  const music = sampler.loop('code-music', 0);
+  const music = sampler.loop('code-night');
   const room = sampler.loop('code-room', 2);
   let last = -1;
   const wipe = () => {
@@ -30,7 +30,7 @@ export function createSound(context: AudioContext, out: AudioNode, heard: Heard)
   return {
     update() {
       // The music opens up when an idea stands in the city.
-      music.level(0.52 + heard.out * 0.1, 0.8);
+      music.level(0.88 + heard.out * 0.1, 0.8);
       music.tone(3800 + heard.out * heard.out * 14000);
       room.level(0.32 - heard.out * 0.1, 1.2);
       if (heard.key > 0) {

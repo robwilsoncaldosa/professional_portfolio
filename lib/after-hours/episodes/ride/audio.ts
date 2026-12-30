@@ -11,6 +11,8 @@ export interface RideSound {
   running: number;
   /** 1 in the yard, 0 once it lies behind. */
   port: number;
+  /** 1 inside the tunnel, 0 out by the water. */
+  tunnel: number;
   /** 0..1, water close by. */
   water: number;
   /** 0..1, black closing in at the end. */
@@ -28,7 +30,9 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 export function createRideAudio(context: AudioContext, out: AudioNode, read: () => RideSound): EpisodeAudio {
   const sampler = createSampler(context, out);
-  const music = sampler.loop('ride-music', 0);
+  // One theme: narrow and dark in the tunnel, and wide open from the moment he is out.
+  const inside = sampler.loop('ride-tunnel');
+  const outside = sampler.loop('ride-harbor', 0, true);
   const engine = sampler.loop('ride-engine', 0);
   const wind = sampler.loop('ride-wind');
   const sea = sampler.loop('ride-sea');
@@ -40,6 +44,8 @@ export function createRideAudio(context: AudioContext, out: AudioNode, read: () 
   let under = first.under > 0.5;
   let passes = first.passes;
   let clock = 0;
+  let wasFree = false;
+  let since = Infinity;
 
   return {
     update(frame, level) {
@@ -59,6 +65,13 @@ export function createRideAudio(context: AudioContext, out: AudioNode, read: () 
       under = s.under > 0.5;
       passes = s.passes;
 
+      // At the mouth the wide part starts on its first note, unless he was in there only for a moment.
+      since += frame.dt;
+      const free = s.tunnel < 0.5;
+      if (free && !wasFree && since > 4) outside.restart();
+      if (free !== wasFree) since = 0;
+      wasFree = free;
+
       // Parameters glide on their own; ten updates a second is plenty.
       clock += frame.dt;
       if (clock < 0.1) return;
@@ -72,7 +85,9 @@ export function createRideAudio(context: AudioContext, out: AudioNode, read: () 
       wind.level(level * near * 0.32 * Math.min(pace, 1.3) ** 1.6, 0.5);
       sea.level(level * near * s.water * 0.30, 1.0);
       port.level(level * s.port * 0.38, 0.8);
-      music.level(level * mix(0.42, 0.54, 1 - s.port) * mix(1, 0.7, s.gone), 1.2);
+      const music = level * mix(1, 0.7, s.gone);
+      inside.level(music * 0.46 * s.tunnel, s.tunnel > 0.5 ? 1.2 : 2.2);
+      outside.level(music * mix(0.46, 0.38, s.port) * (1 - s.tunnel), 0.5);
     },
     dispose: () => sampler.dispose(),
   };
