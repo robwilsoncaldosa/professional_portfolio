@@ -13,11 +13,11 @@ export type SoundName =
   | 'play-scoop-1' | 'play-scoop-2' | 'play-splash' | 'play-torch' | 'play-knock' | 'play-breath'
   | 'ride-music' | 'ride-engine' | 'ride-start' | 'ride-wind' | 'ride-sea' | 'ride-port' | 'ride-pass' | 'ride-visor' | 'ride-bridge'
   | 'lift-music' | 'lift-music-high' | 'lift-heart' | 'lift-in' | 'lift-out' | 'lift-effort' | 'lift-bar' | 'lift-land' | 'lift-done' | 'lift-room' | 'lift-snap'
-  | 'dog-bark' | 'dog-breath' | 'dog-tail';
+  | 'dog-bark-1' | 'dog-bark-2' | 'dog-bark-3' | 'dog-bark-double' | 'dog-pant' | 'dog-whine' | 'dog-land' | 'dog-tail';
 
 /** Loops that were joined end to start, in seconds. Browsers disagree by a few hundredths about how long an mp3 is, and that would trip the music. */
 const PERIOD: Partial<Record<SoundName, number>> = {
-  'show-bed': 40, 'code-music': 36, 'ride-music': 38.4, 'play-bagani': 36, 'play-trash': 32, 'lift-heart': 8.28,
+  'show-bed': 40, 'code-music': 36, 'ride-music': 38.4, 'play-bagani': 36, 'play-trash': 32, 'lift-heart': 8.28, 'dog-pant': 4.21,
 };
 
 /** What is unpacked at the moment. A minute of music takes 20 MB, so each recording goes when its last sampler does. */
@@ -43,6 +43,8 @@ export interface Loop {
   rate(value: number): void;
   /** Low-pass in Hz, for sounds behind a wall or far away. */
   tone(hz: number): void;
+  /** Where music in `PERIOD` is, in seconds, as long as nobody changes its speed. */
+  position(): number | null;
 }
 
 export interface Shot {
@@ -110,6 +112,7 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
       nodes.push(filter, gain);
       let rate = 1;
       let current: AudioBufferSourceNode[] = [];
+      let began: number | null = null;
 
       void load(name).then((buffer) => {
         if (!buffer || gone) return;
@@ -120,6 +123,8 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
           const period = PERIOD[name];
           source.loopEnd = period ? source.loopStart + period : buffer.duration - 0.06;
           current = [source];
+          // It starts in the silence before the first beat.
+          if (period) began = context.currentTime + source.loopStart;
           return;
         }
         const fade = Math.min(overlap, buffer.duration / 3);
@@ -152,6 +157,7 @@ export function createSampler(context: AudioContext, out: AudioNode): Sampler {
           for (const source of current) source.playbackRate.setTargetAtTime(value, context.currentTime, 0.08);
         },
         tone: (hz) => filter.frequency.setTargetAtTime(hz, context.currentTime, 0.1),
+        position: () => (began === null || gone ? null : Math.max(0, context.currentTime - began) % PERIOD[name]!),
       };
     },
 

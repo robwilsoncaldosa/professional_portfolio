@@ -1,5 +1,6 @@
 import {
   DepthTexture,
+  DoubleSide,
   Group,
   HalfFloatType,
   Matrix4,
@@ -17,28 +18,26 @@ import {
   Vector3,
   Vector4,
   WebGLRenderTarget,
-  type BufferGeometry,
   type IUniform,
 } from 'three';
 import type { Episode, EpisodeFactory, Frame } from '../types';
 import { FullscreenPass } from '../fullscreen';
 import { MEET } from '../meet';
 import { createEndingSound } from './ending/audio';
-import { Dog, REST, type Pose } from './ending/dog';
-import { letterFacets } from './ending/letter';
 import { Mood } from './ending/mood';
-import { EYE_FRAGMENT, EYE_VERTEX, FACET_FRAGMENT, FACET_VERTEX, FINISH, FLOOR_FRAGMENT } from './ending/shaders';
+import { Retriever } from './ending/retriever';
+import { COAT_FRAGMENT, COAT_VERTEX, EYE_FRAGMENT, FINISH, FLOOR_FRAGMENT, FUR_FRAGMENT, FUR_VERTEX, LETTER_FRAGMENT, SKIN_DEPTH_VERTEX, SKIN_FRAGMENT, SKIN_VERTEX, STIFF_VERTEX } from './ending/shaders';
 import { COVER_VERTEX, PLAIN_DEPTH_FRAGMENT, PLAIN_DEPTH_VERTEX, paperMaterial } from './opening/shaders';
 import { rehearse } from './opening/rehearse';
 
 // The end: two eyes in the dark, somebody finds the switch, and there he sits.
-// Folded paper under one lamp, like the opening.
+// A golden retriever under one lamp, on the paper of the opening.
 
 const FOV = 24;
 const HALF = Math.tan((FOV * Math.PI) / 360);
 const SHADOWS = 1;
 /** He sits turned toward the words. */
-const TURN = 0.44;
+const TURN = 0.34;
 const LAMP = new Vector3(-0.46, 1, 0.50).normalize();
 const POOL = { x: 0.02, z: 0.02, radius: 1.34 };
 /** When the lamp goes on, in `enter`. */
@@ -81,40 +80,33 @@ export const createEndingEpisode: EpisodeFactory = ({ renderer, quality, reduced
     uTexel: { value: 1 / size },
     uOn: { value: 0 },
     uCircle: { value: new Vector4(POOL.x, POOL.z, POOL.radius, 0) },
-    uGaze: { value: new Vector2() },
     uLid: { value: 0 },
-    uSmile: { value: 0 },
+    tCoat: { value: null },
   };
   const material = (vertexShader: string, fragmentShader: string) =>
     paperMaterial(vertexShader, fragmentShader, shared, high ? 14 : 8);
   const materials = {
-    paper: material(FACET_VERTEX, FACET_FRAGMENT),
-    eye: material(EYE_VERTEX, EYE_FRAGMENT),
+    coat: material(COAT_VERTEX, COAT_FRAGMENT),
+    fur: material(FUR_VERTEX, FUR_FRAGMENT),
+    skin: material(SKIN_VERTEX, SKIN_FRAGMENT),
+    eye: material(STIFF_VERTEX, EYE_FRAGMENT),
+    paper: material(STIFF_VERTEX, LETTER_FRAGMENT),
     floor: material(COVER_VERTEX, FLOOR_FRAGMENT),
-    shade: material(PLAIN_DEPTH_VERTEX, PLAIN_DEPTH_FRAGMENT),
+    shade: material(SKIN_DEPTH_VERTEX, PLAIN_DEPTH_FRAGMENT),
+    shadeStiff: material(PLAIN_DEPTH_VERTEX, PLAIN_DEPTH_FRAGMENT),
   };
-  const put = (parent: Group, geometry: BufferGeometry, eye = false) => {
-    const seen = new Mesh(geometry, eye ? materials.eye : materials.paper);
-    const thrown = new Mesh(geometry, materials.shade);
-    thrown.layers.set(SHADOWS);
-    seen.add(thrown);
-    parent.add(seen);
-    return seen;
-  };
-
-  const dog = new Dog(put);
-  stand.add(dog.root);
+  const layers = high ? 14 : 8;
+  materials.fur.defines.LAYERS = layers;
+  materials.fur.transparent = true;
+  materials.fur.depthWrite = false;
+  materials.paper.side = DoubleSide;
+  if (high) materials.coat.defines.FINE = '';
+  let dog!: Retriever; // he is there once `load` is through
   const floor = new Mesh(new PlaneGeometry(40, 24).rotateX(-Math.PI / 2), materials.floor);
   scene.add(floor);
 
-  const paper = letterFacets();
-  const letter = new Group();
-  put(letter, paper.geometry);
-  scene.add(letter);
-  const onFloor = { at: new Vector3(0.66, 0.03, 0.88), turn: new Quaternion().setFromEuler(new Euler(-Math.PI / 2, 0, -0.42, 'YXZ')) };
+  const onFloor = { at: new Vector3(0.50, 0.025, 0.86), turn: new Quaternion().setFromEuler(new Euler(-Math.PI / 2, 0, -0.42, 'YXZ')) };
   const inMouth = { at: new Vector3(), turn: new Quaternion() };
-  const grip = new Vector3(0, -0.235, 0.55);
-  const hang = new Quaternion().setFromEuler(new Euler(0.10, 0, 0.05));
 
   const finish = new FullscreenPass(FINISH, {
     tScene: { value: target.texture },
@@ -165,13 +157,14 @@ export const createEndingEpisode: EpisodeFactory = ({ renderer, quality, reduced
     camera.updateMatrixWorld();
   };
 
-  const seat: Pose = { ...REST };
   /** His body is turned, his face is not. */
   const sit = (pitch: number) => {
-    Object.assign(seat, mood.pose);
-    seat.yaw -= TURN;
-    seat.pitch += pitch;
-    dog.apply(seat);
+    const { yaw, pitch: nod } = mood.pose;
+    mood.pose.yaw = yaw - TURN;
+    mood.pose.pitch = nod + pitch;
+    dog.apply(mood.pose);
+    mood.pose.yaw = yaw;
+    mood.pose.pitch = nod;
     stand.updateMatrixWorld(true);
     dog.eye(0, eyes[0]);
     dog.eye(1, eyes[1]);
@@ -198,16 +191,14 @@ export const createEndingEpisode: EpisodeFactory = ({ renderer, quality, reduced
     film(enter, progress);
 
     const hold = mood.letter;
-    dog.head.localToWorld(inMouth.at.copy(grip));
-    dog.head.getWorldQuaternion(inMouth.turn).multiply(hang);
-    letter.position.lerpVectors(onFloor.at, inMouth.at, hold);
-    letter.position.y += hold * (1 - hold) * 0.45;
-    letter.quaternion.slerpQuaternions(onFloor.turn, inMouth.turn, hold);
+    dog.grip.getWorldPosition(inMouth.at);
+    dog.grip.getWorldQuaternion(inMouth.turn);
+    dog.letter.position.lerpVectors(onFloor.at, inMouth.at, hold);
+    dog.letter.position.y += hold * (1 - hold) * 0.35;
+    dog.letter.quaternion.slerpQuaternions(onFloor.turn, inMouth.turn, hold);
 
     shared.uOn.value = on * flash;
-    (shared.uGaze.value as Vector2).set(mood.gaze.x, mood.gaze.y);
     shared.uLid.value = mood.lid;
-    shared.uSmile.value = mood.smile;
 
     const { uniforms } = finish;
     const a = project(eyes[0]);
@@ -247,6 +238,11 @@ export const createEndingEpisode: EpisodeFactory = ({ renderer, quality, reduced
 
   return {
     async load() {
+      dog = await Retriever.load({ ...materials, layers }, SHADOWS);
+      dog.coat.anisotropy = high ? 8 : 2;
+      shared.tCoat.value = dog.coat;
+      stand.add(dog.root);
+      scene.add(dog.letter);
       await rehearse(renderer, [...Object.values(materials), finish.material], draw);
     },
 
@@ -282,11 +278,10 @@ export const createEndingEpisode: EpisodeFactory = ({ renderer, quality, reduced
       };
     },
 
-    readout: () => ({ dog: mood.letter > 0.5 ? 'has mail' : mood.smile > 0.5 ? 'happy' : 'waiting' }),
+    readout: () => ({ dog: mood.letter > 0.5 ? 'has mail' : mood.glad > 0.5 ? 'happy' : 'waiting' }),
 
     dispose() {
       dog.dispose();
-      paper.geometry.dispose();
       floor.geometry.dispose();
       Object.values(materials).forEach((entry) => entry.dispose());
       shadow.depthTexture?.dispose();
