@@ -27,6 +27,8 @@ export interface Piece {
   /** 0 it leaves first, 1 last. By default the lowest one goes first. */
   order?: number;
   art?: Art;
+  /** A key of a screen: the middle of its face there, and whether it shows the next scene. */
+  tile?: { u: number; v: number; on: boolean };
 }
 
 /** A part with curves. It rises out of the keys like the blocks do. */
@@ -51,6 +53,10 @@ export interface Toy {
   lamp?: Object3D;
   /** How far a page is finished, from its top, or a drawing from its first line. */
   done?: number;
+  /** How far the next scene has come on, on the screen it has. */
+  over?: number;
+  /** Where that screen is and how large, once the next scene is on. */
+  door?(tall: boolean): { y: number; z: number; wide: number; high: number };
   /** What the keys around it do. `x` and `z` count from the middle of the toy, `t` in seconds. */
   ground(x: number, z: number, t: number, out: Ground): void;
   /** `wave` sends a ripple through the city from where the toy stands; `tall` is a phone, where things stand closer together. */

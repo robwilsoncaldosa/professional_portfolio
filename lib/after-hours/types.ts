@@ -43,6 +43,11 @@ export interface Frame {
   leave: number;
   /** The next episode's live picture (display-encoded) while this one flies into it, otherwise null. */
   next: Texture | null;
+  /**
+   * How many frames wide and high the picture of `next` is, drawn around the same middle. More than 1 only while
+   * it plays on a screen of another shape in the scene before.
+   */
+  spread: readonly [number, number];
   pointer: Pointer;
   /** Drawing-buffer pixels. */
   width: number;
@@ -67,6 +72,8 @@ export interface Episode {
    * `FullscreenPass` helper with `linearToSRGB` for the last pass.
    */
   render(target: WebGLRenderTarget | null): void;
+  /** What `frame.spread` has to be for the next picture this episode shows. */
+  readonly spread?: readonly [number, number];
   /** Press and release on empty canvas. Coordinates are in `frame.pointer`. */
   press?(frame: Frame): void;
   release?(frame: Frame): void;

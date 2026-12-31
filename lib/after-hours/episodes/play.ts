@@ -22,7 +22,7 @@ interface Slot {
 }
 
 /** The change takes this much scroll on each side of a boundary. */
-const EDGE = 0.03;
+const EDGE = 0.042;
 
 export const createPlayEpisode: EpisodeFactory = ({ renderer, quality, reducedMotion }) => {
   const slots: Slot[] = [
@@ -47,7 +47,7 @@ export const createPlayEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     if (!slot) return undefined;
     slot.loading ??= slot.create(context).then(async (chapter) => {
       chapter.resize(64, 40);
-      const first: Frame = { time: 0, dt: 1 / 60, progress: 0, velocity: 0, enter: 0, leave: 0, next: null, pointer: { x: 0, y: 0, down: false }, width: 64, height: 40, aspect: 1.6 };
+      const first: Frame = { time: 0, dt: 1 / 60, progress: 0, velocity: 0, enter: 0, leave: 0, next: null, spread: [1, 1], pointer: { x: 0, y: 0, down: false }, width: 64, height: 40, aspect: 1.6 };
       await rehearse(renderer, chapter.shaders, (target) => {
         chapter.update(first, 0);
         chapter.render(target);

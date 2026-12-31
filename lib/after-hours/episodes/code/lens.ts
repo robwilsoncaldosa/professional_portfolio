@@ -1,4 +1,4 @@
-import { HalfFloatType, LinearFilter, Mesh, NoColorSpace, PlaneGeometry, Scene, WebGLRenderTarget, Vector2, Vector3, type Texture, type WebGLRenderer } from 'three';
+import { HalfFloatType, LinearFilter, Mesh, NoColorSpace, PlaneGeometry, Scene, WebGLRenderTarget, Vector2, Vector3, type WebGLRenderer } from 'three';
 import { FullscreenPass } from '../../fullscreen';
 import { COLOR, NOISE } from '../../glsl';
 
@@ -97,14 +97,12 @@ uniform sampler2D tSoft;
 uniform sampler2D tBloomA;
 uniform sampler2D tBloomB;
 uniform sampler2D tBloomC;
-uniform sampler2D tNext;
 uniform vec3 uFocus;
 uniform vec2 uResolution;
 uniform float uBloom;
 uniform float uFilm;   // vignette and grain, 0 on the shared frames
 uniform float uCalm;   // darkens the place of the words
 uniform vec4 uWords;   // where that is: half size, then middle
-uniform float uArrived;
 uniform float uTime;
 ${COLOR}${NOISE}
 vec3 wide(sampler2D t, vec2 texel) {
@@ -127,7 +125,6 @@ void main() {
   color = linearToSRGB(acesFilm(color));
   float grain = hash21(gl_FragCoord.xy + fract(uTime * 7.13) * 91.0) + hash21(gl_FragCoord.xy * 1.37 + fract(uTime * 3.7) * 53.0) - 1.0;
   color += grain * 0.026 * uFilm * (1.0 - 0.6 * luma(color));
-  if (uArrived > 0.0) color = mix(color, texture(tNext, vUv).rgb, uArrived);
   outColor = vec4(color, 1.0);
 }
 `;
@@ -135,14 +132,17 @@ void main() {
 const target = (depth: boolean, samples = 0) =>
   new WebGLRenderTarget(2, 2, { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, colorSpace: NoColorSpace, depthBuffer: depth, samples });
 
+/** How much of every light spills over. */
+const BLOOM = 0.13;
+
 export interface Look {
   /** Distance that is sharp, and how fast everything else is not. */
   focus: number;
   blur: number;
   film: number;
   calm: number;
-  next: Texture | null;
-  arrived: number;
+  /** 0 when the picture on a screen has to arrive just as it is. */
+  bloom: number;
   time: number;
 }
 
@@ -164,14 +164,12 @@ export class Lens {
     tBloomA: { value: this.bloom[0].texture },
     tBloomB: { value: this.bloom[1].texture },
     tBloomC: { value: this.bloom[2].texture },
-    tNext: { value: null },
     uFocus: { value: this.strength },
     uResolution: { value: [1, 1] },
-    uBloom: { value: 0.13 },
+    uBloom: { value: BLOOM },
     uFilm: { value: 1 },
     uCalm: { value: 0 },
     uWords: { value: [0.4, 0.45, 0.16, 0.76] },
-    uArrived: { value: 0 },
     uTime: { value: 0 },
   });
   /** All passes in one scene, only so that their shaders can be compiled ahead of time. */
@@ -202,7 +200,7 @@ export class Lens {
     pass.render(renderer, into);
   }
 
-  render(renderer: WebGLRenderer, to: WebGLRenderTarget | null, { focus, blur, film, calm, next, arrived, time }: Look) {
+  render(renderer: WebGLRenderer, to: WebGLRenderTarget | null, { focus, blur, film, calm, bloom: glow, time }: Look) {
     const { half, bloom } = this;
     // Radii are in half-size pixels, so the picture looks the same at every resolution.
     const largest = this.height * 0.017;
@@ -217,8 +215,7 @@ export class Lens {
     const { uniforms } = this.finish;
     uniforms.uFilm.value = film;
     uniforms.uCalm.value = calm;
-    uniforms.tNext.value = next;
-    uniforms.uArrived.value = next ? arrived : 0;
+    uniforms.uBloom.value = BLOOM * glow;
     uniforms.uTime.value = time;
     this.finish.render(renderer, to);
   }

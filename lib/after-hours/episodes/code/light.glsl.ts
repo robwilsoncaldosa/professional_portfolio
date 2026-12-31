@@ -147,6 +147,7 @@ out vec4 vPrint;
 out vec4 vArt;    // where in the picture, how far down its page, whether there is one
 flat out vec2 vHalf;
 uniform vec2 uArtScale;
+uniform vec2 uPlayScale;
 
 vec3 turn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 
@@ -180,7 +181,7 @@ void main() {
     // The middle of its face in the picture comes as one number, twelve bits each way.
     float both = -iPrint.x - 10.0, u = floor(both / 4096.0);
     vec2 uv = vec2(u, both - u * 4096.0) / 4095.0 + edge / iPrint.w * uArtScale;
-    vArt = vec4(uv, uv.y * iPrint.y, 1.0);
+    vArt = iPrint.y < -0.5 ? vec4(vec2(u, both - u * 4096.0) / 4095.0 + edge / iPrint.w * uPlayScale, 0.0, 2.0) : vec4(uv, uv.y * iPrint.y, 1.0);
     vPrint = vec4(-1.0, 0.0, 0.0, 0.0);
   }
   ${height
@@ -208,6 +209,9 @@ uniform float uPaper;     // 1 while the white key is the lit paper of the share
 uniform sampler2D tArt;   // the website
 uniform float uDone;      // how much of it is finished, from the top
 uniform float uDots;      // size of the two dots: half a screen height in units
+uniform sampler2D tPlay;  // the next scene, live, on the keys of the console's screen
+uniform vec4 uPlay;       // how a place on that screen becomes one in the picture: right, then up
+uniform float uSharp;     // the lens is told that the screen is this close, so that all of it is in focus
 in vec3 vWorld;
 in vec3 vNormal;
 in vec4 vFace;
@@ -235,6 +239,12 @@ vec3 lit(vec3 plan, vec2 ax, vec2 ay) {
 void main() {
   float far = length(uEye - vWorld);
   vec2 ax = dFdx(vArt.xy), ay = dFdy(vArt.xy);
+  if (vArt.w > 1.5) {
+    mat2 m = mat2(uPlay.xz, uPlay.yw);
+    vec3 live = untone(sRGBToLinear(textureGrad(tPlay, clamp(0.5 + m * (vArt.xy - 0.5), 0.0, 1.0), m * ax, m * ay).rgb));
+    outColor = vec4(live * mix(0.3, 1.0, smoothstep(0.55, 0.9, vFace.z)), uSharp);
+    return;
+  }
   if (vArt.w > 0.5) {
     vec3 page = lit(vInk.rgb, ax, ay);
     outColor = vec4(mix(page, haze(page, vWorld, far), 0.45), far); // it shines, so the dust hides less of it
@@ -437,11 +447,8 @@ precision highp float;
 ${COLOR}${UNTONE}
 uniform sampler2D tPage;
 uniform sampler2D tGuest;  // what the visitor types on their own keyboard
-uniform sampler2D tNext;
 uniform vec4 uCaret;       // column, row, brightness, row of the visitor's line
 uniform vec2 uGrid;
-uniform float uSwap;
-uniform vec2 uFit;
 uniform vec3 uGlow;
 uniform vec3 uEye;
 uniform float uSharp;     // the lens is told that the page is this close, so that it can be read
@@ -460,12 +467,6 @@ void main() {
   vec3 color = mix(paper, vec3(0.004), ink);
   vec2 c = (cell - uCaret.xy - vec2(0.42, 0.5)) / vec2(0.30, 0.42);
   color = mix(color, vec3(1.6, 0.014, 0.045), step(max(abs(c.x), abs(c.y)), 1.0) * uCaret.z);
-  if (uSwap > 0.0) {
-    vec2 uv = 0.5 + q * uFit;
-    vec2 out_ = step(vec2(1.0), abs(uv - 0.5) * 2.0);
-    vec3 next = untone(sRGBToLinear(texture(tNext, clamp(uv, 0.0, 1.0)).rgb)) * (1.0 - max(out_.x, out_.y));
-    color = mix(color, next, uSwap);
-  }
   outColor = vec4(color, uSharp);
 }
 `;

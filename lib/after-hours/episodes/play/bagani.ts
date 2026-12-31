@@ -1,4 +1,4 @@
-import { GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, BufferAttribute, Camera, CustomBlending, DynamicDrawUsage, Mesh, OneFactor, OneMinusSrcAlphaFactor, RawShaderMaterial, Scene, Sphere, Vector4, type Texture, type WebGLRenderTarget } from 'three';
+import { GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, BufferAttribute, Camera, CustomBlending, DynamicDrawUsage, Mesh, OneFactor, OneMinusSrcAlphaFactor, RawShaderMaterial, Scene, Sphere, Vector3, Vector4, type Texture, type WebGLRenderTarget } from 'three';
 import type { Frame } from '../../types';
 import { FullscreenPass } from '../../fullscreen';
 import { NOISE } from '../../glsl';
@@ -28,12 +28,14 @@ uniform float uTime;
 uniform float uTall;   // 1 on phones
 uniform float uPress;
 uniform vec2 uPressAt;
+uniform vec3 uFrame;   // how many frames wide and high the picture is, and how far it has become the scene with words on it
 ${NOISE}
 ${CLOUD}
 vec3 paint(vec2 p) { return texture(tPainting, clamp(p / vec2(${PAINTING.width}.0, ${PAINTING.height}.0), 0.001, 0.999)).rgb; }
 
 void main() {
   vec2 p = vec2(uView.x + vUv.x * uView.z, uView.y + (1.0 - vUv.y) * uView.w);
+  p.y = min(p.y, 2.0 * ${PAINTING.height}.0 - p.y); // below its lower edge the sand goes on
   vec2 q = p;
   vec3 raw = paint(p);
   // Water is where blue beats red. Rocks, sand and leaves stay still.
@@ -47,15 +49,17 @@ void main() {
   q.x += leaf * sin(uTime * 1.3 + p.x * 0.012) * 2.6 * (1.0 - smoothstep(10.0, 150.0, p.y));
   vec3 color = paint(q);
 
-  if (p.y < 6.0) {
+  if (p.y < 0.0) {
     // Phones see more sky than the painter painted.
     vec3 top = vec3(0.40, 0.52, 0.75);
     float up = clamp(-p.y / 420.0, 0.0, 1.0);
     vec3 sky = mix(top, vec3(0.10, 0.20, 0.42), pow(up, 0.6));
     float cloud = smoothstep(0.52, 0.78, fbm(vec2(p.x * 0.0042 + uTime * 0.004, p.y * 0.012))) * (1.0 - up);
-    // The painted sky goes on as its own reflection for a bit, so there is no seam.
-    vec3 painted = p.y < 0.0 ? paint(vec2(q.x, min(-p.y, 90.0))) : color;
-    color = mix(sky + cloud * vec3(0.30, 0.18, 0.15), painted, smoothstep(-88.0, -4.0, p.y));
+    // The painted sky goes on as its own reflection and runs out softly, but over the palms only its topmost rows.
+    float palms = smoothstep(1330.0, 1380.0, q.x);
+    vec2 mirror = vec2(q.x / ${PAINTING.width}.0, min(-p.y, mix(90.0, 9.0, palms)) / ${PAINTING.height}.0);
+    vec3 painted = textureLod(tPainting, mirror, palms * clamp(-p.y / 9.0, 0.0, 4.0)).rgb;
+    color = mix(sky + cloud * vec3(0.30, 0.18, 0.15), painted, smoothstep(mix(-110.0, -24.0, smoothstep(1860.0, 1910.0, q.x)), -2.0, p.y)); // the tallest ones are cut off there
   }
 
   // Light sliding over the ripples, strongest where the sand shows through.
@@ -69,7 +73,7 @@ void main() {
   float ring = uPress < 1.0 ? exp(-pow((d - uPress * 190.0) / 9.0, 2.0)) * (1.0 - uPress) : 0.0;
   color += ring * vec3(0.55, 0.52, 0.40);
 
-  outColor = vec4(cloud(color, 1.0, vec2(vUv.x, 1.0 - vUv.y), uTall, 0.88), 1.0);
+  outColor = vec4(cloud(color, 1.0, (vec2(vUv.x, 1.0 - vUv.y) - 0.5) * uFrame.xy + 0.5, uTall, 0.88 * uFrame.z), 1.0);
 }
 `;
 
@@ -109,6 +113,7 @@ uniform vec2 uAtlas;
 uniform float uTime;
 uniform float uTall;
 in vec2 vScreen;
+uniform vec3 uFrame;
 out vec4 outColor;
 ${NOISE}
 ${CLOUD}
@@ -175,7 +180,7 @@ void main() {
     c = vec4(mix(vec3(0.12, 0.07, 0.05), mix(vec3(0.25, 0.16, 0.12), on, step(p.x, 0.03 + 0.94 * vLook.z)), frame), 1.0) * k;
   }
   if (c.a < 0.004) discard;
-  outColor = vec4(cloud(c.rgb, c.a, vScreen, uTall, 0.88), c.a);
+  outColor = vec4(cloud(c.rgb, c.a, (vScreen - 0.5) * uFrame.xy + 0.5, uTall, 0.88 * uFrame.z), c.a);
 }
 `;
 
@@ -197,6 +202,7 @@ export async function createBagani({ renderer, reducedMotion, cue }: ChapterCont
 
 class Bagani implements Chapter {
   private readonly view = new Vector4(0, 0, 1, 1);
+  private readonly frame = { value: new Vector3(1, 1, 1) };
   private readonly field: FullscreenPass;
   private readonly scene = new Scene();
   private readonly camera = new Camera();
@@ -228,7 +234,7 @@ class Bagani implements Chapter {
     private readonly renderer: ChapterContext['renderer']
   ) {
     this.field = new FullscreenPass(FIELD, {
-      tPainting: { value: painting }, uView: { value: this.view }, uTime: { value: 0 }, uTall: { value: 0 }, uPress: { value: 1 }, uPressAt: { value: [0, 0] },
+      tPainting: { value: painting }, uView: { value: this.view }, uTime: { value: 0 }, uTall: { value: 0 }, uPress: { value: 1 }, uPressAt: { value: [0, 0] }, uFrame: this.frame,
     });
     this.geometry.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
     this.geometry.setIndex([0, 1, 2, 0, 2, 3]);
@@ -239,7 +245,7 @@ class Bagani implements Chapter {
     this.material = new RawShaderMaterial({
       glslVersion: GLSL3, vertexShader: VERTEX, fragmentShader: FRAGMENT, depthTest: false, depthWrite: false, transparent: true, side: 2,
       blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
-      uniforms: { tFighters: { value: fighters }, uAtlas: { value: atlas.size }, uView: { value: this.view }, uTime: { value: 0 }, uTall: { value: 0 } },
+      uniforms: { tFighters: { value: fighters }, uAtlas: { value: atlas.size }, uView: { value: this.view }, uTime: { value: 0 }, uTall: { value: 0 }, uFrame: this.frame },
     });
     const mesh = new Mesh(this.geometry, this.material);
     mesh.frustumCulled = false;
@@ -276,17 +282,25 @@ class Bagani implements Chapter {
   update(frame: Frame, at: number) {
     const { view, battle } = this;
     this.time += frame.dt;
+    // It comes out of a screen in the scene before, still rolling, and comes to rest.
+    const near = 1 + 0.07 * (1 - frame.enter) ** 3;
     if (this.tall) {
       // The painting fills the lower part; the sky above it is made up in the shader.
-      view.w = PAINTING.height / 0.6;
+      view.w = (PAINTING.height / 0.6) * near;
       view.y = PAINTING.height - view.w * 0.965;
     } else {
-      view.w = Math.min(PAINTING.height, (PAINTING.width - 60) / this.aspect);
+      view.w = Math.min(PAINTING.height, (PAINTING.width - 60) / this.aspect) * near;
       view.y = PAINTING.height - view.w;
     }
     view.z = view.w * this.aspect;
     const pan = (clamp(at) - 0.5) * (this.tall ? 60 : 130) + frame.pointer.x * 10;
     view.x = clamp(LINE - view.z * (this.tall ? 0.56 : 0.63) + pan, 0, PAINTING.width - view.z);
+    const [wide, high] = frame.spread;
+    view.x -= (view.z * (wide - 1)) / 2;
+    view.y -= (view.w * (high - 1)) / 2;
+    view.z *= wide;
+    view.w *= high;
+    this.frame.value.set(wide, high, smooth(0.05, 0.9, frame.enter));
 
     const pointed = (view.y + (0.5 - frame.pointer.y / 2) * view.w - this.rowY(0) + 48) / (this.rowY(1) - this.rowY(0));
     const over = pointed > -0.7;

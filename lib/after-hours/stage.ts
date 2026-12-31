@@ -1,4 +1,4 @@
-import { LinearFilter, NoColorSpace, Texture, WebGLRenderTarget, WebGLRenderer } from 'three';
+import { LinearFilter, LinearMipmapLinearFilter, NoColorSpace, Texture, WebGLRenderTarget, WebGLRenderer } from 'three';
 import type { Glyph } from '@/lib/symbol-morph';
 import type { Episode, EpisodeAudio, EpisodeFactory, Frame, Quality } from './types';
 import { FullscreenPass } from './fullscreen';
@@ -43,6 +43,11 @@ void main() {
 
 /** How close to the cut the shared frame takes over from the scenes. */
 const NEAR = 0.1;
+/** A screen shows the next scene's own picture, so the exact frame is needed for hardly a moment. */
+const NEAR_SCREEN = 0.03;
+/** From here on in a scene, the next one already plays on the screen in it. Small at first, so half the size is enough. */
+const PREVIEW = { from: 0.8, until: 0.25 };
+const WHOLE: readonly [number, number] = [1, 1];
 /** Milliseconds of paper, then ink, when the visitor jumps to a scene. */
 const CARD = { paper: 150, ink: 340 };
 
@@ -84,10 +89,12 @@ export class Stage {
   private readonly composite: FullscreenPass;
   /** The picture of the scene that is on, and of the next one while this one flies into it. */
   private readonly targets: [WebGLRenderTarget, WebGLRenderTarget];
+  /** The next scene while it is still small. */
+  private readonly preview: WebGLRenderTarget;
   private readonly blank = new Texture();
   private readonly quality: Quality;
   private readonly frame: Frame = {
-    time: 0, dt: 0, progress: 0, velocity: 0, enter: 1, leave: 0, next: null,
+    time: 0, dt: 0, progress: 0, velocity: 0, enter: 1, leave: 0, next: null, spread: WHOLE,
     pointer: { x: 0, y: 0, down: false }, width: 1, height: 1, aspect: 1,
   };
   private readonly aim = { x: 0, y: 0, down: false };
@@ -128,6 +135,9 @@ export class Stage {
     this.ahead = options.ahead.flatMap((id) => this.slots.filter((slot) => slot.id === id));
     const target = () => new WebGLRenderTarget(1, 1, { minFilter: LinearFilter, magFilter: LinearFilter, colorSpace: NoColorSpace });
     this.targets = [target(), target()];
+    this.preview = target();
+    this.preview.texture.generateMipmaps = true;
+    this.preview.texture.minFilter = LinearMipmapLinearFilter;
     this.composite = new FullscreenPass(COMPOSITE, {
       tMain: { value: this.targets[0].texture },
       tNext: { value: this.targets[1].texture },
@@ -214,6 +224,7 @@ export class Stage {
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(width, height, false);
     this.targets.forEach((target) => target.setSize(width, height));
+    this.preview.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
     this.composite.uniforms.uAspect.value = width / height;
     this.slots.forEach(({ episode }) => episode?.resize(width, height));
   }
@@ -381,24 +392,32 @@ export class Stage {
       const gone = i < main ? 1 : i === main && cut < 0.5 ? cut * 2 : 0;
       this.style(slot, progress, gone);
       slot.progress = progress;
-      if (slot.audio && this.sound) {
-        slot.audio.gain.gain.setTargetAtTime(i === main ? 1 : 0, this.sound.context.currentTime, 0.11);
-      }
     });
 
-    // The scene that is flown into has to be there before the cut.
-    const next = meeting === 'screen' && cut < 0.5 && !still ? slots[index] : undefined;
-    frame.next = null;
-    if (next) {
-      if (next.episode) {
-        Object.assign(frame, { progress: 0, enter: 0, leave: 0 });
-        next.episode.update(frame);
+    // A scene that is flown into plays before the cut, on a screen in the scene before.
+    const slot = slots[main];
+    const leaving = meeting !== undefined && cut < 0.5;
+    const ahead = !still && slots[main + 1]?.meeting === 'screen' && slot.progress > PREVIEW.from ? slots[main + 1] : undefined;
+    const shown = ahead?.episode;
+    // It can be heard as well, from far away at first.
+    const close = leaving ? cut * 2 : 0;
+    const heard = shown ? (0.25 * (slot.progress - PREVIEW.from)) / (1 - PREVIEW.from) + 0.45 * close : 0;
+    if (this.sound) {
+      for (const each of slots) {
+        each.audio?.gain.gain.setTargetAtTime(each === slot ? 1 - (shown ? 0.6 * close : 0) : each === ahead ? heard : 0, this.sound.context.currentTime, 0.11);
       }
-      this.draw(next, this.targets[1]);
-      frame.next = this.targets[1].texture;
+    }
+    frame.next = null;
+    frame.spread = WHOLE;
+    if (shown) {
+      const into = leaving && cut * 2 > PREVIEW.until ? this.targets[1] : this.preview;
+      Object.assign(frame, { progress: 0, enter: 0, leave: 0, spread: slot.episode?.spread ?? WHOLE });
+      shown.update(frame);
+      ahead?.audio?.voice.update(frame, heard);
+      shown.render(into);
+      frame.next = into.texture;
     }
 
-    const slot = slots[main];
     frame.progress = slot.progress;
     frame.enter = still || cut < 0.5 ? 1 : Math.min(1, cut * 2 - 1);
     frame.leave = still || cut >= 0.5 ? 0 : cut * 2;
@@ -420,8 +439,9 @@ export class Stage {
     this.hear(meeting, index, cut);
 
     const { uniforms } = this.composite;
-    const near = Math.max(1 - (1 - frame.leave) / NEAR, 1 - frame.enter / NEAR);
-    uniforms.uNear.value = still || !meeting || (meeting === 'screen' && !next) ? 0 : Math.min(1, Math.max(0, near));
+    const reach = meeting === 'screen' ? NEAR_SCREEN : NEAR;
+    const near = Math.max(1 - (1 - frame.leave) / reach, 1 - frame.enter / reach);
+    uniforms.uNear.value = still || !meeting || (meeting === 'screen' && !(shown && leaving)) ? 0 : Math.min(1, Math.max(0, near));
     uniforms.uMeet.value = meeting ? meetingNumber(meeting) : 0;
     uniforms.uKick.value = meeting === 'screen' ? 0 : this.kick;
     this.title(slot, now);
@@ -492,7 +512,7 @@ export class Stage {
       slot.field?.dispose();
     });
     this.sound?.cuts.dispose();
-    this.targets.forEach((target) => target.dispose());
+    [...this.targets, this.preview].forEach((target) => target.dispose());
     this.blank.dispose();
     this.composite.dispose();
     this.renderer.dispose();

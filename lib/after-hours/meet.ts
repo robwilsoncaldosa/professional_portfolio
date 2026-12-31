@@ -10,7 +10,7 @@
 export type Meeting =
   /** Opening to Code: the two dots of a clock, black on lit paper. In Code they are printed on a white key. */
   | 'dots'
-  /** Code to Play: the monitor fills the frame. The leaving scene shows `frame.next` on it, edge to edge at the end. */
+  /** Code to Play: a screen fills the frame. The leaving scene shows `frame.next` on it for a while, edge to edge at the end. */
   | 'screen'
   /** Play to Ride: a flashlight's circle in the dark becomes the headlight. */
   | 'light'

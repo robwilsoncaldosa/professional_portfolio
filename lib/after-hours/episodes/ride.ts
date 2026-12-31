@@ -279,7 +279,7 @@ export const createRideEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   }
 
   /** The first picture: parked on the shoulder, the lamp not yet found. */
-  const START: Frame = { time: 0, dt: 0, progress: 0, velocity: 0, enter: 0, leave: 0, next: null, pointer: { x: 0, y: 0, down: false }, width: 16, height: 10, aspect: 1.6 };
+  const START: Frame = { time: 0, dt: 0, progress: 0, velocity: 0, enter: 0, leave: 0, next: null, spread: [1, 1], pointer: { x: 0, y: 0, down: false }, width: 16, height: 10, aspect: 1.6 };
 
   let gone = false;
   /** Remembers what has to be thrown away; if the page has moved on already, that is now. */

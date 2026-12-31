@@ -6,7 +6,7 @@ import {
 import { now } from '../now';
 import type { Episode, EpisodeFactory, Frame } from '../types';
 import { Blocks, put4 } from './code/blocks';
-import { aim, viewAt, type View } from './code/camera';
+import { aim, lastHalf, viewAt, type Door, type View } from './code/camera';
 import { createKeys, type Ground, type Hand, type Shape } from './code/keys';
 import { Lens, type Look } from './code/lens';
 import {
@@ -18,6 +18,7 @@ import { CAP, HERO, MAP, SCREEN, clamp, hash, layCity, legendFor, mix, ramp, scr
 import { Rob } from './code/rob';
 import { printPages, type Sheets } from './code/sheets';
 import { createSound, type Heard } from './code/sound';
+import { SCREEN_SIZE } from './code/game';
 import type { Toy } from './code/toy';
 import { buildToys } from './code/toys';
 import { Traffic } from './code/traffic';
@@ -25,7 +26,8 @@ import { SITE } from './code/website';
 
 // Rob's keyboard at night, so large that it is a city. The monitor is its moon,
 // the light of what he types is its traffic, and when he presses Enter the keys
-// push up and become the thing he had in mind.
+// push up and become the thing he had in mind. The last one is a console, and
+// the next scene already plays on it when the camera flies into its screen.
 
 /** Seconds between two strokes: a quarter of a beat of the music. */
 const STROKE = 0.15;
@@ -38,6 +40,10 @@ const IDEAS = [
   { from: 0.505, to: 0.7, x: 0.2, tallX: 0.25, z: -10, snippet: 'study', still: 8.6 },
   { from: 0.725, to: 1.01, x: 0.45, tallX: 0.3, z: -14.8, snippet: 'game', still: 3.4 },
 ] as const;
+/** The idea with a screen, and the part of the scroll in which the next scene comes on there. */
+const CONSOLE = 2, ON = { from: 0.84, to: 0.96 };
+/** What is left of the monitor's light then. */
+const DUSK = 0.035;
 /** Units from the camera within which a cap is modelled with all its curves. */
 const ROUND = 8.5;
 /** Seconds an idea stays after a press, and how long it takes to rise and to fall. */
@@ -63,6 +69,9 @@ interface Idea {
 
 /** How much stronger the monitor lights the city than it looks. */
 const POWER = 11;
+
+/** What the monitor looks like. */
+const GLOW = [0.8, 0.98, 1.2] as const;
 
 const UP = new Vector3(0, 1, 0), NOWHERE = new Vector3(), STRAIGHT = new Quaternion();
 
@@ -91,7 +100,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     uMap: { value: [MAP.x, MAP.z, 1 / MAP.width, 1 / MAP.depth] },
     uScreen: { value: new Vector3(SCREEN.x, SCREEN.y, SCREEN.z) },
     uScreenHalf: { value: [11.2, SCREEN.height / 2] },
-    uGlow: { value: [0.8, 0.98, 1.2] },
+    uGlow: { value: [...GLOW] as number[] },
     uPower: { value: POWER },
     uHand: { value: new Vector4() },
     uLamp: { value: new Vector4() },
@@ -100,17 +109,15 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     uResolution: { value: [1, 1] },
   } satisfies Record<string, IUniform>;
   const print = { tLegends: { value: null as Texture | null }, uPaper: { value: 0 }, uDots: { value: 0.5 } };
+  const play = { tPlay: { value: null as Texture | null }, uPlay: { value: new Vector4(1, 0, 0, -1) }, uPlayScale: { value: [1 / SCREEN_SIZE.wide, 1 / SCREEN_SIZE.high] }, uSharp: { value: 10 } };
   const art = { tArt: { value: null as Texture | null }, uArtScale: { value: SITE.scale }, uDone: { value: 0 } };
   const book = { tPrint: { value: null as Texture | null }, tDrawn: { value: null as Texture | null }, uDrawn: { value: 0 } };
   let sheets: Sheets | null = null;
   const page = {
     tPage: { value: null as Texture | null },
     tGuest: { value: null as Texture | null },
-    tNext: { value: null as Texture | null },
     uCaret: { value: new Vector4(0, 0, 1, 0) },
     uGrid: { value: [1, 1] },
-    uSwap: { value: 0 },
-    uFit: { value: [1, 1] },
     uSharp: { value: 10 },
   };
 
@@ -132,8 +139,8 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   const toys = buildToys();
   const furniture = 3;
   const loose = new Blocks(toys.reduce((sum, { pieces }) => sum + pieces.length, furniture), [low ? 2 : 3, true], [1, false]);
-  const block = material(blockVertex(false), blockFragment(low), { own: { ...print, ...art } });
-  const altitude = material(blockVertex(true), heightFragment, { side: DoubleSide, own: art });
+  const block = material(blockVertex(false), blockFragment(low), { own: { ...print, ...art, ...play } });
+  const altitude = material(blockVertex(true), heightFragment, { side: DoubleSide, own: { ...art, ...play } });
   const smooth = material(solidVertex, solidFragment(low), { side: DoubleSide });
   const paper = material(paperVertex, paperFragment(low), { side: DoubleSide, own: book });
   const world = new Scene(), above = new Scene(), paint = new Scene();
@@ -184,12 +191,17 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   });
 
   let pages: Pages | null = null, pagesFor = 0;
-  const look: Look = { focus: 5, blur: 1, film: 1, calm: 0, next: null, arrived: 0, time: 0 };
+  const look: Look = { focus: 5, blur: 1, film: 1, calm: 0, bloom: 1, time: 0 };
   const heard: Heard = { key: 0, enter: false, done: false, rise: false, out: 0 };
   const hand: Hand = { x: 0, z: 0, weight: 0 };
   let pointerX = 0, pointerY = 0, moved = 0;
   /** How far the focus is drawn toward an idea. */
   let pull = 0;
+  /** Whether the next scene can be shown: 0..1, so that one that loads late does not jump onto the screen. */
+  let tuned = 0;
+  const door: Door = { x: 0, y: 0, z: 0, wide: 1, high: 1 };
+  /** How many frames wide and high the console's screen is at the end, and how much of that the next picture has to cover now. */
+  const whole: [number, number] = [1, 1], spread: [number, number] = [1, 1];
   /** How far the scene has been entered. */
   let entered = 1;
   let tall = false;
@@ -303,9 +315,11 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   };
 
   /** Lets the ideas come and go. Only one stands in the city at a time. */
-  const dream = (p: number, dt: number) => {
+  const dream = (p: number, dt: number, back: boolean) => {
     let scrolled = -1, others = 0;
+    const haste = 1 + 3 * ramp(ON.from, 1, p); // the camera is about to fly in, whoever scrolls that fast
     for (let i = 0; i < IDEAS.length; i++) if (p >= IDEAS[i].from && p < IDEAS[i].to) scrolled = i;
+    if (p > ON.from) pressed = null; // nothing takes the console away while the next scene is on it
     if (pressed && ((pressed.left -= dt) <= 0 || (scrolled >= 0 && scrolled !== pressed.at))) pressed = null; // its time is up, or the scroll went on
     const wanted = pressed ? pressed.idea : scrolled;
     for (let i = 0; i < ideas.length; i++) if (i !== wanted) others = Math.max(others, ideas[i].out);
@@ -314,14 +328,16 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       const idea = ideas[i];
       // One that rose where somebody pressed has to go down again before it can stand in its own place.
       const astray = !pressed && idea.at !== scrolled;
-      if (i !== wanted || astray) idea.out = dt === 0 ? 0 : Math.max(0, idea.out - dt / FALL);
+      // Whoever comes back out of the next scene comes out of the console, so it has to be there at once.
+      if (back) idea.out = i === scrolled && !astray ? 1 : 0;
+      if (i !== wanted || astray) idea.out = dt === 0 ? 0 : Math.max(0, idea.out - (dt / FALL) * haste);
       if (i === wanted && (idea.out === 0 ? others <= 0.3 : !astray)) {
         if (idea.out === 0) {
           idea.at = scrolled;
           const place = IDEAS[scrolled] ?? ray(tall ? 0 : 0.35, -0.42, 0.8, tall ? 15 : 13);
           wake(i, tall && 'tallX' in place ? place.tallX : place.x, place.z);
         } else if (told !== i) begin(IDEAS[(told = i)].snippet); // called back before it was gone
-        idea.out = dt === 0 ? 1 : Math.min(1, idea.out + dt / RISE);
+        idea.out = dt === 0 || back ? 1 : Math.min(1, idea.out + (dt / RISE) * haste);
       }
       idea.time += dt;
       heard.out = Math.max(heard.out, idea.out);
@@ -399,6 +415,10 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
         put4(loose.size, slot, piece.size.x * grown, piece.size.y * grown, piece.size.z * grown, piece.radius);
         put4(loose.turn, slot, turn.x, turn.y, turn.z, turn.w);
         if (piece.art) loose.print[slot * 4 + 3] = grown;
+        if (piece.tile) {
+          const { u, v, on } = piece.tile;
+          put4(loose.print, slot, on ? -10 - Math.round(u * 4095) * 4096 - Math.round(v * 4095) : -1, on ? -1 : 0, 0, on ? grown : 0);
+        }
       }
       solids[n].forEach((mesh, i) => {
         const grown = fly(idea, toy.pieces.length + i, toy.solids![i].joint, NOWHERE, STRAIGHT);
@@ -503,7 +523,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       [legends.texture, site, notes.print, notes.drawn].forEach((texture) => renderer.initTexture(texture));
       print.tLegends.value = legends.texture;
       furnish(legends.cellOf);
-      viewAt(0, 1, 0, window.innerWidth / window.innerHeight, view);
+      viewAt(0, 1, 0, window.innerWidth / window.innerHeight, view, door);
       layCaps();
       assemble();
       loose.commit(loose.capacity, true);
@@ -521,8 +541,12 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       shared.uScreenHalf.value = [across / 2, SCREEN.height / 2];
       put4(loose.place, 1, 0, SCREEN.y - SCREEN.height / 2 - 0.3, SCREEN.z - 0.42, 0);
       put4(loose.size, 1, across + 0.6, SCREEN.height + 0.6, 0.7, 0.25);
-      const seen = Math.min(SCREEN.height, across / (w / h));
-      page.uFit.value = [across / (seen * (w / h)), SCREEN.height / seen];
+      const { toy } = ideas[CONSOLE], { x, tallX, z } = IDEAS[CONSOLE], size = tall ? toy.tall ?? 1 : 1;
+      const screen = toy.door!(tall);
+      Object.assign(door, { x: tall ? tallX : x, y: (toy.level ?? 0) * (1 - size) + screen.y * size, z: z + screen.z * size, wide: screen.wide * size, high: screen.high * size });
+      const half = lastHalf(door, w / h);
+      whole[0] = door.wide / (2 * half * (w / h));
+      whole[1] = door.high / (2 * half);
       const aspect = across / SCREEN.height;
       if (pages && Math.abs(aspect / pagesFor - 1) > 0.06) void write(aspect);
     },
@@ -534,6 +558,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       }, 0);
       strike(key, 11, 1);
       keys.wave(city.keys[key].x, city.keys[key].z, 1);
+      if (progress > ON.from) return;
       const current = IDEAS.findIndex(({ from, to }) => progress >= from && progress < to);
       if (pressed || current >= 0) nextIdea = ((pressed?.idea ?? current) + 1) % IDEAS.length;
       pressed = { idea: nextIdea, left: HOLD, at: current };
@@ -542,11 +567,12 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
 
     update(frame) {
       const { progress: p, enter, leave, dt, pointer, next, aspect, time } = frame;
+      const away = performance.now() - lastUpdate > 250;
       lastUpdate = performance.now();
       const settle = (speed: number) => (dt > 0 ? 1 - Math.exp(-dt * speed) : 1);
 
       entered = enter;
-      viewAt(p, enter, leave, aspect, view);
+      viewAt(p, enter, leave, aspect, view, door);
       const free = reducedMotion ? 0 : ramp(0.7, 1, enter) * (1 - ramp(0, 0.3, leave));
       aim(camera, view, aspect, (pointer.x * 0.16 + Math.sin(time * 0.23) * 0.03) * free, (pointer.y * 0.08 + Math.sin(time * 0.19 + 1) * 0.02) * free);
 
@@ -570,7 +596,20 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       hand.z = point.z;
       shared.uHand.value.set(hand.x, 1.75, hand.z, hand.weight * 1.5);
 
-      dream(p, dt);
+      const back = away && leave > 0;
+      dream(p, dt, back);
+      tuned = next ? (back ? 1 : Math.min(1, tuned + dt / 0.9)) : 0;
+      const over = Math.min(ramp(ON.from, ON.to, p) * 0.35 + clamp((p - ON.from) / (ON.to - ON.from)) * 0.65, tuned);
+      ideas[CONSOLE].toy.over = over;
+      if (next) {
+        // The picture was drawn for the spread of the last frame. The console may have turned upright since.
+        const [right, up] = [whole[0] / frame.spread[0], whole[1] / frame.spread[1]];
+        if (tall) play.uPlay.value.set(0, right, up, 0);
+        else play.uPlay.value.set(right, 0, 0, -up);
+        play.tPlay.value = next;
+      }
+      const seen = 1 + ((view.z - door.z) * Math.tan((view.angle * Math.PI) / 360) / lastHalf(door, aspect) - 1) * 1.2;
+      whole.forEach((most, i) => (spread[i] = leave > 0 ? Math.max(1, Math.min(most, seen)) : most));
       if (reducedMotion) typed = strokes.length;
       keys.update(dt, hand, shapes);
       traffic.update(time + 40, dt);
@@ -583,26 +622,27 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       let standing = -1;
       for (let i = 0; i < ideas.length; i++) if (ideas[i].out > (standing < 0 ? 0 : ideas[standing].out)) standing = i;
       const idea = ideas[standing];
-      const wish = idea ? (Math.hypot(idea.x - view.x, view.y - 2, idea.z - view.z) - view.focus) * idea.out * (1 - ramp(0.92, 1, p)) : 0;
+      const wish = idea ? (Math.hypot(idea.x - view.x, view.y - 2, idea.z - view.z) - view.focus) * idea.out : 0;
       pull += (wish - pull) * settle(4);
       look.focus = Math.max(0.05, view.focus + pull * ramp(0.8, 1, enter) * (1 - ramp(0, 0.3, leave)));
       look.blur = view.blur;
       look.film = ramp(0, 0.4, enter) * (1 - ramp(0.7, 1, leave));
       look.calm = 0.6 * ramp(0.45, 1, enter) * (1 - ramp(0.45, 0.54, p));
-      look.next = next;
-      look.arrived = ramp(0.86, 1, leave);
+      look.bloom = 1 - ramp(0.6, 1, leave);
       look.time = time;
 
       const caret = strokes[typed - 1];
       page.uCaret.value.set(caret?.column ?? 2, caret?.row ?? 2, typed < strokes.length || Math.floor(clock * 1.7) % 2 === 0 ? 1 : 0, (pages?.rows ?? 4) - 2);
-      page.tNext.value = next;
-      page.uSwap.value = next ? ramp(0.05, 0.34, leave) : 0;
       page.uSharp.value = look.focus * 1.06;
-      shared.uPower.value = mix(POWER, POWER * 0.5, page.uSwap.value);
+      play.uSharp.value = look.focus;
+      // The room goes dark for the next scene, like a cinema.
+      const light = mix(1, DUSK, ramp(0.1, 1, over));
+      GLOW.forEach((value, i) => (shared.uGlow.value[i] = value * light));
       print.uPaper.value = 1 - ramp(0.03, 0.32, enter);
       print.uDots.value = view.dots;
     },
 
+    spread,
     render: draw,
 
     audio: (context, out) => createSound(context, out, heard),

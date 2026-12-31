@@ -34,7 +34,7 @@ const uniform = <T>(value: T): IUniform<T> => ({ value });
 /** What the buffers hold where nothing is drawn. */
 const CLEAR = { cone: new Float32Array(4).fill(99), surface: new Float32Array([0, 0, 0, 40]), light: new Float32Array([0.2, 1, 1, 0]) } as const;
 /** Before the first frame. */
-const STILL: Frame = { time: 0, dt: 0, progress: 0, velocity: 0, enter: 1, leave: 0, next: null, pointer: { x: 0, y: 0, down: false }, width: 96, height: 60, aspect: 1.6 };
+const STILL: Frame = { time: 0, dt: 0, progress: 0, velocity: 0, enter: 1, leave: 0, next: null, spread: [1, 1], pointer: { x: 0, y: 0, down: false }, width: 96, height: 60, aspect: 1.6 };
 /** Moments that between them use every pass and every branch: enter, progress, leave. */
 const REHEARSAL = [[0.2, 0, 0], [0.6, 0, 0], [1, 0.36, 0], [1, FREEZE, 0], [1, 0.645, 0], [1, 0.76, 0], [1, 1, 0.3]] as const;
 

@@ -1,16 +1,20 @@
-import { Object3D, Vector3, type Color } from 'three';
-import { CAP, hash, ramp } from './plan';
+import { Euler, Object3D, Quaternion, Vector3, type Color } from 'three';
+import { CAP, clamp, hash, mix, ramp } from './plan';
 import { casing, heart, turned } from './solids';
 import { LAMPS, both, joint, linear, workshop, type Piece, type Solid, type Toy } from './toy';
 
 /**
  * A small game: a handheld console, and its screen is a stage. The sky is made
  * of keys that shine, and a dog runs through a level without an end. There is
- * one bug in it.
+ * one bug in it. When the visitor scrolls on, the dog runs out of the picture,
+ * the keys of the sky turn over behind it, and the next scene plays on their backs.
  */
 
+/** Where the faces of the sky are, and how far the console rises once the next scene plays on it. On a phone it turns upright, which takes room. */
+const SKYLINE = -0.21, THICK = 0.07, RISE = { wide: 0.26, tall: 1.75 };
 /** One tile of the level, and the opening of the screen. y = 0 is its lower edge. */
 const TILE = 0.46, WIDE = 4.4, HIGH = 2.62;
+export const SCREEN_SIZE = { wide: WIDE, high: HIGH } as const;
 const FACE = [Math.PI / 2, 0, 0] as const; // the top of a block turned toward the visitor
 const FRONT = 0.31;
 /** How large the console is, how far its window is above its lower edge, and how high the keys lift it. */
@@ -41,6 +45,8 @@ const RUN = 3.4, DOG = -0.85;
 const START = LEVEL.length - 2.04;
 /** Columns of ground there are. The ones that leave on the left come back on the right. */
 const COLUMNS = 13;
+
+const STANDING = new Quaternion().setFromEuler(new Euler(...FACE)), ACROSS_IT = new Vector3(0, 0, 1), flip = new Quaternion();
 
 const wrap = (value: number, round: number) => ((value % round) + round) % round;
 
@@ -92,11 +98,15 @@ export function buildGame(): Toy {
 
   // The screen: every pixel of the sky is a key, and in front of it hang the sun and the clouds.
   const ACROSS = 10, DOWN = SKY.length, pixelX = WIDE / ACROSS, pixelY = HIGH / DOWN;
-  for (let r = 0; r < DOWN; r++) for (let c = 0; c < ACROSS; c++) {
-    const seed = hash(r * 7.3 + c * 3.1);
-    add(stand, SKY[r].clone().multiplyScalar(0.94 + seed * 0.1), [(c + 0.5 - ACROSS / 2) * pixelX, HIGH - (r + 0.5) * pixelY, -0.21], [pixelX - 0.012, 0.07, pixelY - 0.012], { turn: FACE, gloss: LAMPS, radius: 0.03, order: 0.2 + seed * 0.4 });
-  }
-  add(stand, glow('#ffd84a', 1.6), [1.52, 2.12, -0.15], [0.4, 0.05, 0.4], { turn: FACE, gloss: LAMPS, radius: 0.03, order: 0.66 });
+  const sky = SKY.flatMap((colour, r) => Array.from({ length: ACROSS }, (_, c) => {
+    const seed = hash(r * 7.3 + c * 3.1), x = (c + 0.5 - ACROSS / 2) * pixelX;
+    add(stand, colour.clone().multiplyScalar(0.94 + seed * 0.1), [x, HIGH - (r + 0.5) * pixelY, SKYLINE], [pixelX - 0.012, THICK, pixelY - 0.012], { turn: FACE, gloss: LAMPS, radius: 0.03, order: 0.2 + seed * 0.4 });
+    const tile = { u: (c + 0.5) / ACROSS, v: (r + 0.5) / DOWN, on: false };
+    const piece = Object.assign(pieces[pieces.length - 1], { tile });
+    return { piece, tile, late: x + (seed - 0.5) * 0.5 + Math.abs(r - 2.5) * 0.12 };
+  }));
+  const sun = joint(stand, 1.52, 2.12, -0.15);
+  add(sun, glow('#ffd84a', 1.6), [0, 0, 0], [0.4, 0.05, 0.4], { turn: FACE, gloss: LAMPS, radius: 0.03, order: 0.66 });
   const clouds = [1.96, 1.55].map((y, i) => {
     const cloud = joint(stand, 0, y, -0.13), white = glow('#ffffff', 1.5);
     ([[0, 0, 0.86], [i ? 0.12 : -0.08, 0.14, 0.44]] as const).forEach(([x, up, wide]) => add(cloud, white, [x, up, 0], [wide, 0.05, 0.16], { turn: FACE, gloss: LAMPS, radius: 0.03, order: 0.68 + i * 0.04 }));
@@ -125,11 +135,11 @@ export function buildGame(): Toy {
     solid(coin, turned([{ profile: [[0, -0.03], [0.09, -0.03], [0.1, -0.045], [0.135, -0.045], [0.145, -0.03], [0.145, 0.03], [0.135, 0.045], [0.1, 0.045], [0.09, 0.03], [0, 0.03]], colour: linear('#ffc02a').multiplyScalar(1.2), gloss: 1 }], 28).rotateX(Math.PI / 2), 0.84 + i * 0.02);
     return coin;
   });
-  for (let i = 0; i < 3; i++) {
+  const lives = [0, 1, 2].map((i) => {
     const life = joint(stand, -1.93 + i * 0.29, HIGH - 0.24, 0.16);
-    life.scale.setScalar(0.66);
     solid(life, heart(glow('#ff1330'), LAMPS), 0.9 + i * 0.04);
-  }
+    return life;
+  });
 
   // The bug.
   const bug = joint(stand), first = pieces.length;
@@ -176,8 +186,9 @@ export function buildGame(): Toy {
   lamp.quaternion.setFromUnitVectors(new Vector3(1, -0.16, 0).normalize(), new Vector3(-0.16, -0.72, -0.68).normalize());
   lamp.scale.setScalar(13);
 
+  const middle = LIFT + CAP.height - 0.02 + (CHIN + HIGH / 2) * SIZE;
   let last = 0;
-  return {
+  const toy: Toy = {
     name: 'Game',
     root,
     pieces,
@@ -185,6 +196,8 @@ export function buildGame(): Toy {
     tall: 0.7,
     level: LIFT + CAP.height,
     lamp,
+    over: 0,
+    door: (tall) => ({ y: middle + (tall ? RISE.tall : RISE.wide), z: (SKYLINE + THICK / 2) * SIZE, wide: (tall ? HIGH : WIDE) * SIZE, high: (tall ? WIDE : HIGH) * SIZE }),
     ground(x, z, _t, out) {
       // The keys lift it up to where the camera looks, and the row behind holds it.
       const under = ramp(4.3, 3.2, Math.abs(x)) * ramp(2.2, 1.0, Math.abs(z));
@@ -192,12 +205,31 @@ export function buildGame(): Toy {
       out.height = 0.1 + under * (LIFT - 0.1) + rest * 0.35;
       out.hold = ramp(7.5, 4.5, Math.hypot(x, z > 0 ? z * 0.5 : z)); // the ones in front of it bow
     },
-    pose(time, wave) {
-      stand.position.y = LIFT + CAP.height - 0.02 + CHIN * SIZE;
-      stand.rotation.set(-0.05, Math.sin(time * 0.5) * 0.05, 0);
+    pose(time, wave, tall) {
+      const over = toy.over ?? 0;
+      // It rises toward whoever looks at it and holds still; the middle of its screen stays the middle.
+      const up = ramp(0.3, 1, over), upright = tall ? (up * Math.PI) / 2 : 0;
+      stand.rotation.set(-0.05 * (1 - up), Math.sin(time * 0.5) * 0.05 * (1 - up), upright);
+      stand.position.set((Math.sin(upright) * HIGH * SIZE) / 2, middle + up * (tall ? RISE.tall : RISE.wide) - (Math.cos(upright) * HIGH * SIZE) / 2, 0);
+
+      /** What lies behind this line has made room, and the dog runs just ahead of it. */
+      const front = mix(-3.3, 4.1, clamp(over / 0.8)), sprint = Math.max(0, front + 0.6 - DOG);
+      const left = (x: number, long = 0.5) => Math.max(0.001, 1 - ramp(0, long, front - x));
+      const seal = ramp(0.84, 1, over);
+      for (const { piece, tile, late } of sky) {
+        // Over by half a turn. The picture changes on the edge, where nobody can see it.
+        const t = ramp(0.1, 1.3, front - late);
+        tile.on = t > 0.5;
+        piece.turn.copy(STANDING).multiply(flip.setFromAxisAngle(ACROSS_IT, (tile.on ? t - 1 : t) * Math.PI));
+        // In the end the gaps close, and the keys are one screen.
+        piece.size.set(pixelX + mix(-0.012, 0.05, seal), THICK, pixelY + mix(-0.012, 0.05, seal));
+        piece.radius = 0.03 * (1 - seal);
+      }
+      sun.scale.setScalar(left(1.52));
+      lives.forEach((life) => life.scale.setScalar(0.66 * left(life.position.x)));
 
       const step = wrap(START + time * RUN, LEVEL.length);
-      const { y, k } = path(step);
+      const { y, k } = path(wrap(step + sprint / TILE, LEVEL.length));
       const across = (at: number) => DOG + at * TILE;
       /** How many steps ahead of the dog something is. */
       const ahead = (at: number) => wrap(at - step + 5, LEVEL.length) - 5;
@@ -207,23 +239,29 @@ export function buildGame(): Toy {
         const at = near + i, { earth, grass } = columns[wrap(at, COLUMNS)];
         const high = LEVEL[wrap(at, LEVEL.length)], x = across(at - step);
         earth.forEach((block, r) => {
-          block.position.x = x;
-          block.scale.setScalar(r < high ? 1 : 0.001);
+          block.position.set(x, -0.3 * (1 - left(x)), 0);
+          block.scale.setScalar(r < high ? left(x) : 0.001);
         });
-        grass.position.set(x, high * TILE, 0);
-        grass.scale.setScalar(high ? 1 : 0.001);
+        grass.position.set(x, high * TILE * left(x), 0);
+        grass.scale.setScalar(high ? left(x) : 0.001);
       }
-      hills.forEach((hill, i) => (hill.position.x = wrap(i * 0.88 - time * 0.3, hills.length * 0.88) - 3.05));
-      clouds.forEach((cloud, i) => (cloud.position.x = wrap(i * 2.3 + 1.6 - time * 0.12, 5.6) - 2.8));
+      hills.forEach((hill, i) => {
+        hill.position.x = wrap(i * 0.88 - time * 0.3, hills.length * 0.88) - 3.05;
+        hill.scale.setScalar(left(hill.position.x));
+      });
+      clouds.forEach((cloud, i) => {
+        cloud.position.x = wrap(i * 2.3 + 1.6 - time * 0.12, 5.6) - 2.8;
+        cloud.scale.setScalar(left(cloud.position.x));
+      });
 
       coins.forEach((coin, i) => {
-        const to = ahead(COINS[i].step), taken = Math.max(0, 0.5 - to) / RUN;
+        const to = ahead(COINS[i].step), taken = Math.max(0, 0.5 + sprint / TILE - to) / RUN;
         coin.position.set(across(to), COINS[i].y + taken * 2.2, 0.06);
         coin.rotation.y = time * 3 + i * 0.5 + taken * 24;
         coin.scale.setScalar(across(to) > WIDE / 2 + 0.4 ? 0.001 : Math.max(0.001, 1 - taken * 3.2));
       });
 
-      const to = ahead(BUG), gone = Math.max(0, -to) / RUN, hit = step >= BUG && last < BUG && step - last < 1;
+      const to = ahead(BUG), gone = Math.max(0, sprint / TILE - to) / RUN, hit = over === 0 && step >= BUG && last < BUG && step - last < 1;
       bug.position.set(across(to) + 0.05, TILE + gone * 1.6 + Math.abs(Math.sin(time * 11)) * 0.015, 0.05);
       bug.rotation.z = gone * 14 + Math.sin(time * 11) * 0.05;
       bug.scale.setScalar(across(to) > WIDE / 2 + 0.4 ? 0.001 : Math.max(0.001, 1 - gone * 2.8));
@@ -232,6 +270,8 @@ export function buildGame(): Toy {
 
       // It gallops, and stretches in the air.
       const stride = step * Math.PI * 1.15, air = k < 0 ? 0 : Math.sin(k * Math.PI);
+      dog.position.x = DOG + sprint;
+      dog.scale.setScalar(dog.position.x > WIDE / 2 + 0.5 ? 0.001 : 1);
       dog.position.y = y + (k < 0 ? Math.abs(Math.sin(stride)) * 0.05 : 0);
       body.rotation.z = k < 0 ? Math.sin(stride * 2) * 0.05 : (0.5 - k) * 0.5;
       legs.forEach((leg, i) => {
@@ -247,4 +287,5 @@ export function buildGame(): Toy {
       jump.position.z = FRONT - (k >= 0 && k < 0.45 ? 0.075 : 0);
     },
   };
+  return toy;
 }

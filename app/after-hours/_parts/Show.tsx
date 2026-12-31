@@ -37,7 +37,7 @@ const SLOTS = [0, 1];
 
 /** When a game's words show. The first is there from the start, the last stays to the end. */
 const turn = ({ from, to }: GameCopy, index: number) =>
-  ({ '--from': index ? from + 0.02 : -1, '--to': index < GAMES.length - 1 ? to - 0.02 : 9 }) as CSSProperties;
+  ({ '--from': index ? from + 0.028 : -1, '--to': index < GAMES.length - 1 ? to - 0.02 : 9 }) as CSSProperties;
 /** The length of a scene plus its share of the cut before it. */
 const tall = (screens: number) => `${Math.round((screens + HANDOVER - 1) * 100)}svh`;
 /** Without WebGL there is no scene to scroll through, so the games stand below each other. */
