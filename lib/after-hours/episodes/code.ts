@@ -32,10 +32,10 @@ const STROKE = 0.15;
 /** What he writes while no idea is out. */
 const ROUTINE: readonly Snippet[] = ['press', 'spring'];
 
-/** Which part of the scroll belongs to which idea, where it rises, and the moment that makes the best still. */
+/** Which part of the scroll belongs to which idea, where it rises, and the moment that makes the best still. The notebook is gone before the camera flies over it. */
 const IDEAS = [
   { from: 0.19, to: 0.505, x: 3.95, tallX: 3.05, z: -5.5, snippet: 'website', still: 4.6 },
-  { from: 0.505, to: 0.725, x: 0.2, tallX: 0.25, z: -10, snippet: 'study', still: 8.6 },
+  { from: 0.505, to: 0.7, x: 0.2, tallX: 0.25, z: -10, snippet: 'study', still: 8.6 },
   { from: 0.725, to: 1.01, x: 0.45, tallX: 0.3, z: -14.8, snippet: 'game', still: 3.4 },
 ] as const;
 /** Units from the camera within which a cap is modelled with all its curves. */
