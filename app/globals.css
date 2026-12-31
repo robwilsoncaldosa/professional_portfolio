@@ -16,6 +16,8 @@
     --out: cubic-bezier(0.23, 1, 0.32, 1);
     --in-out: cubic-bezier(0.77, 0, 0.175, 1);
     --gutter: clamp(1.25rem, 5vw, 6rem);
+    /* From the edge of the window to the edge of everything on the page. */
+    --edge: max(var(--gutter), calc((100vw - 92rem) / 2));
     --header: 4rem;
     color-scheme: light;
   }
@@ -101,7 +103,7 @@
   }
 
   .shell {
-    padding-inline: max(var(--gutter), calc((100vw - 92rem) / 2));
+    padding-inline: var(--edge);
   }
 
   .t-display {
@@ -303,6 +305,8 @@
 
 :root {
   --portrait: min(92vw, 42svh, 24rem);
+  /* Beside the words: how wide he may be before he meets them. */
+  --beside: calc((100vw - var(--edge) * 2) * 0.6);
 }
 .pin-portrait {
   position: absolute;
@@ -327,14 +331,18 @@
   object-position: center bottom;
 }
 @media (orientation: landscape) and (min-width: 700px) {
+  /* His place ends where the page's own columns end. */
   .pin-portrait {
     inset-block: 0;
     left: auto;
-    width: 54%;
+    right: var(--edge);
+    width: var(--beside);
     height: auto;
   }
+  /* The canvas goes on to the edge of the window, for the blocks that fly. */
   .pin-portrait canvas {
-    width: 130%;
+    right: calc(var(--edge) * -1);
+    width: calc(130% + var(--edge));
     height: 100%;
   }
   .pin-portrait img {
@@ -361,219 +369,14 @@
 
 /* ── Experience: the companies' signs ────────────────────────────── */
 
-/* The hovered line steps in and the others step back. */
-.career-line {
-  border-top: 1px solid var(--seam);
-  transition: padding-left 320ms var(--out), color 200ms var(--out);
-}
-li:last-child > .career-line {
-  border-bottom: 1px solid var(--seam);
-}
-@media (hover: hover) and (pointer: fine) {
-  .career-line:hover {
-    padding-left: 0.9rem;
-    color: var(--accent);
-  }
-}
-
 /* The canvas is larger than the sign, so that its letters may lean out and the wall around it answers too. */
 .sign-pins {
-  --out-x: max(var(--gutter), calc((100vw - 92rem) / 2));
   position: absolute;
   top: -3.5rem;
-  left: calc(var(--out-x) * -1);
-  width: calc(100% + var(--out-x) * 2);
+  left: calc(var(--edge) * -1);
+  width: calc(100% + var(--edge) * 2);
   height: calc(100% + 7rem);
   touch-action: pan-y;
-}
-
-/* ── Before and after ────────────────────────────────────────────── */
-
-.touch {
-  --cut: 46%;
-  container-type: inline-size;
-  position: relative;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  border-radius: 0.75rem;
-  user-select: none;
-}
-.touch-page {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  font-size: 1.36cqw;
-}
-.touch-before {
-  padding: 2.4% 4%;
-  background: radial-gradient(circle at 50% 0, #4c1d95, #1e1b4b 55%, #0b1024);
-  color: #fff;
-  clip-path: inset(0 calc(100% - var(--cut)) 0 0);
-}
-.before-photo {
-  width: 40%;
-  aspect-ratio: 16 / 8;
-  margin: 2.4% auto 0;
-  object-fit: cover;
-  object-position: 50% 62%;
-  border-radius: 1.1em;
-  box-shadow: 0 0 4em rgb(124 58 237 / 0.6);
-}
-.before-boxes {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2%;
-  margin-top: 2.2%;
-  font-size: 0.78em;
-  text-align: center;
-}
-.before-boxes > span {
-  padding: 0.9em 0.6em;
-  border: 1px solid rgb(255 255 255 / 0.15);
-  border-radius: 1rem;
-  background: rgb(255 255 255 / 0.05);
-}
-
-/* Our page: a street sign, a photo that runs off the edge, and the menu. */
-.touch-after {
-  background: #ffc21a;
-  color: #14110a;
-}
-.kanto-name {
-  position: absolute;
-  left: 3%;
-  bottom: 3.2%;
-  font-size: 16.4cqw;
-  font-weight: 880;
-  font-stretch: 86%;
-  letter-spacing: -0.05em;
-  line-height: 0.8;
-}
-.kanto-where {
-  position: absolute;
-  left: 3.4%;
-  top: 5.4%;
-  font-size: 1.55cqw;
-  font-weight: 640;
-  line-height: 1.35;
-}
-.kanto-photo {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 48%;
-  height: 60%;
-  object-fit: cover;
-  object-position: 50% 58%;
-}
-.kanto-menu {
-  position: absolute;
-  left: 52%;
-  right: 0;
-  top: 60%;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  font-size: 1.9cqw;
-  font-weight: 640;
-  letter-spacing: -0.02em;
-}
-.kanto-menu > p {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: space-between;
-  margin-inline: 4.5%;
-  border-bottom: 1px solid #14110a;
-}
-.kanto-menu > p:nth-of-type(3) {
-  border-bottom: 0;
-}
-.kanto-order {
-  display: flex;
-  flex: 1.35;
-  align-items: center;
-  padding-inline: 4.5%;
-  background: #14110a;
-  color: #ffc21a;
-  font-weight: 720;
-}
-.touch-handle {
-  position: absolute;
-  inset-block: 0;
-  left: var(--cut);
-  width: 3px;
-  margin-left: -1.5px;
-  background: var(--glow);
-  pointer-events: none;
-}
-.touch-handle::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 3.25rem;
-  height: 3.25rem;
-  margin: -1.625rem;
-  border-radius: 50%;
-  background: var(--glow)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230c1210' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 7l-5 5 5 5M16 7l5 5-5 5'/%3E%3C/svg%3E")
-    center / 1.6rem no-repeat;
-}
-.touch-range {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: ew-resize;
-  touch-action: pan-y;
-}
-.touch:has(.touch-range:focus-visible) {
-  outline: 3px solid var(--glow);
-  outline-offset: 5px;
-}
-@media (max-width: 700px) {
-  .touch {
-    aspect-ratio: 4 / 5;
-  }
-  .touch-page {
-    font-size: 2.9cqw;
-  }
-  .touch-before {
-    padding: 4%;
-  }
-  .before-photo {
-    width: 78%;
-    aspect-ratio: 16 / 9;
-    margin-top: 5%;
-  }
-  .before-boxes {
-    margin-top: 5%;
-    font-size: 0.8em;
-  }
-  .kanto-name {
-    left: 4%;
-    bottom: 3%;
-    font-size: 20.6cqw;
-    font-stretch: 75%;
-    line-height: 0.84;
-  }
-  .kanto-where {
-    left: 4%;
-    top: 4%;
-    width: 44%;
-    font-size: 3.5cqw;
-  }
-  .kanto-photo {
-    height: 57%;
-    object-position: 60% 60%;
-  }
-  .kanto-menu {
-    top: 57%;
-    font-size: 4cqw;
-  }
 }
 
 /* ── After Hours door in the footer ──────────────────────────────── */

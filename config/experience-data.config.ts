@@ -8,7 +8,12 @@ export interface LogoCell {
   h: number;
 }
 
-/** Work history, newest first. */
+/**
+ * Work history, newest first. Most of these systems belong to the employer and
+ * stay behind its login. Words only, and general ones: no pictures, no internal
+ * addresses, nothing about how they are protected. Say "team" where it was a
+ * team. A figure only when it was really measured, with where and when.
+ */
 export interface ExperienceConfig {
   id: "mlhuillier" | "accenture" | "dna-micro" | "prince-retail";
   shortName: string;
@@ -16,8 +21,17 @@ export interface ExperienceConfig {
   title: string;
   period: string;
   place: string;
-  description: string;
-  points: string[];
+  /** The one piece of work to remember from this job. Every job has one, shown in the same way. */
+  featured: {
+    name: string;
+    /** What it is and who uses it, then his part in it. */
+    text: string;
+    more?: string;
+    /** Up to three things worth reading in large letters: a measured number, or a word. */
+    facts: readonly { what: string; value: string; note: string }[];
+    /** Where the numbers come from. */
+    measured?: string;
+  };
   skills: string[];
   href?: string;
   /** Where the logo sits on the sheet, in its pixels. */
@@ -34,15 +48,17 @@ export const EXPERIENCES: readonly ExperienceConfig[] = [
     title: "Senior Software Developer",
     period: "Feb 2026 to now",
     place: "Cebu City",
-    description:
-      "Financial services applications for branches, internal teams and customers, where an outage or a wrong total is a real person waiting at a counter.",
-    points: [
-      "Lead developer on the revamp of the loan system, designed and built full stack",
-      "Handle the admin view pages for loan transactions",
-      "Responsible for the CMS behind the news, events, blog and promos on mlhuillier.com",
-      "Ship containerised services with Docker on Google Cloud Run",
-      "Use Claude Code, Codex and Gemini CLI daily for exploration, refactoring and test drafts, with human review on every change",
-    ],
+    featured: {
+      name: "Loan system",
+      text: "The life of a loan, from application and approval to release, payments and closing, used by company staff. I am the lead developer of its full revamp, frontend and backend, with the team.",
+      more: "The new screens carry less clutter: shared tables, cards and dialogs, key amounts on top, dates shown as steps. I also handle the admin view pages for loan transactions, and the content system of mlhuillier.com.",
+      facts: [
+        { what: "Loans list", value: "0.5 to 0.7 s", note: "from 1.2 to 1.5 s" },
+        { what: "Operations dashboard", value: "0.5 s", note: "from 1.3 to 1.4 s" },
+        { what: "Main dashboard", value: "0.35 s", note: "from 0.9 s" },
+      ],
+      measured: "Response times before and after tuning the new version, measured in development, November 2026.",
+    },
     skills: ["React", "Next.js", "TypeScript", "Node.js", "NestJS", "MySQL", "Docker", "Google Cloud", "Cloud Run", "Claude Code", "Codex", "Gemini CLI"],
     href: "https://mlhuillier.com",
     logo: { x: 8, y: 8, w: 1400, h: 146 },
@@ -54,13 +70,15 @@ export const EXPERIENCES: readonly ExperienceConfig[] = [
     title: "Package App Development Analyst",
     period: "2025 to Jan 2026",
     place: "Cebu IT Park",
-    description:
-      "Enterprise systems for clients in several industries, carried from requirements to deployment with teams across time zones.",
-    points: [
-      "Developed enterprise applications in C#, ASP.NET Core and MS SQL",
-      "Deployed containerised microservices with Docker and Azure",
-      "Connected services with Kafka for event-driven communication",
-    ],
+    featured: {
+      name: "Tax services",
+      text: "Digital tax services for a client: C# services behind Angular screens.",
+      facts: [
+        { what: "My part", value: "Requirements to deployment", note: "with teams across time zones" },
+        { what: "Shipped as", value: "Containers", note: "microservices with Docker and Azure" },
+        { what: "Connected by", value: "Kafka", note: "events carried between the services" },
+      ],
+    },
     skills: ["C#", "ASP.NET Core", "MS SQL", "Docker", "Azure", "Kafka", "Microservices", "Angular"],
     href: "https://www.accenture.com/ph-en",
     logo: { x: 8, y: 358, w: 280, h: 300 },
@@ -73,12 +91,15 @@ export const EXPERIENCES: readonly ExperienceConfig[] = [
     title: "Full Stack Developer",
     period: "2024 to 2025",
     place: "Cebu City",
-    description: "The shared frontend components behind DNA Micro's projects.",
-    points: [
-      "Built and maintained core components used across all projects",
-      "Set up a shared UI library with Storybook and Tailwind CSS",
-      "Worked with analysts, designers and product managers to ship features",
-    ],
+    featured: {
+      name: "Shared component framework",
+      text: "The frontend base every DNA Micro product was built on. I built and maintained its core components and advanced form fields, together with analysts, designers and product managers.",
+      facts: [
+        { what: "Branding", value: "Per project", note: "one base, each product with its own look" },
+        { what: "Component library", value: "Storybook", note: "set up with Tailwind CSS" },
+        { what: "Built on it", value: "MyGo Gorentals", note: "a marketing site I kept fast and consistent" },
+      ],
+    },
     skills: ["React", "Next.js", "TypeScript", "JavaScript", "Node.js", "Tailwind CSS", "Storybook"],
     href: "https://www.dnamicro.com/",
     logo: { x: 8, y: 162, w: 1120, h: 188 },
@@ -90,12 +111,14 @@ export const EXPERIENCES: readonly ExperienceConfig[] = [
     title: "Full Stack Developer",
     period: "Feb to Nov 2023",
     place: "Mandaue City",
-    description:
-      "AIM and the LSM Toolbox: internal systems for hierarchical data, notifications and the approvals regional managers sent to headquarters.",
-    points: [
-      "Built web applications in C#, .NET Core and JavaScript",
-      "Designed responsive interfaces with Bootstrap and jQuery",
-    ],
+    featured: {
+      name: "Application and approval systems",
+      text: "Two internal web applications for headquarters and the regional managers, with responsive screens.",
+      facts: [
+        { what: "Applications", value: "AIM", note: "the company's applications in one hierarchy, with notifications" },
+        { what: "Approvals", value: "LSM Toolbox", note: "requests from regional managers to headquarters" },
+      ],
+    },
     skills: ["C#", ".NET Core", "JavaScript", "jQuery", "Bootstrap"],
     href: "https://www.princeretail.com/",
     logo: { x: 296, y: 358, w: 300, h: 300 },

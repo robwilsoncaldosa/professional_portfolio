@@ -1,16 +1,16 @@
 /**
- * Every project on the site. Used by the Work section on the home page and
- * by the full list at /projects.
+ * Every project on the site. Used by the Work and AI sections on the home page
+ * and by the full list at /projects.
  *
  * To add one: append to `RAW_PROJECTS` with a new kebab-case `id`. Give it a
  * `shelf` and fill in `story`, `role` and `shots` to show it on the home page.
  * The checks at the bottom run at build time and fail the build when something
  * required is missing. Systems that stay inside a company are described in
- * `private-work.config.ts`.
+ * `experience-data.config.ts`.
  */
 
-/** Where a project stands on the home page: work for an employer that anyone can open, personal work, or a hackathon. */
-export type Shelf = "employer" | "own" | "hackathon";
+/** Where a project stands on the home page: work for an employer that anyone can open, other work, or the example in the AI section. */
+export type Shelf = "employer" | "own" | "example";
 
 export type ProjectId =
   | "mlhuillier-site"
@@ -128,8 +128,7 @@ const RAW_PROJECTS: ProjectConfig[] = [
     name: "Sulyap",
     madeAt: "YouCam API hackathon",
     description: "See two rental dresses on your own photo, next to the cash each one really needs.",
-    story:
-      "Renting an occasion dress means guessing twice: how it looks on you, and how much cash you need. The AI only changes the picture. Every peso is worked out by plain, tested TypeScript.",
+    story: "Renting a dress for an occasion means guessing twice: how it looks on you, and how much cash to bring.",
     role: "Sole developer, from product decisions to tests.",
     skills: ["React", "TypeScript", "AI APIs", "Vercel Functions", "Playwright", "Vitest"],
     links: [
@@ -138,10 +137,10 @@ const RAW_PROJECTS: ProjectConfig[] = [
       { label: "Watch the demo", href: "https://youtu.be/YgNzSFA-P7Y" },
     ],
     shots: [
-      { src: "/work/sulyap-occasion.webp", alt: "Sulyap first step: rental dates and cash limit beside a sage green dress", width: 1600, height: 1000 },
-      { src: "/work/sulyap-shortlist.webp", alt: "Sulyap shortlist: dresses with rent and total cash needed", width: 1600, height: 1000 },
+      { src: "/work/sulyap-looks.webp", alt: "Sulyap, two dresses side by side: the sage wrap is over the cash limit, the midnight blue one is within it", width: 1568, height: 1160 },
+      { src: "/work/sulyap-payments.webp", alt: "Sulyap, the payment table under them: 2,400 pesos in total for the sage wrap, 1,500 for midnight blue", width: 1568, height: 1160 },
     ],
-    shelf: "hackathon",
+    shelf: "example",
   },
   {
     id: "barangay-konek",
@@ -162,7 +161,7 @@ const RAW_PROJECTS: ProjectConfig[] = [
       { src: "/work/barangay-konek.webp", alt: "Barangay Konek home page with a globe of residents and a Get Started button", width: 1600, height: 1000 },
     ],
     isTeam: true,
-    shelf: "hackathon",
+    shelf: "own",
   },
   {
     id: "pila-to-tapos",
@@ -315,4 +314,3 @@ function validateProjects(projects: ProjectConfig[]): readonly ProjectConfig[] {
 
 export const PROJECTS = validateProjects(RAW_PROJECTS);
 export const SHOWN_PROJECTS: readonly ShownProject[] = PROJECTS.filter(isShown);
-export const OTHER_PROJECTS = PROJECTS.filter((project) => !project.shelf);

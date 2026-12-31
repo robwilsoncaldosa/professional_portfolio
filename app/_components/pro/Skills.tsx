@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { ALSO_USED, SKILLS } from '@/config/skills.config';
 import SectionHead from './SectionHead';
 
+const list = new Intl.ListFormat('en');
+
 /** Four rows a recruiter can read in one look. Pointing at a skill says where it was used. */
 export default function Skills() {
   const [shown, setShown] = useState<string | null>(null);
@@ -13,7 +15,7 @@ export default function Skills() {
       </SectionHead>
 
       <div className="mt-8 lg:mt-16">
-        {SKILLS.map(({ name, proof, skills }) => {
+        {SKILLS.map(({ name, companies, skills }) => {
           const picked = skills.find(({ label }) => label === shown);
           return (
             <div key={name} data-in="wipe" className="grid gap-x-10 gap-y-3 border-t border-seam py-5 lg:grid-cols-12 lg:py-9">
@@ -40,20 +42,20 @@ export default function Skills() {
                   </li>
                 ))}
               </ul>
-              <p className="min-h-[4.7em] text-ash lg:col-span-4 lg:pt-2">
+              <p className="min-h-[3.1em] text-ash lg:col-span-4 lg:pt-2">
                 {picked ? (
                   <>
-                    <span className="font-semibold text-ink">{picked.label}</span> at {new Intl.ListFormat('en').format(picked.places)}.
+                    <span className="font-semibold text-ink">{picked.label}</span> at {list.format(picked.places)}.
                   </>
                 ) : (
-                  proof
+                  list.format(companies)
                 )}
               </p>
             </div>
           );
         })}
       </div>
-      <p className="border-t border-seam pt-6 text-ash">Also worked with {new Intl.ListFormat('en').format(ALSO_USED)}.</p>
+      <p className="border-t border-seam pt-6 text-ash">Also worked with {list.format(ALSO_USED)}.</p>
     </section>
   );
 }

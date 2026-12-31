@@ -127,7 +127,7 @@ const smooth = (from: number, to: number, value: number) => {
 /** The same random number for the same place, 0 to 1. */
 const scatter = (x: number, y: number) => Math.abs(Math.sin(x * 91.7 + y * 57.3) * 43758.5) % 1;
 
-/** One record per pin. Where the photo ends, at his shoulders, whole blocks are missing instead of a straight line. With `hem`, also at the bottom, for the words that follow there. It works in short turns, so that the page answers meanwhile. */
+/** One record per pin, and how far to the right they go, 0 to 1. Where the photo ends, at his shoulders, whole blocks are missing instead of a straight line. With `hem`, also at the bottom, for the words that follow there. It works in short turns, so that the page answers meanwhile. */
 async function arrange(count: number, blocks: number, source: Awaited<ReturnType<typeof readSource>>, hem: boolean) {
   const data = new ArrayBuffer(count * count * BYTES);
   const cells = new Uint16Array(data);
@@ -135,6 +135,7 @@ async function arrange(count: number, blocks: number, source: Awaited<ReturnType
   let random = 7;
   const next = () => ((random = (random * 16807) % 2147483647) / 2147483647);
   let used = 0;
+  let last = 0;
   let turn = performance.now();
   for (let row = 0; row < count; row++) {
     if (performance.now() - turn > 6) {
@@ -159,13 +160,14 @@ async function arrange(count: number, blocks: number, source: Awaited<ReturnType
       const roughHeight = Math.max(source.height(bx, by), 0.2) + (wild - 0.5) * 0.4;
       const loose = smooth(0.56, 0.86, by + Math.abs(bx - 0.5) * 0.22 + (other - 0.5) * 0.12);
       const values = [source.tone(x, y), height, roughTone, roughHeight, shade, seed, loose, Math.hypot(x - FACE.x, y - FACE.y), wild, other > 0.72 ? 0.85 : 0];
+      last = Math.max(last, column);
       cells[(used * BYTES) / 2] = column;
       cells[(used * BYTES) / 2 + 1] = row;
       values.forEach((value, i) => (bytes[used * BYTES + 4 + i] = Math.round(Math.min(1, Math.max(0, value)) * 255)));
       used++;
     }
   }
-  return data.slice(0, used * BYTES);
+  return { data: data.slice(0, used * BYTES), right: (last + 1) / count };
 }
 
 /** Draws the portrait into `canvas` and returns its clean-up. */
@@ -183,6 +185,8 @@ export async function mountPortrait(canvas: HTMLCanvasElement): Promise<() => vo
   const wave = { x: 0, y: 0 };
   const view = { scale: 1, x: 0, y: 0 };
   const REST = { x: -0.17, y: 0.05 };
+  /** The rightmost pin on the photo. Blocks are missing there, and which ones depends on their number. */
+  let right = 1;
   let pinsAcross = 0;
   let ready = false;
   let gone = false;
@@ -225,11 +229,12 @@ export async function mountPortrait(canvas: HTMLCanvasElement): Promise<() => vo
     stage.resize(width, height, Math.min(window.devicePixelRatio, above && width < 500 ? 3 : 2));
     // The canvas is larger than his place, so that blocks may fly outside of it. The photo is square. It stands
     // on the bottom edge of the place, is never wider than it, and always leaves air above his hair, also when
-    // the pins lean.
-    const place = { left: frame.clientWidth - width, width: frame.clientWidth, height: frame.clientHeight };
-    const side = Math.min((place.height - headroom()) * 1.02, place.width * (above ? 1 : 1.1));
+    // the pins lean. Beside the words, his last pin ends at the right edge
+    // of the place, a little further out than on the flat photo because it stands nearer to the eye.
+    const place = { right: frame.getBoundingClientRect().right - canvas.getBoundingClientRect().left, width: frame.clientWidth, height: frame.clientHeight };
+    const side = Math.min((place.height - headroom()) * 1.02, place.width);
     view.scale = side;
-    view.x = above ? (width - side) / 2 + side * 0.012 : width - side * 0.985 + Math.max(0, (place.width - side) * 0.35);
+    view.x = above ? (width - side) / 2 + side * 0.012 : place.right - side * (0.5 + (right - 0.5) * 1.03);
     view.y = place.height - side * 0.985;
     set('uView', [side / width, side / height, ((view.x + side / 2) / width) * 2 - 1, 1 - ((view.y + side / 2) / height) * 2]);
     const across = Math.round(Math.min(310, Math.max(168, side / (above ? 1.85 : 2.45))));
@@ -246,9 +251,11 @@ export async function mountPortrait(canvas: HTMLCanvasElement): Promise<() => vo
     const pins = await arrange(across, block, source, above);
     // Meanwhile the window may have changed again, or the page may be gone.
     if (gone || across !== pinsAcross || above !== wasAbove) return;
+    right = pins.right;
+    resize();
     set('uGrid', [across, across]);
     set('uBlock', block);
-    stage.pins(pins, BYTES, [
+    stage.pins(pins.data, BYTES, [
       { at: 2, size: 2, type: 'u16', offset: 0 },
       { at: 3, size: 4, type: 'u8', offset: 4 },
       { at: 4, size: 4, type: 'u8', offset: 8 },

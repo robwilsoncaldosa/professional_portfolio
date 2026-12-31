@@ -1,13 +1,12 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { OTHER_PROJECTS, SHOWN_PROJECTS } from '@/config/project-data.config';
+import { PROJECTS, SHOWN_PROJECTS } from '@/config/project-data.config';
 import SectionHead from './SectionHead';
 
 type Shown = (typeof SHOWN_PROJECTS)[number];
 
 const employer = SHOWN_PROJECTS.filter(({ shelf }) => shelf === 'employer');
 const own = SHOWN_PROJECTS.filter(({ shelf }) => shelf === 'own');
-const hackathons = SHOWN_PROJECTS.filter(({ shelf }) => shelf === 'hackathon');
 
 function Picture({ project, sizes }: { project: Shown; sizes: string }) {
   const [main] = project.shots;
@@ -38,9 +37,9 @@ function Links({ project }: { project: Shown }) {
 function Story({ project }: { project: Shown }) {
   return (
     <>
-      <h4 id={`${project.id}-name`} className="t-name">
+      <h3 id={`${project.id}-name`} className="t-name">
         {project.name}
-      </h4>
+      </h3>
       <p className="mt-1 text-ash">{[project.madeAt, project.year].filter(Boolean).join(', ')}</p>
       {project.award && <p className="mt-3 font-semibold leading-snug text-accent">{project.award}</p>}
       <p className="mt-4">{project.story}</p>
@@ -53,29 +52,11 @@ function Story({ project }: { project: Shown }) {
   );
 }
 
-/** Two beside each other. */
-function Pair({ projects }: { projects: Shown[] }) {
-  return (
-    <div className="mt-8 grid gap-x-10 gap-y-14 md:grid-cols-2 lg:mt-10">
-      {projects.map((project) => (
-        <article key={project.id} aria-labelledby={`${project.id}-name`}>
-          <Picture project={project} sizes="(min-width: 768px) 46vw, 100vw" />
-          <div data-in="rise" className="mt-6 max-w-[36rem]">
-            <Story project={project} />
-          </div>
-        </article>
-      ))}
-    </div>
-  );
-}
-
 /** What anyone can open: the public site of his employer first, then what he made outside of work, newest first. */
 export default function Work() {
   return (
-    <section data-surface className="on-paper shell relative pb-10 pt-20 lg:pb-16 lg:pt-32" aria-labelledby="work-title">
-      <SectionHead id="work-title" title="And this part anyone can open.">
-        One public website from my job, then personal projects and hackathons.
-      </SectionHead>
+    <section id="work" data-surface className="on-paper shell relative pb-10 pt-20 lg:pb-16 lg:pt-32" aria-labelledby="work-title">
+      <SectionHead id="work-title" title="Work you can open." />
 
       {employer.map((project) => {
         const [desk, phone] = project.shots;
@@ -104,13 +85,10 @@ export default function Work() {
         );
       })}
 
-      <h3 data-in="wipe" className="mt-20 border-t border-seam pt-4 text-xl font-semibold tracking-tight lg:mt-32">
-        Personal projects
-      </h3>
       {own.map((project, i) => (
         <article
           key={project.id}
-          className={`grid items-center gap-x-12 gap-y-6 lg:grid-cols-12 ${i ? 'mt-16 lg:mt-24' : 'mt-8 lg:mt-10'}`}
+          className="mt-16 grid items-center gap-x-12 gap-y-6 lg:mt-28 lg:grid-cols-12"
           aria-labelledby={`${project.id}-name`}
         >
           <div className={i % 2 ? 'lg:order-last lg:col-span-7' : 'lg:col-span-7'}>
@@ -122,19 +100,12 @@ export default function Work() {
         </article>
       ))}
 
-      <h3 data-in="wipe" className="mt-20 border-t border-seam pt-4 text-xl font-semibold tracking-tight lg:mt-32">
-        At hackathons
-      </h3>
-      <Pair projects={hackathons} />
-
-      <p data-in="rise" className="t-lead mt-14 max-w-3xl lg:mt-24">
-        {OTHER_PROJECTS.length} more, from a web point of sale to enterprise tax software.{' '}
+      <p data-in="rise" className="t-lead mt-14 flex flex-wrap gap-x-8 gap-y-4 lg:mt-24">
         <Link href="/projects" className="link whitespace-nowrap text-accent">
-          See every project
+          See all {PROJECTS.length} projects
         </Link>
-        . And this site has a past:{' '}
         <Link href="/versions" className="link whitespace-nowrap text-accent">
-          see its versions
+          See earlier versions of this site
         </Link>
       </p>
     </section>
