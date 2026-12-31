@@ -51,6 +51,8 @@ interface Idea {
   toy: Toy;
   x: number;
   z: number;
+  /** The part of the scroll it rose in, -1 before the first one. */
+  at: number;
   /** 0 not there, 1 complete. */
   out: number;
   time: number;
@@ -170,7 +172,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   const ideas: Idea[] = toys.map((toy, index) => {
     const tallest = Math.max(...toy.pieces.map(({ at }) => at.y + 1));
     return {
-      toy, x: 0, z: 0, out: 0, time: 0,
+      toy, x: 0, z: 0, at: -1, out: 0, time: 0,
       wave: (force) => keys.wave(ideas[index].x, ideas[index].z, force),
       start: [...toy.pieces, ...(toy.solids ?? [])].map((part, i) => ({
         order: part.order ?? clamp((('at' in part ? part.at.y + 1 : 1) / tallest) * 0.7 + hash(i * 3.1) * 0.3),
@@ -310,9 +312,12 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
     heard.out = 0;
     for (let i = 0; i < ideas.length; i++) {
       const idea = ideas[i];
-      if (i !== wanted) idea.out = dt === 0 ? 0 : Math.max(0, idea.out - dt / FALL);
-      else if (idea.out > 0 || others <= 0.3) {
+      // One that rose where somebody pressed has to go down again before it can stand in its own place.
+      const astray = !pressed && idea.at !== scrolled;
+      if (i !== wanted || astray) idea.out = dt === 0 ? 0 : Math.max(0, idea.out - dt / FALL);
+      if (i === wanted && (idea.out === 0 ? others <= 0.3 : !astray)) {
         if (idea.out === 0) {
+          idea.at = scrolled;
           const place = IDEAS[scrolled] ?? ray(tall ? 0 : 0.35, -0.42, 0.8, tall ? 15 : 13);
           wake(i, tall && 'tallX' in place ? place.tallX : place.x, place.z);
         } else if (told !== i) begin(IDEAS[(told = i)].snippet); // called back before it was gone
