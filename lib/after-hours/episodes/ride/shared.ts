@@ -352,14 +352,19 @@ void main() {
   albedo = mix(albedo, ${glslColor('#3a4a3c')}, side * 0.6 * cut(0.16 + (blot - 0.5) * 0.5 - vWorld.y, 0.0));
   albedo *= 1.0 - 0.75 * (1.0 - smoothstep(0.025, 0.045 + far * 0.002, 3.0 - length7));
 #endif
+  // The paint of the scooter is bronze in the evening and under the green lamps of the tunnel: coloured light only tints it a little.
+  float lacquer = uHero * step(kind, 0.5);
+  light = mix(light, dot(light, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.08, 0.98, 0.98), 0.68 * lacquer);
   vec3 color = albedo * light;
 
   vec3 R = reflect(-V, N);
   if (kind < 0.5) {
-    // Metallic lacquer: the flake lifts a warm copper where a plane faces the sky, the clear coat adds a thin cool edge.
+    // Metallic lacquer: the flake turns pale where a plane faces the sky, the clear coat adds a thin cool edge.
     float plane = cut(R.y * 0.6 + R.x * 0.25 + grain * 0.12, 0.42);
-    color += albedo * mix(vec3(1.0), vec3(1.28, 0.98, 0.80), uHero) * uShadeTop * plane * 0.42;
-    color += mirrorSky(R) * gloss * uHero * (0.030 + 0.16 * pow(fres, 3.0));
+    color += albedo * mix(vec3(1.0), vec3(1.30, 1.16, 1.06), uHero) * uShadeTop * plane * 0.42;
+    vec3 seen = mirrorSky(R);
+    seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), 0.55);
+    color += seen * gloss * uHero * (0.030 + 0.16 * pow(fres, 3.0));
     vec3 h = normalize(uSun + V);
     color += mix(sun, uKey, 0.30) * gloss * 0.42 * cut(pow(max(dot(N, h), 0.0), 26.0), 0.5) * sunlit;
     vec3 hl = normalize(uLamp.xyz + V);

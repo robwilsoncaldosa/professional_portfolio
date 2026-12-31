@@ -4,7 +4,8 @@ import { BAR, BAR_RADIUS } from './motion';
 import { celMaterial, type Uniforms } from './shared';
 
 /**
- * A royal bronze 125 cc maxi-scooter. The side profile is drafted on a sheet
+ * A 125 cc maxi-scooter in metallic bronze, a grey brown that turns pale where
+ * light falls on it. The side profile is drafted on a sheet
  * with 474 units to the metre, front to the right, height counted down from
  * the top, ground at 605 and the middle of the wheelbase at 491.
  */
@@ -21,19 +22,18 @@ const REAR_AXLE = at(185, 495, 0);
 const STEER_PIVOT = at(705, 300, 0);
 const RAKE = 0.46;
 
-const bronze: Surface = { color: '#4b362f', kind: Kind.paint, gloss: 1 };
-const bronzeDeep: Surface = { color: '#3c2b27', kind: Kind.paint, gloss: 0.75 };
-const hull: Surface = { color: '#37312d', kind: Kind.paint, gloss: 0.35 };
+const bronze: Surface = { color: '#5b4a45', kind: Kind.paint, gloss: 1 };
+const bronzeDeep: Surface = { color: '#483b38', kind: Kind.paint, gloss: 0.75 };
+const hull: Surface = { color: '#3e3533', kind: Kind.paint, gloss: 0.35 };
 const silver: Surface = { color: '#9ea1a8', kind: Kind.paint, gloss: 0.9 };
 const plastic: Surface = { color: '#1d1c21', kind: Kind.cloth, gloss: 0.7 };
 const plasticDeep: Surface = { color: '#121116', kind: Kind.cloth, gloss: 0.4 };
-const gloss: Surface = { color: '#0f0f14', kind: Kind.glass, gloss: 0.55 };
 const rubber: Surface = { color: '#17161a', kind: Kind.cloth, gloss: 0.36 };
-const leather: Surface = { color: '#402d29', kind: Kind.cloth, gloss: 0.8 };
+const leather: Surface = { color: '#46352f', kind: Kind.cloth, gloss: 0.8 };
 const leatherSide: Surface = { color: '#29252a', kind: Kind.cloth, gloss: 0.6 };
 const steel: Surface = { color: '#a9aeb8', kind: Kind.metal, gloss: 1 };
 const darkSteel: Surface = { color: '#3f4049', kind: Kind.metal, gloss: 1 };
-const alloy: Surface = { color: '#6e573f', kind: Kind.paint, gloss: 0.7 };
+const alloy: Surface = { color: '#8b7d6e', kind: Kind.paint, gloss: 0.7 };
 const smoke: Surface = { color: '#15141c', kind: Kind.glass, gloss: 0.8 };
 const amber: Surface = { color: '#ff8a2a', kind: Kind.signal };
 
@@ -75,7 +75,7 @@ function buildApron(b: Builder) {
     across([[664, 139, 0], [665, 140, 0.090], [668, 142, 0.158]]),
   ], 8, 16), bronze);
 
-  // Black mask from the screen down to the beak between the lamps.
+  // The nose, from the screen down to the beak between the lamps.
   b.add(sheet([
     across([[760, 170, 0], [758, 172, 0.040], [748, 178, 0.084]]),
     across([[778, 187, 0], [776, 188, 0.040], [768, 192, 0.078]]),
@@ -83,7 +83,7 @@ function buildApron(b: Builder) {
     across([[836, 236, 0], [828, 232, 0.066], [790, 236, 0.168]]),
     across([[850, 264, 0], [844, 256, 0.056], [812, 242, 0.140]]),
     across([[856, 292, 0], [854, 282, 0.016], [848, 266, 0.050]]),
-  ], 20, 22), gloss, { lip: 0.008 });
+  ], 20, 22), bronze, { lip: 0.008 });
 
   // Wide low headlight, one swept lens on each side of the beak.
   const lensTop = line([[856, 288, 0.012], [849, 266, 0.050], [832, 249, 0.104], [808, 239, 0.146], [787, 235, 0.172]]);
@@ -480,7 +480,7 @@ function buildWheel(width: number, radius: number, disc: number): BufferGeometry
   }
   const lip: [number, number][] = [[width * 0.20, 0.127], [width * 0.33, 0.133], [width * 0.36, 0.146], [width * 0.40, 0.156], [width * 0.37, 0.162]];
   b.add(wheelLathe(lip, 10, 54, o), alloy, { closed: true, mirror: true });
-  b.add(wheelLathe([[width * 0.21, 0.128], [width * 0.10, 0.124], [-width * 0.10, 0.124], [-width * 0.21, 0.128]], 6, 48, o), { ...alloy, color: '#4a3a2b' }, { closed: true });
+  b.add(wheelLathe([[width * 0.21, 0.128], [width * 0.10, 0.124], [-width * 0.10, 0.124], [-width * 0.21, 0.128]], 6, 48, o), { ...alloy, color: '#594f42' }, { closed: true });
   b.add(wheelLathe([[width * 0.44, 0.001], [width * 0.44, 0.018], [width * 0.36, 0.034], [0, 0.044], [-width * 0.36, 0.034], [-width * 0.44, 0.018], [-width * 0.44, 0.001]], 14, 24, o), { ...alloy, color: '#5d4935' }, { closed: true });
   // Five plain spokes that spread at the rim.
   for (let i = 0; i < 5; i++) {
