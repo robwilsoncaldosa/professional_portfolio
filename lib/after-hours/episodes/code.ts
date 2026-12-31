@@ -16,7 +16,7 @@ import {
 import { createPages, printLegends, strokesOf, type Pages, type Snippet, type Stroke } from './code/pages';
 import { CAP, HERO, MAP, SCREEN, clamp, hash, layCity, legendFor, mix, ramp, screenWidth } from './code/plan';
 import { Rob } from './code/rob';
-import { printPages } from './code/sheets';
+import { printPages, type Sheets } from './code/sheets';
 import { createSound, type Heard } from './code/sound';
 import type { Toy } from './code/toy';
 import { buildToys } from './code/toys';
@@ -36,7 +36,7 @@ const ROUTINE: readonly Snippet[] = ['press', 'spring'];
 const IDEAS = [
   { from: 0.19, to: 0.505, x: 3.95, tallX: 3.05, z: -5.5, snippet: 'website', still: 4.6 },
   { from: 0.505, to: 0.725, x: 0.2, tallX: 0.25, z: -10, snippet: 'study', still: 8.6 },
-  { from: 0.725, to: 1.01, x: 0.5, tallX: 0.5, z: -14.8, snippet: 'game', still: 3 },
+  { from: 0.725, to: 1.01, x: 0.45, tallX: 0.3, z: -14.8, snippet: 'game', still: 3.4 },
 ] as const;
 /** Units from the camera within which a cap is modelled with all its curves. */
 const ROUND = 8.5;
@@ -99,8 +99,8 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
   } satisfies Record<string, IUniform>;
   const print = { tLegends: { value: null as Texture | null }, uPaper: { value: 0 }, uDots: { value: 0.5 } };
   const art = { tArt: { value: null as Texture | null }, uArtScale: { value: SITE.scale }, uDone: { value: 0 } };
-  const sheets = printPages(low);
-  const book = { tPrint: { value: sheets.print }, tDrawn: { value: sheets.drawn }, uDrawn: { value: 0 } };
+  const book = { tPrint: { value: null as Texture | null }, tDrawn: { value: null as Texture | null }, uDrawn: { value: 0 } };
+  let sheets: Sheets | null = null;
   const page = {
     tPage: { value: null as Texture | null },
     tGuest: { value: null as Texture | null },
@@ -384,7 +384,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       for (let i = 0; i < toy.pieces.length; i++, slot++) {
         const piece = toy.pieces[i];
         const grown = fly(idea, i, piece.joint, piece.at, piece.turn);
-        if (grown === 0) {
+        if (grown < 0.01) {
           put4(loose.place, slot, 0, AWAY, 0, 0);
           continue;
         }
@@ -397,7 +397,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       }
       solids[n].forEach((mesh, i) => {
         const grown = fly(idea, toy.pieces.length + i, toy.solids![i].joint, NOWHERE, STRAIGHT);
-        mesh.visible = grown > 0;
+        mesh.visible = grown > 0.01;
         mesh.matrix.compose(point, turn, scale.setScalar(grown));
         mesh.matrixWorldNeedsUpdate = true;
       });
@@ -486,11 +486,16 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
 
   const episode: Episode = {
     async load() {
-      const [legends, site] = await Promise.all([printLegends(city.keys), new TextureLoader().loadAsync(SITE.file), write(screenWidth(window.innerWidth / window.innerHeight) / SCREEN.height)]);
+      const [legends, site, notes] = await Promise.all([
+        printLegends(city.keys), new TextureLoader().loadAsync(SITE.file), printPages(low), write(screenWidth(window.innerWidth / window.innerHeight) / SCREEN.height),
+      ]);
       site.colorSpace = NoColorSpace; // the shader takes it apart itself
       site.anisotropy = low ? 4 : 8;
       art.tArt.value = site;
-      [legends.texture, site, sheets.print, sheets.drawn].forEach((texture) => renderer.initTexture(texture));
+      sheets = notes;
+      book.tPrint.value = notes.print;
+      book.tDrawn.value = notes.drawn;
+      [legends.texture, site, notes.print, notes.drawn].forEach((texture) => renderer.initTexture(texture));
       print.tLegends.value = legends.texture;
       furnish(legends.cellOf);
       viewAt(0, 1, 0, window.innerWidth / window.innerHeight, view);
@@ -603,7 +608,7 @@ export const createCodeEpisode: EpisodeFactory = ({ renderer, quality, reducedMo
       pages?.dispose();
       print.tLegends.value?.dispose();
       art.tArt.value?.dispose();
-      sheets.dispose();
+      sheets?.dispose();
       toys.forEach(({ solids: parts }) => parts?.forEach(({ geometry }) => geometry.dispose()));
       [near, distant, shafts, loose, traffic, lens, rob, heights, lights, flat, box].forEach((each) => each.dispose());
       materials.forEach((each) => each.dispose());

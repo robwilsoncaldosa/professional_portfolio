@@ -1,4 +1,5 @@
-import { BufferAttribute, BufferGeometry, Shape, ExtrudeGeometry, TorusGeometry, type Color } from 'three';
+import { BufferAttribute, BufferGeometry, ExtrudeGeometry, Path, Shape, TorusGeometry, type Color } from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** Smooth parts. Every point has a colour, and its gloss as the fourth number; below zero it shines by itself. */
 
@@ -68,6 +69,28 @@ export function arrow(colour: Color, gloss: number, grown: number, deep: number)
     else shape.moveTo(...at);
   });
   return painted(new ExtrudeGeometry(shape, { depth: deep, bevelEnabled: false }), colour, gloss);
+}
+
+const rounded = <T extends Path>(path: T, wide: number, high: number, corner: number, y: number) => {
+  const x = wide / 2 - corner, up = y + high - corner, low = y + corner;
+  path.moveTo(-x, y).lineTo(x, y);
+  path.absarc(x, low, corner, -Math.PI / 2, 0, false).absarc(x, up, corner, 0, Math.PI / 2, false);
+  path.absarc(-x, up, corner, Math.PI / 2, Math.PI, false).absarc(-x, low, corner, Math.PI, Math.PI * 1.5, false);
+  return path;
+};
+
+/** A moulded case with a window in it. y = 0 is the lower edge of the window, which is `up` above the lower edge of the case. */
+export function casing(outside: { wide: number; high: number; deep: number; corner: number }, inside: { wide: number; high: number; corner: number; up: number }, colour: Color, gloss: number) {
+  const BEVEL = 0.13;
+  const shape = rounded(new Shape(), outside.wide, outside.high, outside.corner, -inside.up);
+  shape.holes.push(rounded(new Path(), inside.wide, inside.high, inside.corner, 0));
+  const cut = new ExtrudeGeometry(shape, { depth: outside.deep - BEVEL * 2, bevelThickness: BEVEL, bevelSize: BEVEL, bevelOffset: -BEVEL, bevelSegments: 6, curveSegments: 14 });
+  cut.deleteAttribute('uv');
+  cut.deleteAttribute('normal');
+  const smooth = mergeVertices(cut, 1e-4);
+  smooth.computeVertexNormals();
+  cut.dispose();
+  return painted(smooth.translate(0, 0, BEVEL - outside.deep / 2), colour, gloss);
 }
 
 /** A heart out of large square pixels, as games draw it. */

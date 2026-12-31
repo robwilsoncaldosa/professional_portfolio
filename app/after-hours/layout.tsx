@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from 'next';
-import { Anton, Anybody, Archivo, Baloo_2, Cinzel, Martian_Mono, Special_Elite } from 'next/font/google';
+import { Anton, Anybody, Archivo, Baloo_2, Cinzel, Martian_Mono, Patrick_Hand, Special_Elite } from 'next/font/google';
 import { SITE } from '@/config/site.config';
 import './after-hours.css';
 
 // Every episode has its own typeface, and so does each of the three games: the one it really uses.
 const show = Archivo({ variable: '--font-show', subsets: ['latin'], axes: ['wdth'] });
 const code = Martian_Mono({ variable: '--font-code', subsets: ['latin'], axes: ['wdth'], preload: false });
+// The handwriting in the notebook. It is drawn into the scene, never set on the page.
+const notes = Patrick_Hand({ variable: '--font-notes', subsets: ['latin'], weight: '400', preload: false });
 const bagani = Cinzel({ variable: '--font-bagani', subsets: ['latin'], weight: '900', preload: false });
 const trash = Baloo_2({ variable: '--font-trash', subsets: ['latin'], weight: '800', preload: false });
 const balay = Special_Elite({ variable: '--font-balay', subsets: ['latin'], weight: '400', preload: false });
@@ -27,7 +29,7 @@ export const viewport: Viewport = { themeColor: '#000000' };
 
 export default function AfterHoursLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`after-hours ${show.variable} ${code.variable} ${bagani.variable} ${trash.variable} ${balay.variable} ${ride.variable} ${lift.variable}`}>
+    <div className={`after-hours ${show.variable} ${code.variable} ${notes.variable} ${bagani.variable} ${trash.variable} ${balay.variable} ${ride.variable} ${lift.variable}`}>
       <noscript>
         <style>{'.ah-intro { display: none }'}</style>
       </noscript>

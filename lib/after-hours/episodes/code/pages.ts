@@ -24,15 +24,15 @@ y[i] += speed[i] * h;`,
   website: `// my website, built from keys
 const push = Math.exp(-far * 3);
 pin.position.z = rest + push / 5;`,
-  study: `// springs again, page 215
-const swing = Math.cos(t * 4);
-const calm = Math.exp(-t * 0.8);
-return swing * calm;`,
-  game: `// my own game
-const beat = time % 3.6;
-const hit = beat > 2.4;
-sword.turn = hit ? -0.5 : 1.9;
-if (hit && !was) wave(1.6);`,
+  study: `// my notes: every node meets
+// every node of the next layer
+for (const a of layer)
+  for (const b of next)
+    lines.push(join(a, b));`,
+  game: `// a small game: land on the bug
+const air = 4 * k * (1 - k);
+return { y: floor + rise * air };
+if (hit) wave(1.4);`,
 } as const;
 export type Snippet = keyof typeof SNIPPETS;
 
@@ -49,9 +49,9 @@ export const strokesOf = (name: Snippet) => {
 };
 export type Stroke = ReturnType<typeof strokesOf>[number];
 
-const TOKENS = /(\/\/.*$)|\b(const|return|if)\b|([-+*%=?:<>!&|]+)/g;
+const TOKENS = /(\/\/.*$)|\b(const|return|if|for|of)\b|([-+*%=?:<>!&|]+)/g;
 
-const fontOf = (name: string, fallback: string) => {
+export const fontOf = (name: string, fallback: string) => {
   const page = document.querySelector('.after-hours') ?? document.body;
   return getComputedStyle(page).getPropertyValue(name).trim() || fallback;
 };

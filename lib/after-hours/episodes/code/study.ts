@@ -5,12 +5,12 @@ import { DRAWING } from './sheets';
 import { handle, pages, paperAt, turned, type Profile } from './solids';
 import { LAMPS, both, joint, linear, workshop, type Toy } from './toy';
 
-/** Studying at night: an open book under a lamp, and a pencil that works out how a key comes to rest. */
+/** Studying at night: a notebook open under a lamp, and a pencil that draws a neural network into it. */
 
 const WIDE = 2.2, DEEP = 2.95;
 const PAPER = linear('#eadfc8'), BLACK = linear('#0a0a0b'), SILVER = linear('#b4b8bd'), GOLD = linear('#d99a2b'), LACQUER = linear('#b3260f'), GLAZE = linear('#1c5b46');
 /** Seconds: he draws, looks at it, and starts on a clean page. */
-const DRAW = 6.5, LOOK = 3, ROUND = DRAW + LOOK + 1;
+const DRAW = 7.5, LOOK = 3, ROUND = DRAW + LOOK + 1;
 
 const circle = (radius: number, from: number, to: number, steps: number): Profile =>
   Array.from({ length: steps + 1 }, (_, i) => {
@@ -24,7 +24,7 @@ export function buildStudy(): Toy {
   const table = joint(root);
   const book = joint(table, 0.3, 0.1, 0.55);
 
-  // The cover, a ribbon, and notes that stick out where he has to look again.
+  // The cover, a ribbon, and slips that stick out where he has to look again.
   for (const s of both) add(book, GLAZE, [s * (WIDE / 2 + 0.03), -0.01, 0], [WIDE + 0.12, 0.06, DEEP + 0.14], { gloss: 0.6, radius: 0.026, order: 0.1 });
   add(book, GLAZE, [0, -0.012, 0], [0.24, 0.066, DEEP + 0.14], { gloss: 0.6, radius: 0.03, order: 0.05 });
   add(book, linear('#d4230f'), [0.05, 0.1, DEEP / 2 + 0.12], [0.085, 0.014, 0.42], { turn: [0.3, 0, 0], gloss: 0.4, radius: 0.004, order: 0.95 });
